@@ -239,6 +239,29 @@ export class BotRunner {
       } catch { /* ignore */ }
     });
 
+    const applyReactionRole = async (reaction: any, userId: string, add: boolean) => {
+      try {
+        if (reaction.partial) await reaction.fetch().catch(() => {});
+        const guild = reaction.message.guild;
+        if (!guild) return;
+        const emoji = reaction.emoji.id || reaction.emoji.name;
+        const row = await prisma.reactionRole.findFirst({ where: { botId: bot.id, messageId: reaction.message.id, emoji: String(emoji) } }).catch(() => null);
+        if (!row) return;
+        const member = await guild.members.fetch(userId).catch(() => null);
+        if (!member) return;
+        if (add) await member.roles.add(row.roleId, 'Role a reaction').catch(() => {});
+        else await member.roles.remove(row.roleId, 'Role a reaction').catch(() => {});
+      } catch { /* ignore */ }
+    };
+    client.on(Events.MessageReactionAdd, (reaction, user) => {
+      if (user.bot) return;
+      void applyReactionRole(reaction, user.id, true);
+    });
+    client.on(Events.MessageReactionRemove, (reaction, user) => {
+      if (user.bot) return;
+      void applyReactionRole(reaction, user.id, false);
+    });
+
     client.on(Events.MessageDelete, async (msg) => {
       try {
         if (!msg.guild || msg.author?.bot) return;
@@ -262,6 +285,15 @@ export class BotRunner {
     });
 
     client.on(Events.MessageCreate, async (msg: Message) => {
+      if (msg.guild && !msg.author.bot) {
+        const gain = 5 + Math.floor(Math.random() * 11);
+        const key = { botId_guildId_userId: { botId: bot.id, guildId: msg.guild.id, userId: msg.author.id } };
+        void prisma.level.upsert({
+          where: key,
+          update: { xp: { increment: gain }, messages: { increment: 1 } },
+          create: { botId: bot.id, guildId: msg.guild.id, userId: msg.author.id, xp: gain, messages: 1 },
+        }).catch(() => {});
+      }
       if (!bot.prefixEnabled || msg.author.bot || !msg.guild) return;
       const prefix = await prefixFor(bot.id, msg.guild.id, '!');
       if (!msg.content.startsWith(prefix)) return;
@@ -423,6 +455,31 @@ export class BotRunner {
   }
 
   private remindTimer?: ReturnType<typeof setInterval>;
+
+  private giveTimer?: ReturnType<typeof setInterval>;
+
+  async endGiveaways() {
+    const due = await prisma.giveaway.findMany({ where: { ended: false, endsAt: { lte: new Date() } }, take: 20 }).catch(() => []);
+    for (const g of due) {
+      try {
+        const bot = this.running.get(g.botId);
+        if (!bot) continue;
+        const channel = await bot.client.channels.fetch(g.channelId).catch(() => null);
+        if (!channel || !g.messageId || !('messages' in channel)) {
+          await prisma.giveaway.update({ where: { id: g.id }, data: { ended: true } }).catch(() => {});
+          continue;
+        }
+        const msg = await (channel as { messages: { fetch: (id: string) => Promise<Message> } }).messages.fetch(g.messageId).catch(() => null);
+        const reaction = msg?.reactions.cache.get('🎉') ?? null;
+        const users = reaction ? [...(await reaction.users.fetch()).values()].filter((u) => !u.bot) : [];
+        const gagnants = users.sort(() => Math.random() - 0.5).slice(0, g.winners);
+        const texte = gagnants.length ? 'Gagnant(s) : ' + gagnants.map((u) => '<@' + u.id + '>').join(', ') : 'Personne n a participe.';
+        if (msg) await msg.edit({ embeds: [toEmbed({ title: 'Tirage termine : ' + g.prize, description: texte, footer: 'Termine' })] }).catch(() => {});
+        if (channel && 'send' in channel) await (channel as { send: (s: string) => Promise<unknown> }).send('Tirage termine pour **' + g.prize + '** - ' + texte).catch(() => {});
+        await prisma.giveaway.update({ where: { id: g.id }, data: { ended: true } }).catch(() => {});
+      } catch { /* ignore */ }
+    }
+  }
 
   async remindIncomplete() {
     const publicUrl = process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com';
