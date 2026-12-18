@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits, type Guild, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, Client, EmbedBuilder, Events, GatewayIntentBits, StringSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
 import type { Logger } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
@@ -227,6 +227,11 @@ export class BotRunner {
     });
 
     client.on(Events.InteractionCreate, async (i) => {
+      if (i.isStringSelectMenu() && i.customId === 'aide:cat' && i.guild) {
+        const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null, i.values[0]).catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
       if (!i.isChatInputCommand() || !i.guild) return;
       const cmd = findCommand(i.commandName);
       if (!cmd) return;
@@ -239,6 +244,11 @@ export class BotRunner {
         return;
       }
       const prefix = await prefixFor(bot.id, i.guild.id, '!');
+      if (cmd.name === 'aide') {
+        const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null).catch(() => null);
+        if (payload) await i.reply({ ...payload, ephemeral: true }).catch(() => {});
+        return;
+      }
       const ctx = self.context(bot, i.guild, (i.member as GuildMember | null) ?? null, [], prefix);
       const target = {
         member: (i.options.getMember('membre') as GuildMember | null) ?? null,
@@ -264,6 +274,27 @@ export class BotRunner {
         if (!i.replied) await i.reply({ content: 'Erreur pendant la commande.', ephemeral: true }).catch(() => {});
       }
     });
+  }
+
+  /** Menu d aide : une categorie a la fois, seulement les commandes permises au membre. */
+  private async helpPayload(bot: RunningBot, guild: Guild, member: GuildMember | null, category?: string) {
+    const allowed = COMMANDS.filter((c) => !c.permission || (member?.permissions.has(c.permission) ?? false));
+    const cats: string[] = [];
+    for (const c of allowed) if (!cats.includes(c.category)) cats.push(c.category);
+    const chosen = category && cats.includes(category) ? category : (cats[0] ?? 'Utilite');
+    const list = allowed.filter((c) => c.category === chosen);
+    const prefix = await prefixFor(bot.id, guild.id, '!');
+    const lines = list.map((c) => '`' + prefix + c.name + '` / `/' + c.name + '`  ' + c.description);
+    const embed = new EmbedBuilder()
+      .setColor(0x2f62f0)
+      .setTitle('Aide - ' + chosen)
+      .setDescription(lines.join('\n').slice(0, 3900) || 'Aucune commande dans cette categorie.')
+      .setFooter({ text: allowed.length + ' commandes accessibles - plan ' + bot.plan + ' - licence ' + bot.licence });
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId('aide:cat')
+      .setPlaceholder('Choisir une categorie')
+      .addOptions(cats.slice(0, 25).map((c) => ({ label: c, value: c, default: c === chosen })));
+    return { embeds: [embed], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)] };
   }
 
   private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string): Ctx {
