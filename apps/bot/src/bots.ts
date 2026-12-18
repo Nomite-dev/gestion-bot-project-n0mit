@@ -5,6 +5,7 @@ interface RunningBot {
   id: string;
   name: string;
   client: Client;
+  startedAt: number;
 }
 
 /** Un client Discord par bot enregistre, demarre et arrete a la demande. */
@@ -19,7 +20,9 @@ export class BotRunner {
       name: b.name,
       tag: b.client.user?.tag ?? null,
       guilds: b.client.guilds.cache.size,
+      guildList: [...b.client.guilds.cache.values()].map((g) => g.name),
       ready: b.client.isReady(),
+      startedAt: b.startedAt,
     }));
   }
 
@@ -46,7 +49,7 @@ export class BotRunner {
     try {
       await client.login(token);
       const info = await ready;
-      this.running.set(id, { id, name, client });
+      this.running.set(id, { id, name, client, startedAt: Date.now() });
       this.logger.info('Bot connecte', { id, tag: info.tag, guilds: info.guilds });
       return info;
     } catch (err) {
