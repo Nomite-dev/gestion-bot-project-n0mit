@@ -174,8 +174,14 @@ export class BotRunner {
         }).catch(() => {});
       }
       try {
-        await c.application.commands.set(SLASH_JSON as never);
-        self.logger.info('Commandes slash enregistrees', { id: bot.id, count: SLASH_JSON.length });
+        const all = SLASH_JSON as unknown[];
+        const global = all.slice(0, 100);
+        const rest = all.slice(100);
+        await c.application.commands.set(global as never);
+        for (const guild of c.guilds.cache.values()) {
+          await guild.commands.set(rest as never).catch(() => {});
+        }
+        self.logger.info('Commandes slash enregistrees', { id: bot.id, count: all.length, global: global.length, parServeur: rest.length });
       } catch (err) {
         self.logger.warn('Enregistrement des commandes slash impossible', { error: String(err) });
       }
@@ -191,6 +197,9 @@ export class BotRunner {
           create: { botId: bot.id, guildId: guild.id, prefix: '!' },
         });
       } catch { /* base indisponible */ }
+      try {
+        await guild.commands.set((SLASH_JSON as unknown[]).slice(100) as never);
+      } catch { /* slash de serveur indisponibles */ }
       const owner = guild.ownerId;
       try {
         await guild.members.fetch(owner).then((m) => m.send({
