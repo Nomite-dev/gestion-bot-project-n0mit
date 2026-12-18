@@ -75,6 +75,9 @@ model GuildConfig {
   welcomeChannelId String?
   logChannelId     String?
   lastReminderAt   DateTime?
+  autoRoleId       String?
+  welcomeText      String?
+  automod          Boolean   @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
