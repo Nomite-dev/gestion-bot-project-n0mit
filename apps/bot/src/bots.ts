@@ -128,7 +128,7 @@ export class BotRunner {
     const { client } = bot;
     const self = this;
 
-    client.once(Events.ClientReady, async (c) => {
+    const onReady = async (c: Client<true>) => {
       self.logger.info('Bot pret', { id: bot.id, tag: c.user.tag });
       for (const gid of c.guilds.cache.keys()) {
         await prisma.guildConfig.upsert({
@@ -143,7 +143,9 @@ export class BotRunner {
       } catch (err) {
         self.logger.warn('Enregistrement des commandes slash impossible', { error: String(err) });
       }
-    });
+    };
+    if (client.isReady() && client.user) void onReady(client as Client<true>);
+    else client.once(Events.ClientReady, onReady);
 
     client.on(Events.GuildCreate, async (guild: Guild) => {
       try {
