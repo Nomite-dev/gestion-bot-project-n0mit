@@ -78,3 +78,13 @@ model GuildConfig {
   @@id([botId, guildId])
   @@map("guild_configs")
 }
+
+model BotModule {
+  botId     String
+  name      String
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@id([botId, name])
+  @@map("bot_modules")
+}
