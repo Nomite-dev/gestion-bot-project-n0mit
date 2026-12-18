@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 const schema = z.object({
-  DISCORD_TOKEN: z.string().min(1),
-  DISCORD_CLIENT_ID: z.string().min(1),
+  // Optionnel : sans token, le service démarre en mode manager seul (santé, dashboard).
+  DISCORD_TOKEN: z.string().optional().or(z.literal('').transform(() => undefined)),
+  DISCORD_CLIENT_ID: z.string().optional().or(z.literal('').transform(() => undefined)),
   DEV_GUILD_ID: z.string().optional().or(z.literal('').transform(() => undefined)),
   DATABASE_URL: z.string().min(1),
   MODULES_DIR: z.string().default('./modules'),
