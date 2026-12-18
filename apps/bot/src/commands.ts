@@ -44,6 +44,7 @@ export interface Command {
   category: string;
   description: string;
   options?: CmdOption[];
+  alias?: string[];
   permission?: bigint;
   owner?: boolean;
   run: (ctx: Ctx, target?: { user?: string; member?: GuildMember | null; role?: string; value?: string; number?: number }) => Promise<EmbedSpec>;
@@ -60,6 +61,7 @@ export const CAT = {
 export const COMMANDS: Command[] = [
   {
     name: 'aide',
+    alias: ['help', 'h', 'commandes'],
     category: CAT.util,
     description: 'Liste les commandes disponibles, par categorie.',
     run: async (ctx) => {
@@ -80,6 +82,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'ping',
+    alias: ['latence'],
     category: CAT.util,
     description: 'Verifie que le bot repond et affiche la latence.',
     run: async (ctx) => ({ title: 'Pong', description: 'Latence : ' + ctx.pingMs + ' ms' }),
@@ -100,6 +103,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'serveur',
+    alias: ['serverinfo', 'serveurinfo'],
     category: CAT.util,
     description: 'Informations sur le serveur ou se trouve le bot.',
     run: async (ctx) => {
@@ -119,6 +123,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'utilisateur',
+    alias: ['userinfo', 'qui'],
     category: CAT.util,
     description: 'Fiche d un membre.',
     options: [{ name: 'membre', description: 'Membre a afficher', type: 'member' }],
@@ -172,6 +177,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'prefixe',
+    alias: ['prefix', 'setprefix'],
     category: CAT.admin,
     description: 'Change le prefixe des commandes sur ce serveur.',
     permission: PermissionFlagsBits.ManageGuild,
@@ -197,6 +203,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'annonce',
+    alias: ['broadcast'],
     category: CAT.admin,
     description: 'Envoie une annonce dans le salon courant.',
     permission: PermissionFlagsBits.ManageGuild,
@@ -236,6 +243,7 @@ export const COMMANDS: Command[] = [
 
   {
     name: 'ban',
+    alias: ['bannir'],
     category: CAT.mod,
     description: 'Bannit un membre du serveur.',
     permission: PermissionFlagsBits.BanMembers,
@@ -256,6 +264,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'kick',
+    alias: ['expulser'],
     category: CAT.mod,
     description: 'Expulse un membre du serveur.',
     permission: PermissionFlagsBits.KickMembers,
@@ -276,6 +285,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'mute',
+    alias: ['tempmute', 'timeout'],
     category: CAT.mod,
     description: 'Rend un membre muet pendant un nombre de minutes.',
     permission: PermissionFlagsBits.ModerateMembers,
@@ -296,6 +306,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'avertir',
+    alias: ['warn'],
     category: CAT.mod,
     description: 'Ajoute un avertissement a un membre.',
     permission: PermissionFlagsBits.ModerateMembers,
@@ -313,6 +324,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'avertissements',
+    alias: ['warns', 'warnings'],
     category: CAT.mod,
     description: 'Liste les avertissements d un membre.',
     permission: PermissionFlagsBits.ModerateMembers,
@@ -328,6 +340,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'slowmode',
+    alias: ['cooldown'],
     category: CAT.admin,
     description: 'Regle le mode lent du salon en secondes.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -343,6 +356,7 @@ export const COMMANDS: Command[] = [
 
   {
     name: 'unmute',
+    alias: ['demute'],
     category: CAT.mod,
     description: 'Retire le mode muet (timeout) d un membre.',
     permission: PermissionFlagsBits.ModerateMembers,
@@ -405,6 +419,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'purge',
+    alias: ['clear'],
     category: CAT.mod,
     description: 'Supprime un nombre de messages dans le salon.',
     permission: PermissionFlagsBits.ManageMessages,
@@ -443,6 +458,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'avatar',
+    alias: ['pic', 'pdp', 'pp'],
     category: CAT.util,
     description: 'Affiche l avatar d un membre.',
     options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
@@ -454,6 +470,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'banniere',
+    alias: ['banner'],
     category: CAT.util,
     description: 'Affiche la banniere de profil d un membre.',
     options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
@@ -474,6 +491,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'roles',
+    alias: ['liste-roles'],
     category: CAT.util,
     description: 'Liste les roles du serveur.',
     run: async (ctx) => {
@@ -600,6 +618,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'roleadd',
+    alias: ['addrole'],
     category: CAT.admin,
     description: 'Ajoute un role a un membre.',
     permission: PermissionFlagsBits.ManageRoles,
@@ -615,6 +634,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'roledel',
+    alias: ['delrole'],
     category: CAT.admin,
     description: 'Retire un role a un membre.',
     permission: PermissionFlagsBits.ManageRoles,
@@ -658,6 +678,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'sondage',
+    alias: ['poll'],
     category: CAT.admin,
     description: 'Lance un sondage oui ou non avec reactions.',
     permission: PermissionFlagsBits.ManageMessages,
@@ -740,6 +761,7 @@ export const COMMANDS: Command[] = [
 
   {
     name: 'ticket',
+    alias: ['support'],
     category: CAT.admin,
     description: 'Ouvre un salon prive de support pour toi.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -778,6 +800,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'niveau',
+    alias: ['level', 'rank'],
     category: CAT.util,
     description: 'Affiche le niveau et l experience d un membre.',
     options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
@@ -793,6 +816,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'topniveau',
+    alias: ['top', 'classement', 'leaderboard'],
     category: CAT.util,
     description: 'Classement des membres les plus actifs.',
     run: async (ctx) => {
@@ -836,6 +860,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'giveaway',
+    alias: ['tirage'],
     category: CAT.admin,
     description: 'Lance un tirage au sort avec une duree.',
     permission: PermissionFlagsBits.ManageGuild,
@@ -862,6 +887,7 @@ export const COMMANDS: Command[] = [
 
   {
     name: 'autorole',
+    alias: ['autoroles'],
     category: CAT.admin,
     description: 'Attribue automatiquement un role aux nouveaux membres.',
     permission: PermissionFlagsBits.ManageGuild,
@@ -881,6 +907,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'bienvenue',
+    alias: ['welcome'],
     category: CAT.admin,
     description: 'Regle le texte de bienvenue. Variables : {membre} et {serveur}.',
     permission: PermissionFlagsBits.ManageGuild,
@@ -894,6 +921,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'automod',
+    alias: ['modauto'],
     category: CAT.admin,
     description: 'Active ou coupe la moderation automatique : invitations et spam.',
     permission: PermissionFlagsBits.ManageGuild,
