@@ -60,6 +60,7 @@ export const CAT = {
 };
 
 export const EXTENSIONS = loadExtensions();
+console.log(JSON.stringify({ scope: 'bot', msg: 'Extensions chargees', dir: EXTENSIONS.dir, count: EXTENSIONS.extensions.length, commandes: EXTENSIONS.commands.length, details: EXTENSIONS.extensions.map((e) => ({ id: e.id, commands: e.commands, error: e.error ?? null })) }));
 
 export const COMMANDS: Command[] = [
   {
