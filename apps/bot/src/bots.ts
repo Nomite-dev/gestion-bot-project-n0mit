@@ -1,4 +1,4 @@
-import { ActionRowBuilder, Client, EmbedBuilder, Events, GatewayIntentBits, StringSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, Client, EmbedBuilder, Events, GatewayIntentBits, PermissionFlagsBits, StringSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
 import type { Logger } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
@@ -14,6 +14,8 @@ interface RunningBot {
 }
 
 const prefixCache = new Map<string, string>();
+const automodCache = new Map<string, { automod: boolean; at: number }>();
+const spamCache = new Map<string, number[]>();
 
 async function prefixFor(botId: string, guildId: string, fallback: string) {
   const key = botId + ':' + guildId;
@@ -211,12 +213,15 @@ export class BotRunner {
       try {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
         if (!cfg) return;
+        if (cfg.autoRoleId) await member.roles.add(cfg.autoRoleId, 'Autorole').catch(() => {});
         if (cfg.welcomeChannelId) {
           const ch = member.guild.channels.cache.get(cfg.welcomeChannelId);
           if (ch && ch.isTextBased()) {
             await ch.send({ embeds: [toEmbed({
               title: 'Bienvenue ' + member.user.username,
-              description: 'Tu es le membre numero ' + member.guild.memberCount + ' de ' + member.guild.name + '.',
+              description: (cfg.welcomeText || 'Tu es le membre numero ' + member.guild.memberCount + ' de ' + member.guild.name + '.')
+                .replace('{membre}', '<@' + member.id + '>')
+                .replace('{serveur}', member.guild.name),
               footer: 'Nomite',
             })] }).catch(() => {});
           }
@@ -285,6 +290,30 @@ export class BotRunner {
     });
 
     client.on(Events.MessageCreate, async (msg: Message) => {
+      if (msg.guild && !msg.author.bot && !msg.member?.permissions.has(PermissionFlagsBits.ManageMessages)) {
+        const key = msg.guild.id + ':' + bot.id;
+        let cfgA = automodCache.get(key);
+        if (!cfgA || Date.now() - cfgA.at > 60000) {
+          const row = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } } }).catch(() => null);
+          cfgA = { automod: Boolean(row?.automod), at: Date.now() };
+          automodCache.set(key, cfgA);
+        }
+        if (cfgA.automod) {
+          const invite = /(discord\.(gg|com\/invite)|discordapp\.com\/invite)\//i.test(msg.content);
+          const spamKey = msg.guild.id + ':' + msg.author.id;
+          const now = Date.now();
+          const hits = (spamCache.get(spamKey) ?? []).filter((t) => now - t < 5000);
+          hits.push(now);
+          spamCache.set(spamKey, hits);
+          const spam = hits.length >= 6;
+          if (invite || spam) {
+            await msg.delete().catch(() => {});
+            const warn = await msg.channel.send({ embeds: [toEmbed({ title: 'Message supprime', description: invite ? 'Les invitations Discord ne sont pas autorisees ici.' : 'Merci de ralentir, tu ecris trop vite.' })] }).catch(() => null);
+            if (warn) setTimeout(() => { void warn.delete().catch(() => {}); }, 4000);
+            return;
+          }
+        }
+      }
       if (msg.guild && !msg.author.bot) {
         const gain = 5 + Math.floor(Math.random() * 11);
         const key = { botId_guildId_userId: { botId: bot.id, guildId: msg.guild.id, userId: msg.author.id } };
