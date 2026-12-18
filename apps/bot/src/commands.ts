@@ -939,6 +939,15 @@ export const COMMANDS: Command[] = [
   },
   ...PACKS,
   ...EXTENSIONS.commands,
+
+  {
+    name: 'config',
+    alias: ['parametres', 'settings', 'reglages'],
+    category: CAT.admin,
+    description: 'Ouvre le menu de configuration du serveur.',
+    permission: PermissionFlagsBits.ManageGuild,
+    run: async (ctx) => ({ title: 'Configuration', description: 'Utilise le menu interactif : /config ou !config.', footer: ctx.botName }),
+  },
 ];
 
 export const REGISTRY = new CommandRegistry().register(COMMANDS);
