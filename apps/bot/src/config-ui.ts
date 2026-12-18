@@ -2,7 +2,9 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ChannelSelectMenuBuilder,
   EmbedBuilder,
+  RoleSelectMenuBuilder,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
 } from 'discord.js';
@@ -12,70 +14,86 @@ export interface ConfigState {
   botName: string;
   plan: string;
   licence: string;
-  panelUrl: string;
   automod: boolean;
-  onboarded: boolean;
   welcomeChannelId: string | null;
+  welcomeText: string | null;
   logChannelId: string | null;
   autoRoleId: string | null;
+  tickets: number;
+  giveaways: number;
+  levels: number;
 }
 
-const RUBRICS: Array<{ id: string; label: string; emoji: string; description: string }> = [
+export const CONFIG_RUBRICS = [
   { id: 'prefixe', label: 'Prefixe', emoji: '⌨️', description: 'Le signe tape avant chaque commande' },
-  { id: 'accueil', label: 'Bienvenue et departs', emoji: '👋', description: 'Message d accueil, salon, autorole' },
+  { id: 'accueil', label: 'Bienvenue et departs', emoji: '👋', description: 'Salon, texte d accueil, autorole' },
   { id: 'logs', label: 'Journal', emoji: '📋', description: 'Salon qui recoit les actions du bot' },
   { id: 'automod', label: 'Automod', emoji: '🤖', description: 'Invitations et spam supprimes' },
-  { id: 'roles', label: 'Roles', emoji: '👥', description: 'Autorole et roles a reaction' },
   { id: 'tickets', label: 'Tickets', emoji: '🎫', description: 'Assistance et fermeture' },
   { id: 'tirages', label: 'Tirages', emoji: '🎉', description: 'Giveaways et gagnants' },
-  { id: 'modules', label: 'Modules', emoji: '🧩', description: 'Activer ou couper des familles' },
+  { id: 'niveaux', label: 'Niveaux', emoji: '📊', description: 'XP par message et classement' },
   { id: 'licence', label: 'Licence et plan', emoji: '🔑', description: 'Cle du bot et offre' },
 ];
 
-export function buildConfig(state: ConfigState, rubric?: string) {
-  const chosen = RUBRICS.find((r) => r.id === rubric) ?? RUBRICS[0]!;
+function row(...items: unknown[]) {
+  return new ActionRowBuilder<any>().addComponents(...items as any[]);
+}
+
+export function buildConfig(state: ConfigState, rubric = 'prefixe') {
+  const chosen = CONFIG_RUBRICS.find((r) => r.id === rubric) ?? CONFIG_RUBRICS[0]!;
   const lines: string[] = [];
+  const components: any[] = [];
+
   if (chosen.id === 'prefixe') {
     lines.push('Prefixe actuel : **' + state.prefix + '**');
-    lines.push('Change le avec /prefixe <signe>, ou depuis le panneau.');
+    lines.push('S applique au prefixe et aux alias (pic, clear, warn...).');
+    components.push(row(new ButtonBuilder().setCustomId('cfg:btn:prefix').setLabel('Changer le prefixe').setStyle(ButtonStyle.Primary)));
   } else if (chosen.id === 'accueil') {
-    lines.push('Salon d accueil : ' + (state.welcomeChannelId ? '<#' + state.welcomeChannelId + '>' : 'non defini'));
-    lines.push('Autorole : ' + (state.autoRoleId ? '<@&' + state.autoRoleId + '>' : 'aucun'));
-    lines.push('Reglage en un clic dans le panneau, onglet Serveurs puis Configurer.');
+    lines.push('Salon d accueil : ' + (state.welcomeChannelId ? '<#' + state.welcomeChannelId + '>' : '**non defini**'));
+    lines.push('Autorole : ' + (state.autoRoleId ? '<@&' + state.autoRoleId + '>' : '**aucun**'));
+    lines.push('Texte : ' + (state.welcomeText ? state.welcomeText.slice(0, 120) : '**par defaut**'));
+    lines.push('');
+    lines.push('Variables du texte : {membre}, {serveur}, {membres}.');
+    components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:welcome').setPlaceholder('Salon d accueil').setMinValues(0).setMaxValues(1)));
+    components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Salon de journal').setMinValues(0).setMaxValues(1)));
+    components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:role:auto').setPlaceholder('Role automatique a l arrivee').setMinValues(0).setMaxValues(1)));
+    components.push(row(new ButtonBuilder().setCustomId('cfg:btn:welcometext').setLabel('Modifier le texte d accueil').setStyle(ButtonStyle.Secondary)));
   } else if (chosen.id === 'logs') {
-    lines.push('Salon de journal : ' + (state.logChannelId ? '<#' + state.logChannelId + '>' : 'non defini'));
-    lines.push('Le journal recoit arrivees, departs, messages supprimes et modifies.');
+    lines.push('Salon de journal : ' + (state.logChannelId ? '<#' + state.logChannelId + '>' : '**non defini**'));
+    lines.push('Recoit arrivees, departs, messages supprimes et modifies.');
+    components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Choisir le salon de journal').setMinValues(0).setMaxValues(1)));
   } else if (chosen.id === 'automod') {
     lines.push('Automod : ' + (state.automod ? '**actif**' : '**coupe**'));
-    lines.push('Il supprime les invitations Discord et le spam de messages.');
-  } else if (chosen.id === 'roles') {
-    lines.push('Autorole et roles a reaction se reglent dans le panneau, onglet Serveurs.');
+    lines.push('Supprime les invitations Discord et le spam (5 messages en 3 secondes).');
+    components.push(row(new ButtonBuilder().setCustomId('cfg:toggle:automod').setLabel(state.automod ? 'Couper l automod' : 'Activer l automod').setStyle(state.automod ? ButtonStyle.Danger : ButtonStyle.Success)));
   } else if (chosen.id === 'tickets') {
-    lines.push('Tickets : /ticket ouvre un salon prive, /close le ferme.');
-    lines.push('Les tickets ouverts sont listes dans l onglet Communaute du panneau.');
+    lines.push('Tickets ouverts : **' + state.tickets + '**');
+    lines.push('Ouverture : /ticket. Fermeture : /close, avec transcription dans le journal.');
+    lines.push('Chaque ticket cree un salon prive visible par l auteur et le staff.');
   } else if (chosen.id === 'tirages') {
-    lines.push('Tirages : /giveaway duree prix gagnants. La cloture est automatique.');
-  } else if (chosen.id === 'modules') {
-    lines.push('Chaque famille peut etre coupee sans redemarrer le bot.');
-    lines.push('Panneau, page du bot, section Modules.');
+    lines.push('Tirages en cours : **' + state.giveaways + '**');
+    lines.push('Creation : /giveaway duree prix gagnants. Cloture automatique a l echeance.');
+  } else if (chosen.id === 'niveaux') {
+    lines.push('Membres suivis : **' + state.levels + '**');
+    lines.push('XP gagnee a chaque message, /niveau pour son rang, /topniveau pour le classement.');
+    lines.push('Le gain est fixe a 15 a 25 XP par message, antispam de 60 secondes.');
   } else {
     lines.push('Licence : **' + state.licence + '**');
     lines.push('Plan : **' + state.plan + '**');
+    lines.push('Bot : **' + state.botName + '**');
   }
-  lines.push('');
-  lines.push('Panneau complet : ' + state.panelUrl);
 
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
-    .setTitle('Configuration de ' + state.botName)
+    .setTitle('Configuration de ' + state.botName + ' - ' + chosen.emoji + ' ' + chosen.label)
     .setDescription(lines.join('\n'))
-    .setFooter({ text: 'Rubrique : ' + chosen.label });
+    .setFooter({ text: 'Tout se regle ici, sans quitter Discord' });
 
   const menu = new StringSelectMenuBuilder()
     .setCustomId('cfg:rubric')
     .setPlaceholder('Ouvrir une rubrique')
     .addOptions(
-      RUBRICS.map((r) =>
+      CONFIG_RUBRICS.map((r) =>
         new StringSelectMenuOptionBuilder()
           .setLabel((r.emoji + ' ' + r.label).slice(0, 100))
           .setValue(r.id)
@@ -84,12 +102,5 @@ export function buildConfig(state: ConfigState, rubric?: string) {
       ),
     );
 
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId('cfg:toggle:automod').setLabel(state.automod ? 'Couper l automod' : 'Activer l automod').setStyle(state.automod ? ButtonStyle.Danger : ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('cfg:refresh').setLabel('Rafraichir').setStyle(ButtonStyle.Secondary),
-  );
-
-  return { embeds: [embed], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu), row] };
+  return { embeds: [embed], components: [row(menu), ...components] };
 }
-
-export const CONFIG_RUBRICS = RUBRICS;
