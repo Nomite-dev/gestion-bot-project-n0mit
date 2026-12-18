@@ -1,4 +1,4 @@
-import { ActionRowBuilder, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember, type Message } from 'discord.js';
 import type { Logger } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
@@ -384,6 +384,77 @@ export class BotRunner {
       if (i.isStringSelectMenu() && i.customId === 'aide:cat' && i.guild) {
         const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null, i.values[0], 0).catch(() => null);
         if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'cfg:btn:ticketpanel' && i.guild && i.channel && 'send' in i.channel) {
+        const panel = {
+          embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Assistance').setDescription('Besoin d aide ? Ouvre un ticket prive.\nUn membre du staff te repondra dans le salon cree.')],
+          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('ticket:open').setLabel('Ouvrir un ticket').setEmoji('🎫').setStyle(ButtonStyle.Primary))],
+        };
+        await (i.channel as any).send(panel).catch(() => {});
+        await i.reply({ content: 'Panneau de tickets publie.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'ticket:open' && i.guild) {
+        const modal = new ModalBuilder().setCustomId('ticket:modal').setTitle('Ouvrir un ticket');
+        modal.addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId('sujet').setLabel('Sujet de ta demande').setStyle(TextInputStyle.Paragraph).setMaxLength(500).setRequired(true),
+          ),
+        );
+        await i.showModal(modal).catch(() => {});
+        return;
+      }
+      if (i.isModalSubmit() && i.customId === 'ticket:modal' && i.guild && i.member) {
+        const sujet = i.fields.getTextInputValue('sujet').trim().slice(0, 200) || 'Support';
+        const member = i.member as GuildMember;
+        const deja = await (prisma as any).ticket.findFirst({ where: { botId: bot.id, guildId: i.guild.id, userId: member.id, status: 'open' } }).catch(() => null);
+        if (deja) {
+          await i.reply({ content: 'Tu as deja un ticket ouvert : <#' + deja.channelId + '>', ephemeral: true }).catch(() => {});
+          return;
+        }
+        await i.deferReply({ ephemeral: true }).catch(() => {});
+        const staff = i.guild.roles.cache.filter((r) => r.permissions.has(PermissionFlagsBits.ManageChannels) && !r.managed).map((r) => ({ id: r.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }));
+        const channel = await i.guild.channels.create({
+          name: 'ticket-' + member.user.username.slice(0, 20),
+          permissionOverwrites: [
+            { id: i.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+            { id: member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+            ...staff,
+          ],
+        }).catch(() => null);
+        if (!channel) {
+          await i.editReply({ content: 'Creation du salon impossible, verifie mes permissions.' }).catch(() => {});
+          return;
+        }
+        await (prisma as any).ticket.create({ data: { botId: bot.id, guildId: i.guild.id, channelId: channel.id, userId: member.id, subject: sujet } }).catch(() => {});
+        await (channel as any).send({
+          content: '<@' + member.id + '>',
+          embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Ticket ouvert').setDescription(sujet).setFooter({ text: 'Ferme avec /close ou le bouton ci-dessous' })],
+          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId('ticket:close').setLabel('Fermer').setStyle(ButtonStyle.Danger),
+            new ButtonBuilder().setCustomId('ticket:claim').setLabel('Prendre en charge').setStyle(ButtonStyle.Secondary),
+          )],
+        }).catch(() => {});
+        await i.editReply({ content: 'Ticket ouvert : <#' + channel.id + '>' }).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'ticket:claim' && i.guild && i.member) {
+        await i.reply({ content: 'Ticket pris en charge par <@' + i.member.id + '>.', ephemeral: false }).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'ticket:close' && i.guild && i.member) {
+        const member = i.member as GuildMember;
+        const staff = member.permissions.has(PermissionFlagsBits.ManageChannels);
+        const row = await (prisma as any).ticket.findFirst({ where: { botId: bot.id, channelId: i.channelId, status: 'open' } }).catch(() => null);
+        if (!staff && row && row.userId !== member.id) {
+          await i.reply({ content: 'Seul l auteur du ticket ou le staff peut le fermer.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        if (row) await (prisma as any).ticket.update({ where: { id: row.id }, data: { status: 'closed' } }).catch(() => {});
+        await i.reply({ content: 'Ticket ferme. Le salon sera conserve 24 heures puis archive.', ephemeral: false }).catch(() => {});
+        const ch = i.channel;
+        if (ch && 'setName' in ch) await (ch as any).setName('ferme-' + (ch as any).name.replace(/^ferme-/, '').slice(0, 80)).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId === 'cfg:btn:prefix' && i.guild) {
