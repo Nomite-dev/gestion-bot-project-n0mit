@@ -32,6 +32,7 @@ async function prefixFor(botId: string, guildId: string, fallback: string) {
 /** Un client Discord par bot enregistre, avec ses commandes prefixe et slash. */
 export class BotRunner {
   private running = new Map<string, RunningBot>();
+  private cut = new Map<string, Set<string>>();
 
   constructor(private logger: Logger) {}
 
@@ -52,6 +53,41 @@ export class BotRunner {
 
   isRunning(id: string) {
     return this.running.has(id);
+  }
+
+  private async loadModules(botId: string) {
+    try {
+      const rows = await prisma.botModule.findMany({ where: { botId } });
+      const off = new Set<string>();
+      for (const r of rows) if (!r.enabled) off.add(r.name);
+      this.cut.set(botId, off);
+    } catch {
+      this.cut.set(botId, new Set());
+    }
+  }
+
+  async moduleOn(botId: string, name: string): Promise<boolean> {
+    let off = this.cut.get(botId);
+    if (!off) { await this.loadModules(botId); off = this.cut.get(botId); }
+    return !(off && off.has(name));
+  }
+
+  async setModule(botId: string, name: string, enabled: boolean) {
+    await prisma.botModule.upsert({
+      where: { botId_name: { botId, name } },
+      update: { enabled },
+      create: { botId, name, enabled },
+    });
+    const off = this.cut.get(botId) ?? new Set<string>();
+    if (enabled) off.delete(name); else off.add(name);
+    this.cut.set(botId, off);
+    return { name, enabled };
+  }
+
+  guildsOf(id: string): Array<{ id: string; name: string; members: number }> {
+    const b = this.running.get(id);
+    if (!b) return [];
+    return b.client.guilds.cache.map((g) => ({ id: g.id, name: g.name, members: g.memberCount }));
   }
 
   private buildClient(withContent: boolean) {
@@ -107,6 +143,7 @@ export class BotRunner {
       const [name, ...args] = body.split(/\s+/);
       const cmd = findCommand((name ?? '').toLowerCase());
       if (!cmd) return;
+      if (!(await self.moduleOn(bot.id, cmd.category))) return;
       const ctx = self.context(bot, msg.guild, msg.member, args, prefix);
       const t = self.targetFromArgs(ctx, args);
       try {
@@ -133,6 +170,10 @@ export class BotRunner {
       if (!i.isChatInputCommand() || !i.guild) return;
       const cmd = findCommand(i.commandName);
       if (!cmd) return;
+      if (!(await self.moduleOn(bot.id, cmd.category))) {
+        await i.reply({ content: 'Cette famille de commandes est desactivee sur ce bot.', ephemeral: true }).catch(() => {});
+        return;
+      }
       if (cmd.permission && !i.memberPermissions?.has(cmd.permission)) {
         await i.reply({ content: 'Tu n as pas la permission pour ' + cmd.name + '.', ephemeral: true }).catch(() => {});
         return;
@@ -240,6 +281,7 @@ export class BotRunner {
     const bot: RunningBot = { id, name, client: result.client, startedAt: Date.now(), prefixEnabled, licence, plan };
     this.running.set(id, bot);
     this.attach(bot);
+    await this.loadModules(id);
     this.logger.info('Bot connecte', { id, tag: result.info.tag, guilds: result.info.guilds, prefix: prefixEnabled });
     return result.info;
   }
