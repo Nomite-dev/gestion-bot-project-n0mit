@@ -205,6 +205,62 @@ export class BotRunner {
       } catch { /* MP fermes */ }
     });
 
+    const publicUrl = process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com';
+
+    client.on(Events.GuildMemberAdd, async (member) => {
+      try {
+        const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
+        if (!cfg) return;
+        if (cfg.welcomeChannelId) {
+          const ch = member.guild.channels.cache.get(cfg.welcomeChannelId);
+          if (ch && ch.isTextBased()) {
+            await ch.send({ embeds: [toEmbed({
+              title: 'Bienvenue ' + member.user.username,
+              description: 'Tu es le membre numero ' + member.guild.memberCount + ' de ' + member.guild.name + '.',
+              footer: 'Nomite',
+            })] }).catch(() => {});
+          }
+        }
+        if (cfg.logChannelId) {
+          const ch = member.guild.channels.cache.get(cfg.logChannelId);
+          if (ch && ch.isTextBased()) {
+            await ch.send({ embeds: [toEmbed({ title: 'Arrivee', description: member.user.tag + ' a rejoint le serveur.', footer: 'Journal' })] }).catch(() => {});
+          }
+        }
+      } catch { /* ignore */ }
+    });
+
+    client.on(Events.GuildMemberRemove, async (member) => {
+      try {
+        const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
+        if (!cfg || !cfg.logChannelId) return;
+        const ch = member.guild.channels.cache.get(cfg.logChannelId);
+        if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title: 'Depart', description: member.user.tag + ' a quitte le serveur.', footer: 'Journal' })] }).catch(() => {});
+      } catch { /* ignore */ }
+    });
+
+    client.on(Events.MessageDelete, async (msg) => {
+      try {
+        if (!msg.guild || msg.author?.bot) return;
+        const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } } });
+        if (!cfg || !cfg.logChannelId) return;
+        const ch = msg.guild.channels.cache.get(cfg.logChannelId);
+        if (ch && ch.isTextBased()) {
+          await ch.send({ embeds: [toEmbed({ title: 'Message supprime', description: (msg.author ? msg.author.tag : 'auteur inconnu') + ' dans <#' + msg.channelId + '> : ' + (msg.content ? msg.content.slice(0, 300) : 'contenu non disponible'), footer: 'Journal' })] }).catch(() => {});
+        }
+      } catch { /* ignore */ }
+    });
+
+    client.on(Events.MessageUpdate, async (_old, msg) => {
+      try {
+        if (!msg.guild || msg.author?.bot || !msg.content) return;
+        const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } } });
+        if (!cfg || !cfg.logChannelId) return;
+        const ch = msg.guild.channels.cache.get(cfg.logChannelId);
+        if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title: 'Message modifie', description: (msg.author ? msg.author.tag : '') + ' dans <#' + msg.channelId + '> : ' + msg.content.slice(0, 300), footer: 'Journal' })] }).catch(() => {});
+      } catch { /* ignore */ }
+    });
+
     client.on(Events.MessageCreate, async (msg: Message) => {
       if (!bot.prefixEnabled || msg.author.bot || !msg.guild) return;
       const prefix = await prefixFor(bot.id, msg.guild.id, '!');
@@ -363,6 +419,38 @@ export class BotRunner {
     } catch (err) {
       await client.destroy().catch(() => {});
       throw err;
+    }
+  }
+
+  private remindTimer?: ReturnType<typeof setInterval>;
+
+  async remindIncomplete() {
+    const publicUrl = process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com';
+    for (const bot of [...this.running.values()]) {
+      for (const guild of [...bot.client.guilds.cache.values()]) {
+        try {
+          const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: guild.id } } });
+          if (!cfg) continue;
+          const missing: string[] = [];
+          if (!cfg.onboarded) missing.push('le prefixe');
+          if (!cfg.welcomeChannelId) missing.push('le salon d accueil');
+          if (!cfg.logChannelId) missing.push('le salon de logs');
+          if (!missing.length) continue;
+          if (cfg.lastReminderAt && Date.now() - cfg.lastReminderAt.getTime() < 48 * 3600 * 1000) continue;
+          await prisma.guildConfig.update({ where: { botId_guildId: { botId: bot.id, guildId: guild.id } }, data: { lastReminderAt: new Date() } }).catch(() => {});
+          const owner = await guild.members.fetch(guild.ownerId).catch(() => null);
+          if (!owner) continue;
+          await owner.send({ embeds: [toEmbed({
+            title: 'Il reste une etape sur ' + guild.name,
+            description: 'Il manque ' + missing.join(', ') + '.',
+            fields: [
+              { name: 'Regler en un clic', value: publicUrl + '/bot/' + bot.id + ' - onglet Serveurs, bouton Configurer.' },
+              { name: 'En commande', value: 'Tape /prefixe pour le prefixe ; les salons se choisissent dans le panneau.' },
+            ],
+          })] }).catch(() => {});
+          this.logger.info('Rappel de configuration envoye', { id: bot.id, guild: guild.name });
+        } catch { /* ignore */ }
+      }
     }
   }
 
