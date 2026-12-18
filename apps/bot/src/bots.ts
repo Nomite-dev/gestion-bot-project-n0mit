@@ -46,6 +46,7 @@ export class BotRunner {
       ready: b.client.isReady(),
       startedAt: b.startedAt,
       prefixEnabled: b.prefixEnabled,
+      pingMs: Math.round(b.client.ws.ping),
       licence: b.licence,
       plan: b.plan,
     }));
@@ -106,6 +107,28 @@ export class BotRunner {
       await prisma.guildConfig.update({ where: { botId_guildId: { botId, guildId } }, data: { onboarded: true } }).catch(() => {});
     }
     return { sent: true, guild: guild.name };
+  }
+
+  rolesOf(botId: string, guildId: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new Error('bot hors ligne');
+    const guild = bot.client.guilds.cache.get(guildId);
+    if (!guild) throw new Error('serveur introuvable');
+    return guild.roles.cache
+      .filter((r) => r.name !== '@everyone')
+      .sort((a, b) => b.position - a.position)
+      .map((r) => ({ id: r.id, name: r.name, members: r.members.size, color: r.hexColor }));
+  }
+
+  async leaveGuild(botId: string, guildId: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new Error('bot hors ligne');
+    const guild = bot.client.guilds.cache.get(guildId);
+    if (!guild) throw new Error('serveur introuvable');
+    const name = guild.name;
+    await guild.leave();
+    await prisma.guildConfig.delete({ where: { botId_guildId: { botId, guildId } } }).catch(() => {});
+    return { left: true, name };
   }
 
   clearPrefix(botId: string, guildId: string) {
@@ -296,7 +319,13 @@ export class BotRunner {
     const row = await prisma.bot.findUnique({ where: { id } }).catch(() => null);
     let licence = row?.licenceKey ?? null;
     if (!licence) {
-      licence = 'NT-' + Math.random().toString(16).slice(2, 10).toUpperCase();
+      const hex = '0123456789ABCDEF';
+      let out = 'NT-';
+      for (let i = 0; i < 16; i++) {
+        out += hex[Math.floor(Math.random() * 16)];
+        if (i === 3 || i === 7 || i === 11) out += '-';
+      }
+      licence = out;
       await prisma.bot.update({ where: { id }, data: { licenceKey: licence } }).catch(() => {});
     }
     const plan = row?.plan ?? 'free';
