@@ -9,6 +9,7 @@ import {
 import { prisma } from '@nomite/database';
 import { PACKS } from './packs';
 import { CommandRegistry } from './registry';
+import { loadExtensions } from './extensions';
 
 export interface EmbedSpec {
   title: string;
@@ -57,6 +58,8 @@ export const CAT = {
   owner: 'Owner',
   fun: 'Jeux',
 };
+
+export const EXTENSIONS = loadExtensions();
 
 export const COMMANDS: Command[] = [
   {
@@ -935,6 +938,7 @@ export const COMMANDS: Command[] = [
     },
   },
   ...PACKS,
+  ...EXTENSIONS.commands,
 ];
 
 export const REGISTRY = new CommandRegistry().register(COMMANDS);
