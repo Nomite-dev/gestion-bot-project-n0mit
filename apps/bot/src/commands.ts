@@ -338,6 +338,403 @@ export const COMMANDS: Command[] = [
       return { title: 'Mode lent regle', description: sec ? sec + ' secondes entre deux messages.' : 'Mode lent desactive.' };
     },
   },
+
+  {
+    name: 'unmute',
+    category: CAT.mod,
+    description: 'Retire le mode muet (timeout) d un membre.',
+    permission: PermissionFlagsBits.ModerateMembers,
+    options: [{ name: 'membre', description: 'Membre a demute', type: 'member', required: true }],
+    run: async (_ctx, target) => {
+      const m = target?.member;
+      if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre ou donne son identifiant.' };
+      await m.timeout(null, 'Fin du mode muet');
+      return { title: 'Mode muet retire', description: m.user.tag + ' peut de nouveau ecrire.' };
+    },
+  },
+  {
+    name: 'tempmute',
+    category: CAT.mod,
+    description: 'Rend un membre muet pendant un nombre de minutes.',
+    permission: PermissionFlagsBits.ModerateMembers,
+    options: [
+      { name: 'membre', description: 'Membre vise', type: 'member', required: true },
+      { name: 'minutes', description: 'Duree en minutes', type: 'integer', required: true },
+      { name: 'raison', description: 'Raison', type: 'string' },
+    ],
+    run: async (ctx, target) => {
+      const m = target?.member;
+      if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre ou donne son identifiant.' };
+      const min = Math.min(Math.max(Number(target?.number ?? ctx.args[1] ?? 10) || 10, 1), 40320);
+      const raison = (target?.value || ctx.args.slice(2).join(' ')) || 'Aucune raison';
+      await m.timeout(min * 60000, raison);
+      await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild?.id ?? '', type: 'mute', targetId: m.id, moderator: ctx.member?.id ?? '', reason: raison, duration: min } }).catch(() => {});
+      return { title: 'Membre rendu muet', description: m.user.tag + ' pendant ' + min + ' minutes.', fields: [{ name: 'Raison', value: raison }] };
+    },
+  },
+  {
+    name: 'unban',
+    category: CAT.mod,
+    description: 'Leve le bannissement d un identifiant.',
+    permission: PermissionFlagsBits.BanMembers,
+    options: [{ name: 'identifiant', description: 'Identifiant Discord du membre', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const id = (target?.value || ctx.args[0] || '').replace(/[^0-9]/g, '');
+      if (!id || !ctx.guild) return { title: 'Identifiant invalide', description: 'Donne l identifiant numerique du membre.' };
+      const ban = await ctx.guild.bans.fetch(id).catch(() => null);
+      if (!ban) return { title: 'Pas de bannissement', description: 'Cet identifiant n est pas banni de ce serveur.' };
+      await ctx.guild.bans.remove(id, 'Debannissement');
+      return { title: 'Bannissement leve', description: ban.user.tag + ' peut revenir.' };
+    },
+  },
+  {
+    name: 'banlist',
+    category: CAT.mod,
+    description: 'Liste les membres bannis du serveur.',
+    permission: PermissionFlagsBits.BanMembers,
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const bans = await ctx.guild.bans.fetch().catch(() => null);
+      if (!bans) return { title: 'Liste indisponible', description: 'Verifie la permission Bannir des membres.' };
+      if (!bans.size) return { title: 'Aucun banni', description: 'La liste est vide.' };
+      const lignes = [...bans.values()].slice(0, 25).map((b) => b.user.tag + ' - ' + (b.reason || 'sans raison'));
+      return { title: bans.size + ' bannissement(s)', description: lignes.join('\n') + (bans.size > 25 ? '\n...' : '') };
+    },
+  },
+  {
+    name: 'purge',
+    category: CAT.mod,
+    description: 'Supprime un nombre de messages dans le salon.',
+    permission: PermissionFlagsBits.ManageMessages,
+    options: [{ name: 'nombre', description: 'Entre 1 et 100', type: 'integer', required: true }],
+    run: async (ctx, target) => {
+      const n = Math.min(Math.max(Number(target?.number ?? ctx.args[0] ?? 10) || 10, 1), 100);
+      const channel = ctx.guild?.channels.cache.get(ctx.channelId);
+      if (!channel || !('bulkDelete' in channel)) return { title: 'Salon introuvable' };
+      const removed = await (channel as { bulkDelete: (n: number, f?: boolean) => Promise<unknown> }).bulkDelete(n, true).catch(() => null);
+      return { title: 'Messages supprimes', description: removed ? n + ' messages ont ete supprimes.' : 'Suppression impossible (messages de plus de 14 jours).' };
+    },
+  },
+  {
+    name: 'lock',
+    category: CAT.mod,
+    description: 'Empeche les membres d ecrire dans le salon.',
+    permission: PermissionFlagsBits.ManageChannels,
+    run: async (ctx) => {
+      const channel = ctx.guild?.channels.cache.get(ctx.channelId);
+      if (!channel || !('permissionOverwrites' in channel)) return { title: 'Salon introuvable' };
+      await (channel as { permissionOverwrites: { edit: (id: string, o: unknown) => Promise<unknown> } }).permissionOverwrites.edit(ctx.guild!.id, { SendMessages: false }).catch(() => {});
+      return { title: 'Salon verrouille', description: 'Seuls les moderateurs peuvent ecrire.' };
+    },
+  },
+  {
+    name: 'unlock',
+    category: CAT.mod,
+    description: 'Rouvre le salon a tous les membres.',
+    permission: PermissionFlagsBits.ManageChannels,
+    run: async (ctx) => {
+      const channel = ctx.guild?.channels.cache.get(ctx.channelId);
+      if (!channel || !('permissionOverwrites' in channel)) return { title: 'Salon introuvable' };
+      await (channel as { permissionOverwrites: { edit: (id: string, o: unknown) => Promise<unknown> } }).permissionOverwrites.edit(ctx.guild!.id, { SendMessages: null }).catch(() => {});
+      return { title: 'Salon rouvert', description: 'Tout le monde peut de nouveau ecrire.' };
+    },
+  },
+  {
+    name: 'avatar',
+    category: CAT.util,
+    description: 'Affiche l avatar d un membre.',
+    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
+    run: async (ctx, target) => {
+      const m = target?.member ?? ctx.member;
+      const url = m?.displayAvatarURL({ size: 512 });
+      return { title: 'Avatar de ' + (m?.user.tag ?? 'inconnu'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Aucun avatar.' };
+    },
+  },
+  {
+    name: 'banniere',
+    category: CAT.util,
+    description: 'Affiche la banniere de profil d un membre.',
+    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
+    run: async (ctx, target) => {
+      const m = target?.member ?? ctx.member;
+      const url = m?.user.bannerURL({ size: 1024 });
+      return { title: 'Banniere de ' + (m?.user.tag ?? 'inconnu'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Ce membre n a pas de banniere.' };
+    },
+  },
+  {
+    name: 'serveuricone',
+    category: CAT.util,
+    description: 'Affiche l icone du serveur.',
+    run: async (ctx) => {
+      const url = ctx.guild?.iconURL({ size: 1024 });
+      return { title: 'Icone de ' + (ctx.guild?.name ?? 'serveur'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Aucune icone.' };
+    },
+  },
+  {
+    name: 'roles',
+    category: CAT.util,
+    description: 'Liste les roles du serveur.',
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const list = [...ctx.guild.roles.cache.values()].filter((r) => r.name !== '@everyone').sort((a, b) => b.position - a.position);
+      return { title: list.length + ' roles', description: list.slice(0, 40).map((r) => r.name + ' (' + r.members.size + ')').join(', ') };
+    },
+  },
+  {
+    name: 'roleinfo',
+    category: CAT.util,
+    description: 'Details d un role par nom ou identifiant.',
+    options: [{ name: 'role', description: 'Role vise', type: 'role', required: true }],
+    run: async (ctx, target) => {
+      const key = (target?.role || ctx.args.join(' ')).toLowerCase();
+      const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
+      if (!role) return { title: 'Role introuvable', description: 'Verifie le nom exact.' };
+      return {
+        title: role.name,
+        fields: [
+          { name: 'Identifiant', value: role.id, inline: true },
+          { name: 'Membres', value: String(role.members.size), inline: true },
+          { name: 'Couleur', value: role.hexColor, inline: true },
+          { name: 'Position', value: String(role.position), inline: true },
+          { name: 'Mentionnable', value: role.mentionable ? 'oui' : 'non', inline: true },
+        ],
+      };
+    },
+  },
+  {
+    name: 'saloninfo',
+    category: CAT.util,
+    description: 'Informations sur le salon courant ou un salon cite.',
+    run: async (ctx) => {
+      const channel = ctx.guild?.channels.cache.get(ctx.channelId);
+      if (!channel) return { title: 'Salon introuvable' };
+      return { title: '#' + channel.name, fields: [{ name: 'Identifiant', value: channel.id, inline: true }, { name: 'Type', value: String(channel.type), inline: true }, { name: 'Cree le', value: channel.createdAt ? channel.createdAt.toLocaleDateString('fr-FR') : '-', inline: true }] };
+    },
+  },
+  {
+    name: 'membres',
+    category: CAT.util,
+    description: 'Compte les membres, bots et membres presents.',
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const total = ctx.guild.memberCount;
+      const bots = ctx.guild.members.cache.filter((m) => m.user.bot).size;
+      return { title: total + ' membres', fields: [{ name: 'Humains', value: String(total - bots), inline: true }, { name: 'Bots', value: String(bots), inline: true }, { name: 'En ligne', value: String(ctx.guild.presences.cache.size), inline: true }] };
+    },
+  },
+  {
+    name: 'uptime',
+    category: CAT.util,
+    description: 'Depuis combien de temps le bot tourne.',
+    run: async (ctx) => {
+      const h = Math.floor(ctx.uptimeSec / 3600), m = Math.floor((ctx.uptimeSec % 3600) / 60), s = ctx.uptimeSec % 60;
+      return { title: 'En ligne depuis', description: h + ' h ' + m + ' min ' + s + ' s', fields: [{ name: 'Ping', value: ctx.pingMs + ' ms', inline: true }, { name: 'Prefixe', value: ctx.prefix, inline: true }] };
+    },
+  },
+  {
+    name: 'invite',
+    category: CAT.util,
+    description: 'Lien pour ajouter ce bot sur un autre serveur.',
+    run: async (ctx) => {
+      const id = ctx.botId;
+      return { title: 'Ajouter ' + ctx.botName, description: '[Clique ici pour inviter le bot](https://discord.com/oauth2/authorize?client_id=' + id + '&permissions=8&scope=bot%20applications.commands)' };
+    },
+  },
+  {
+    name: 'emojis',
+    category: CAT.util,
+    description: 'Liste et compte les emojis du serveur.',
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const list = [...ctx.guild.emojis.cache.values()];
+      return { title: list.length + ' emojis', description: list.slice(0, 30).map((e) => '<' + (e.animated ? 'a' : '') + ':' + e.name + ':' + e.id + '>').join(' ') || 'Aucun emoji.' };
+    },
+  },
+  {
+    name: 'boosts',
+    category: CAT.util,
+    description: 'Niveau de boost et nombre de boosters.',
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      return { title: 'Niveau de boost ' + ctx.guild.premiumTier, fields: [{ name: 'Boosts', value: String(ctx.guild.premiumSubscriptionCount ?? 0), inline: true }, { name: 'Membres', value: String(ctx.guild.memberCount), inline: true }] };
+    },
+  },
+  {
+    name: 'horloge',
+    category: CAT.util,
+    description: 'Heure actuelle du bot.',
+    run: async () => {
+      const now = new Date();
+      return { title: 'Horloge', description: now.toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }), footer: 'Heure de Paris' };
+    },
+  },
+  {
+    name: 'id',
+    category: CAT.util,
+    description: 'Donne l identifiant d un membre.',
+    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
+    run: async (ctx, target) => {
+      const m = target?.member ?? ctx.member;
+      return { title: 'Identifiant', description: m ? m.user.tag + ' : ' + m.id : 'Membre introuvable.' };
+    },
+  },
+  {
+    name: 'calcul',
+    category: CAT.util,
+    description: 'Calcule une operation simple, par exemple 12*3+4.',
+    options: [{ name: 'texte', description: 'Operation a calculer', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const expr = (target?.value || ctx.args.join(' ')).replace(/[^0-9+\-*/(). %]/g, '');
+      if (!expr) return { title: 'Rien a calculer' };
+      let out: number;
+      try {
+        out = Number(new Function('return (' + expr + ')')());
+      } catch {
+        return { title: 'Operation invalide', description: 'Utilise uniquement des chiffres et + - * /.' };
+      }
+      if (!Number.isFinite(out)) return { title: 'Resultat impossible' };
+      return { title: 'Resultat', description: expr + ' = ' + out };
+    },
+  },
+  {
+    name: 'roleadd',
+    category: CAT.admin,
+    description: 'Ajoute un role a un membre.',
+    permission: PermissionFlagsBits.ManageRoles,
+    options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'Role a ajouter', type: 'role', required: true }],
+    run: async (ctx, target) => {
+      const m = target?.member;
+      const key = (target?.role || ctx.args[1] || '').toLowerCase();
+      const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
+      if (!m || !role) return { title: 'Cible introuvable', description: 'Verifie le membre et le role.' };
+      await m.roles.add(role, 'Ajout par commande');
+      return { title: 'Role ajoute', description: role.name + ' ajoute a ' + m.user.tag + '.' };
+    },
+  },
+  {
+    name: 'roledel',
+    category: CAT.admin,
+    description: 'Retire un role a un membre.',
+    permission: PermissionFlagsBits.ManageRoles,
+    options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'Role a retirer', type: 'role', required: true }],
+    run: async (ctx, target) => {
+      const m = target?.member;
+      const key = (target?.role || ctx.args[1] || '').toLowerCase();
+      const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
+      if (!m || !role) return { title: 'Cible introuvable', description: 'Verifie le membre et le role.' };
+      await m.roles.remove(role, 'Retrait par commande');
+      return { title: 'Role retire', description: role.name + ' retire a ' + m.user.tag + '.' };
+    },
+  },
+  {
+    name: 'say',
+    category: CAT.admin,
+    description: 'Fait parler le bot dans le salon.',
+    permission: PermissionFlagsBits.ManageMessages,
+    options: [{ name: 'texte', description: 'Message a envoyer', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const text = target?.value || ctx.args.join(' ');
+      const channel = ctx.guild?.channels.cache.get(ctx.channelId);
+      if (text && channel && 'send' in channel) await (channel as { send: (s: string) => Promise<unknown> }).send(text).catch(() => {});
+      return { title: 'Message envoye', description: 'Le bot a parle a ta place.' };
+    },
+  },
+  {
+    name: 'embed',
+    category: CAT.admin,
+    description: 'Envoie un embed avec un titre et un texte.',
+    permission: PermissionFlagsBits.ManageMessages,
+    options: [{ name: 'titre', description: 'Titre de l embed', type: 'string', required: true }, { name: 'texte', description: 'Contenu', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const args = target?.value ? [target.value] : ctx.args;
+      const titre = args[0] || 'Annonce';
+      const texte = args.slice(1).join(' ') || ' ';
+      const channel = ctx.guild?.channels.cache.get(ctx.channelId);
+      if (channel && 'send' in channel) await (channel as { send: (o: unknown) => Promise<unknown> }).send({ embeds: [toEmbed({ title: titre, description: texte })] }).catch(() => {});
+      return { title: 'Embed envoye', description: 'Titre : ' + titre };
+    },
+  },
+  {
+    name: 'sondage',
+    category: CAT.admin,
+    description: 'Lance un sondage oui ou non avec reactions.',
+    permission: PermissionFlagsBits.ManageMessages,
+    options: [{ name: 'question', description: 'Question du sondage', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const q = target?.value || ctx.args.join(' ') || 'Sondage';
+      const channel = ctx.guild?.channels.cache.get(ctx.channelId);
+      if (channel && 'send' in channel) {
+        const msg = await (channel as { send: (o: unknown) => Promise<Message> }).send({ embeds: [toEmbed({ title: 'Sondage', description: q, footer: 'Vote avec les reactions' })] }).catch(() => null);
+        if (msg) { await msg.react('👍').catch(() => {}); await msg.react('👎').catch(() => {}); }
+      }
+      return { title: 'Sondage lance', description: q };
+    },
+  },
+  {
+    name: '8ball',
+    category: CAT.fun,
+    description: 'Repond a une question par oui ou non.',
+    options: [{ name: 'question', description: 'Ta question', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const q = target?.value || ctx.args.join(' ') || 'Question';
+      const answers = ['Oui, clairement.', 'Non.', 'Peut-etre.', 'Sans aucun doute.', 'Je ne pense pas.', 'Demande plus tard.', 'C est certain.', 'Tres improbable.', 'Compte dessus.', 'Oublie.'];
+      return { title: q.slice(0, 200), description: answers[Math.floor(Math.random() * answers.length)] };
+    },
+  },
+  {
+    name: 'blague',
+    category: CAT.fun,
+    description: 'Raconte une blague.',
+    run: async () => {
+      const j = ['Pourquoi les plongeurs plongent-ils toujours en arriere ? Parce que sinon ils tombent dans le bateau.', 'Que dit un informaticien quand il a faim ? Ctrl + Alt + Delicious.', 'Un octet rencontre un autre octet : tu es sur de toi ? Oui, je suis un bit sur.', 'Pourquoi le livre de maths est triste ? Parce qu il a trop de problemes.', 'Que fait une fraise sur un cheval ? Tagada tagada.'];
+      return { title: 'Blague', description: j[Math.floor(Math.random() * j.length)] };
+    },
+  },
+  {
+    name: 'citation',
+    category: CAT.fun,
+    description: 'Affiche une citation.',
+    run: async () => {
+      const c = ['Le succes c est tomber sept fois et se relever huit.', 'La simplicite est la sophistication supreme.', 'Ce qui se concoit bien s enonce clairement.', 'Le meilleur moyen de predire l avenir, c est de le creer.', 'Un voyage de mille lieues commence par un pas.'];
+      return { title: 'Citation', description: c[Math.floor(Math.random() * c.length)] };
+    },
+  },
+  {
+    name: 'choix',
+    category: CAT.fun,
+    description: 'Choisit une option parmi celles separees par une barre verticale.',
+    options: [{ name: 'texte', description: 'ex : pizza | sushi | burger', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const raw = target?.value || ctx.args.join(' ');
+      const opts = raw.split('|').map((s) => s.trim()).filter(Boolean);
+      if (opts.length < 2) return { title: 'Donne au moins deux options', description: 'Separe les par une barre verticale.' };
+      return { title: 'Mon choix', description: opts[Math.floor(Math.random() * opts.length)] };
+    },
+  },
+  {
+    name: 'chifoumi',
+    category: CAT.fun,
+    description: 'Joue a pierre feuille ciseaux contre le bot.',
+    options: [{ name: 'texte', description: 'pierre, feuille ou ciseaux', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const mine = ['pierre', 'feuille', 'ciseaux'];
+      const joueur = (target?.value || ctx.args[0] || '').toLowerCase();
+      if (!mine.includes(joueur)) return { title: 'Choisis pierre, feuille ou ciseaux' };
+      const bot = mine[Math.floor(Math.random() * 3)];
+      const gagne = (joueur === 'pierre' && bot === 'ciseaux') || (joueur === 'feuille' && bot === 'pierre') || (joueur === 'ciseaux' && bot === 'feuille');
+      return { title: gagne ? 'Tu gagnes' : joueur === bot ? 'Egalite' : 'Je gagne', description: 'Toi : ' + joueur + ' - moi : ' + bot };
+    },
+  },
+  {
+    name: 'nombre',
+    category: CAT.fun,
+    description: 'Tire un nombre au hasard.',
+    options: [{ name: 'texte', description: 'Maximum, 100 par defaut', type: 'integer' }],
+    run: async (ctx, target) => {
+      const max = Math.min(Math.max(Number(target?.number ?? ctx.args[0] ?? 100) || 100, 2), 1000000);
+      return { title: 'Nombre tire', description: String(Math.floor(Math.random() * max) + 1) };
+    },
+  },
 ];
 
 export const SLASH_JSON = COMMANDS.map((c) => {
