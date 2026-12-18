@@ -21,6 +21,9 @@ model Bot {
   id             String   @id @default(cuid())
   name           String
   mode           BotMode  @default(PUBLIC_SHARED)
+  licenceKey     String?  @unique
+  plan           String   @default("free")
+  prefix         String   @default("!")
   tokenEncrypted String?
   version        String   @default("0.1.0")
   status         String   @default("offline")
@@ -62,14 +65,16 @@ model AuditLog {
   @@map("audit_logs")
 }
 
-/// Journal persistant : survit aux redemarrages du service.
-model BotEvent {
-  id        Int      @id @default(autoincrement())
-  botId     String?
-  kind      String   @default("info")
-  message   String
+/// Reglages par bot et par serveur : prefixe, langue, options.
+model GuildConfig {
+  botId     String
+  guildId   String
+  prefix    String   @default("!")
+  locale    String   @default("fr")
+  onboarded Boolean  @default(false)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  @@index([createdAt])
-  @@map("bot_events")
+  @@id([botId, guildId])
+  @@map("guild_configs")
 }
