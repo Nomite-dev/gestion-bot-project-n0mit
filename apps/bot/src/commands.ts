@@ -8,6 +8,7 @@ import {
 } from 'discord.js';
 import { prisma } from '@nomite/database';
 import { PACKS } from './packs';
+import { CommandRegistry } from './registry';
 
 export interface EmbedSpec {
   title: string;
@@ -908,18 +909,9 @@ export const COMMANDS: Command[] = [
   ...PACKS,
 ];
 
-export const SLASH_JSON = COMMANDS.map((c) => {
-  const base: Record<string, unknown> = { name: c.name, description: c.description.slice(0, 100) };
-  if (c.options?.length) {
-    base.options = c.options.map((o) => ({
-      name: o.name,
-      description: o.description.slice(0, 100),
-      type: o.type === 'string' ? 3 : o.type === 'integer' ? 4 : o.type === 'user' ? 6 : o.type === 'role' ? 8 : 9,
-      required: Boolean(o.required),
-    }));
-  }
-  return base;
-});
+export const REGISTRY = new CommandRegistry().register(COMMANDS);
+const PAYLOADS = REGISTRY.slashPayloads();
+export const SLASH_JSON = [...PAYLOADS.global, ...PAYLOADS.perGuild];
 
 export function toEmbed(spec: EmbedSpec, color = 0x2f62f0): EmbedBuilder {
   const e = new EmbedBuilder().setColor(color).setTitle(spec.title).setTimestamp();
@@ -930,7 +922,7 @@ export function toEmbed(spec: EmbedSpec, color = 0x2f62f0): EmbedBuilder {
 }
 
 export function findCommand(name: string): Command | undefined {
-  return COMMANDS.find((c) => c.name === name);
+  return REGISTRY.get(name);
 }
 
 export type { ChatInputCommandInteraction, Message };
