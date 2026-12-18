@@ -271,6 +271,10 @@ export class BotRunner {
       const cmd = findCommand((name ?? '').toLowerCase());
       if (!cmd) return;
       if (!(await self.moduleOn(bot.id, cmd.category))) return;
+      if (cmd.permission && !msg.member?.permissions.has(cmd.permission)) {
+        await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Tu n as pas la permission pour ' + cmd.name + '.' })] }).catch(() => {});
+        return;
+      }
       const ctx = self.context(bot, msg.guild, msg.member, args, prefix, msg.channelId);
       const t = await self.targetFromArgs(ctx, args);
       try {
@@ -316,13 +320,9 @@ export class BotRunner {
         if (payload) await i.reply({ ...payload, ephemeral: true }).catch(() => {});
         return;
       }
-      const ctx = self.context(bot, i.guild, (i.member as GuildMember | null) ?? null, [], prefix, i.channelId);
-      const target = {
-        member: (i.options.getMember('membre') as GuildMember | null) ?? null,
-        role: i.options.getRole('role')?.name ?? undefined,
-        value: String(i.options.get('texte')?.value ?? i.options.get('raison')?.value ?? i.options.get('prefixe')?.value ?? ''),
-        number: Number(i.options.get('nombre')?.value ?? i.options.get('minutes')?.value ?? i.options.get('secondes')?.value ?? NaN) || undefined,
-      };
+      const args = i.options.data.map((o) => (o.type === 6 ? '<@' + String(o.value) + '>' : String(o.value)));
+      const ctx = self.context(bot, i.guild, (i.member as GuildMember | null) ?? null, args, prefix, i.channelId);
+      const target = await self.targetFromArgs(ctx, args);
       try {
         const spec = await cmd.run(ctx, target);
         if (cmd.name === 'prefixe' && target.value) {
