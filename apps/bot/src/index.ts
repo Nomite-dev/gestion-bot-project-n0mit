@@ -13,6 +13,13 @@ const store = new SettingsStore();
 const runner = new BotRunner(logger);
 let legacy: { client: Client; manager: ModuleManager } | null = null;
 
+process.on('unhandledRejection', (err) => {
+  logger.error('Promesse rejetee non geree', { error: String(err) });
+});
+process.on('uncaughtException', (err) => {
+  logger.error('Exception non geree', { error: String(err) });
+});
+
 async function resumeBots() {
   if (!env.BOT_ENCRYPTION_KEY) return;
   const rows = await prisma.bot.findMany({ where: { tokenEncrypted: { not: null } } });
@@ -47,7 +54,9 @@ async function main() {
   });
   logger.info('Service HTTP pret', { port: env.HEALTH_PORT });
 
-  await resumeBots().catch((err) => logger.error('Reprise des bots', { error: String(err) }));
+  setTimeout(() => {
+    resumeBots().catch((err) => logger.error('Reprise des bots', { error: String(err) }));
+  }, 1500);
 
   if (!env.DISCORD_TOKEN) {
     logger.warn('Aucun token Discord global : mode manager seul');
