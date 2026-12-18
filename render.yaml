@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: nomite-bot
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DEV_GUILD_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: MODULES_DIR
+        value: ./modules
+      - key: LOG_LEVEL
+        value: info

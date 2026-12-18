@@ -1,0 +1,136 @@
+import type { Client, Interaction } from 'discord.js';
+import {
+  resolveLoadOrder,
+  type CommandDefinition,
+  type Logger,
+  type ModuleContext,
+  type ModuleManifest,
+} from '@nomite/core';
+import type { SettingsStore } from './settings';
+
+const FAULT_LIMIT = 5;
+const FAULT_WINDOW_MS = 60_000;
+
+export interface FaultReport {
+  moduleId: string;
+  error: unknown;
+  disabled: boolean;
+}
+
+/**
+ * Noyau des modules : enregistre, route les commandes et événements,
+ * isole les erreurs (un module qui plante trop est coupé, le reste continue).
+ */
+export class ModuleManager {
+  private modules = new Map<string, ModuleManifest>();
+  private commands = new Map<string, { module: ModuleManifest; command: CommandDefinition }>();
+  private faults = new Map<string, number[]>();
+  private cut = new Set<string>();
+
+  constructor(
+    private client: Client,
+    private store: SettingsStore,
+    private logger: Logger,
+    /** Phase 2 : branchement sur le manager pour envoyer l'alerte. */
+    private onFault: (r: FaultReport) => void = () => {},
+  ) {}
+
+  register(manifests: ModuleManifest[]) {
+    const { order, rejected } = resolveLoadOrder(manifests);
+    for (const r of rejected) this.logger.error('Module rejeté', r);
+
+    for (const m of order) {
+      this.modules.set(m.id, m);
+      for (const command of m.commands) {
+        const name = command.data.name;
+        if (this.commands.has(name)) {
+          this.logger.error('Commande en conflit, ignorée', { module: m.id, command: name });
+          continue;
+        }
+        this.commands.set(name, { module: m, command });
+      }
+      this.logger.info('Module chargé', { id: m.id, version: m.version });
+    }
+  }
+
+  list() {
+    return [...this.modules.values()].map((m) => ({ id: m.id, version: m.version, cut: this.cut.has(m.id) }));
+  }
+
+  commandsJson() {
+    return [...this.commands.values()].map((c) => c.command.data.toJSON());
+  }
+
+  private context(m: ModuleManifest): ModuleContext {
+    return {
+      client: this.client,
+      logger: this.logger.child(m.id),
+      moduleId: m.id,
+      getSettings: (guildId) => this.store.getSettings(guildId, m) as Promise<never>,
+    };
+  }
+
+  private fault(m: ModuleManifest, error: unknown) {
+    const now = Date.now();
+    const recent = (this.faults.get(m.id) ?? []).filter((t) => now - t < FAULT_WINDOW_MS);
+    recent.push(now);
+    this.faults.set(m.id, recent);
+
+    const disabled = recent.length >= FAULT_LIMIT;
+    if (disabled) this.cut.add(m.id);
+    this.logger.error(disabled ? 'Module coupé après erreurs répétées' : 'Erreur de module', {
+      module: m.id,
+      error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+    });
+    this.onFault({ moduleId: m.id, error, disabled });
+  }
+
+  private async active(guildId: string | null, m: ModuleManifest): Promise<boolean> {
+    if (this.cut.has(m.id)) return false;
+    if (!guildId) return m.defaultEnabled;
+    return this.store.isEnabled(guildId, m);
+  }
+
+  async handleInteraction(interaction: Interaction) {
+    if (!interaction.isChatInputCommand()) return;
+    const entry = this.commands.get(interaction.commandName);
+    if (!entry) return;
+
+    try {
+      if (!(await this.active(interaction.guildId, entry.module))) {
+        await interaction.reply({ content: 'Ce module est désactivé sur ce serveur.', ephemeral: true });
+        return;
+      }
+      await entry.command.execute(interaction, this.context(entry.module));
+    } catch (err) {
+      this.fault(entry.module, err);
+      const msg = { content: 'Une erreur est survenue dans ce module.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(msg).catch(() => {});
+      else await interaction.reply(msg).catch(() => {});
+    }
+  }
+
+  /** Un seul écouteur discord.js par événement, qui redistribue aux modules actifs. */
+  bindEvents() {
+    const names = new Set<string>();
+    for (const m of this.modules.values()) for (const e of m.events) names.add(e.event);
+
+    for (const name of names) {
+      this.client.on(name as never, async (...args: unknown[]) => {
+        const first = args[0] as { guildId?: string; guild?: { id: string } } | undefined;
+        const guildId = first?.guildId ?? first?.guild?.id ?? null;
+
+        for (const m of this.modules.values()) {
+          for (const e of m.events.filter((x) => x.event === name)) {
+            try {
+              if (!(await this.active(guildId, m))) continue;
+              await (e.execute as (...a: unknown[]) => unknown)(this.context(m), ...args);
+            } catch (err) {
+              this.fault(m, err);
+            }
+          }
+        }
+      });
+    }
+  }
+}

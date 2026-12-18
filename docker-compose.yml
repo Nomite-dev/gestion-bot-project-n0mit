@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: nomite
+      POSTGRES_PASSWORD: nomite
+      POSTGRES_DB: nomite
+    ports: ["5432:5432"]
+    volumes: [dbdata:/var/lib/postgresql/data]
+  bot:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://nomite:nomite@db:5432/nomite
+    depends_on: [db]
+    ports: ["3000:3000"]
+volumes:
+  dbdata:

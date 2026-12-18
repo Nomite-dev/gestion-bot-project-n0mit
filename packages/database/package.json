@@ -1,0 +1,7 @@
+{
+  "name": "@nomite/database",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": { "@prisma/client": "^5.22.0" }
+}

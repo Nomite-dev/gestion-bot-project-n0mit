@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  url      = env("DATABASE_URL")
+  provider = "postgresql"
+}
+
+enum BotMode {
+  PUBLIC_SHARED
+  PRIVATE
+  CUSTOM_TOKEN
+}
+
+// Un seul schéma pour le noyau et les modules : Prisma ne gère pas
+// de migrations séparées par module. Les tables de chaque module
+// (sanctions, tickets, niveaux...) seront ajoutées ici au fil des phases.
+
+model Bot {
+  id             String   @id @default(cuid())
+  name           String
+  mode           BotMode  @default(PUBLIC_SHARED)
+  tokenEncrypted String?
+  version        String   @default("0.1.0")
+  status         String   @default("offline")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("bots")
+}
+
+model GuildSettings {
+  guildId   String   @id
+  locale    String   @default("fr")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("guild_settings")
+}
+
+model ModuleSettings {
+  guildId   String
+  moduleId  String
+  enabled   Boolean  @default(true)
+  settings  Json     @default("{}")
+  updatedAt DateTime @updatedAt
+
+  @@id([guildId, moduleId])
+  @@map("module_settings")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String
+  target    String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("audit_logs")
+}

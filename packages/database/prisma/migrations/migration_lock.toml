@@ -1,0 +1,2 @@
+# Ne pas modifier : verrouille le fournisseur de migrations.
+provider = "postgresql"
