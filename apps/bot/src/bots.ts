@@ -185,15 +185,8 @@ export class BotRunner {
     return { member, role: args[1], value: args[0] };
   }
 
-  async start(id: string, name: string, token: string): Promise<{ tag: string; guilds: number }> {
-    if (this.running.has(id)) throw new Error('deja demarre');
-
-    const row = await prisma.bot.findUnique({ where: { id } }).catch(() => null);
-    const licence = row?.licenceKey ?? 'GRATUIT';
-    const plan = row?.plan ?? 'free';
-
-    let client = this.buildClient(true);
-    let prefixEnabled = true;
+  private async attempt(token: string, withContent: boolean): Promise<{ client: Client; info: { tag: string; guilds: number } }> {
+    const client = this.buildClient(withContent);
     const ready = new Promise<{ tag: string; guilds: number }>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Discord n'a pas repondu en 20 s")), 20000);
       client.once(Events.ClientReady, (c) => {
@@ -205,33 +198,46 @@ export class BotRunner {
         reject(err);
       });
     });
-
     try {
       await client.login(token);
-    } catch (err) {
-      const msg = String(err);
-      if (msg.includes('disallowed intents')) {
-        this.logger.warn('Intent Message Content refuse : commandes prefixe desactivees', { id });
-        prefixEnabled = false;
-        client = this.buildClient(false);
-        await client.login(token);
-      } else {
-        await client.destroy().catch(() => {});
-        throw err;
-      }
-    }
-
-    try {
       const info = await ready;
-      const bot: RunningBot = { id, name, client, startedAt: Date.now(), prefixEnabled, licence, plan };
-      this.running.set(id, bot);
-      this.attach(bot);
-      this.logger.info('Bot connecte', { id, tag: info.tag, guilds: info.guilds, prefix: prefixEnabled });
-      return info;
+      return { client, info };
     } catch (err) {
       await client.destroy().catch(() => {});
       throw err;
     }
+  }
+
+  async start(id: string, name: string, token: string): Promise<{ tag: string; guilds: number }> {
+    if (this.running.has(id)) throw new Error('deja demarre');
+
+    const row = await prisma.bot.findUnique({ where: { id } }).catch(() => null);
+    let licence = row?.licenceKey ?? null;
+    if (!licence) {
+      licence = 'NT-' + Math.random().toString(16).slice(2, 10).toUpperCase();
+      await prisma.bot.update({ where: { id }, data: { licenceKey: licence } }).catch(() => {});
+    }
+    const plan = row?.plan ?? 'free';
+
+    let prefixEnabled = true;
+    let result: { client: Client; info: { tag: string; guilds: number } };
+    try {
+      result = await this.attempt(token, true);
+    } catch (err) {
+      if (/disallowed intents/i.test(String(err))) {
+        this.logger.warn('Intent Message Content refuse : commandes prefixe desactivees', { id });
+        prefixEnabled = false;
+        result = await this.attempt(token, false);
+      } else {
+        throw err;
+      }
+    }
+
+    const bot: RunningBot = { id, name, client: result.client, startedAt: Date.now(), prefixEnabled, licence, plan };
+    this.running.set(id, bot);
+    this.attach(bot);
+    this.logger.info('Bot connecte', { id, tag: result.info.tag, guilds: result.info.guilds, prefix: prefixEnabled });
+    return result.info;
   }
 
   async stop(id: string) {
