@@ -109,6 +109,17 @@ export class BotRunner {
     return { sent: true, guild: guild.name };
   }
 
+  channelsOf(botId: string, guildId: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new Error('bot hors ligne');
+    const guild = bot.client.guilds.cache.get(guildId);
+    if (!guild) throw new Error('serveur introuvable');
+    return guild.channels.cache
+      .filter((c) => c.type === 0 || c.type === 5)
+      .sort((a, b) => a.position - b.position)
+      .map((c) => ({ id: c.id, name: c.name }));
+  }
+
   rolesOf(botId: string, guildId: string) {
     const bot = this.running.get(botId);
     if (!bot) throw new Error('bot hors ligne');
