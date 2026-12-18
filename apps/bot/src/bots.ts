@@ -1,4 +1,4 @@
-import { ActionRowBuilder, Client, EmbedBuilder, Events, GatewayIntentBits, PermissionFlagsBits, StringSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember, type Message } from 'discord.js';
 import type { Logger } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
@@ -353,6 +353,11 @@ export class BotRunner {
         if (payload) await msg.reply(payload).catch(() => {});
         return;
       }
+      if (cmd.name === 'aide' || cmd.name === 'help') {
+        const payload = await self.helpPayload(bot, msg.guild, msg.member ?? null, args[0], Number(args[1] ?? 0)).catch(() => null);
+        if (payload) await msg.reply(payload).catch(() => {});
+        return;
+      }
       const t = await self.targetFromArgs(ctx, args);
       try {
         const spec = await cmd.run(ctx, t);
@@ -378,6 +383,62 @@ export class BotRunner {
     client.on(Events.InteractionCreate, async (i) => {
       if (i.isStringSelectMenu() && i.customId === 'aide:cat' && i.guild) {
         const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null, i.values[0], 0).catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'cfg:btn:prefix' && i.guild) {
+        const prefix = await prefixFor(bot.id, i.guild.id, '!');
+        const modal = new ModalBuilder().setCustomId('cfg:modal:prefix').setTitle('Changer le prefixe');
+        modal.addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId('value').setLabel('Nouveau prefixe').setStyle(TextInputStyle.Short).setMaxLength(3).setValue(prefix),
+          ),
+        );
+        await i.showModal(modal).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'cfg:btn:welcometext' && i.guild) {
+        const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } }).catch(() => null);
+        const modal = new ModalBuilder().setCustomId('cfg:modal:welcome').setTitle('Texte d accueil');
+        modal.addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId('value').setLabel('Message ({membre}, {serveur}, {membres})').setStyle(TextInputStyle.Paragraph).setMaxLength(1500).setRequired(false).setValue((cfg?.welcomeText ?? '').slice(0, 1500)),
+          ),
+        );
+        await i.showModal(modal).catch(() => {});
+        return;
+      }
+      if (i.isModalSubmit() && i.customId === 'cfg:modal:prefix' && i.guild) {
+        const value = i.fields.getTextInputValue('value').trim().slice(0, 3) || '!';
+        await prisma.guildConfig.upsert({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } }, update: { prefix: value }, create: { botId: bot.id, guildId: i.guild.id, prefix: value } }).catch(() => {});
+        prefixCache.set(bot.id + ':' + i.guild.id, value);
+        await i.reply({ content: 'Prefixe enregistre : ' + value, ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (i.isModalSubmit() && i.customId === 'cfg:modal:welcome' && i.guild) {
+        const value = i.fields.getTextInputValue('value').trim().slice(0, 1500);
+        await prisma.guildConfig.upsert({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } }, update: { welcomeText: value || null }, create: { botId: bot.id, guildId: i.guild.id, prefix: '!', welcomeText: value || null } }).catch(() => {});
+        await i.reply({ content: value ? 'Texte d accueil enregistre.' : 'Texte d accueil remis par defaut.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (i.isChannelSelectMenu() && i.customId === 'cfg:ch:welcome' && i.guild) {
+        const chosen = i.values[0] ?? null;
+        await prisma.guildConfig.upsert({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } }, update: { welcomeChannelId: chosen }, create: { botId: bot.id, guildId: i.guild.id, prefix: '!', welcomeChannelId: chosen } }).catch(() => {});
+        const payload = await self.cfgPayload(bot, i.guild, 'accueil').catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
+      if (i.isChannelSelectMenu() && i.customId === 'cfg:ch:log' && i.guild) {
+        const chosen = i.values[0] ?? null;
+        await prisma.guildConfig.upsert({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } }, update: { logChannelId: chosen }, create: { botId: bot.id, guildId: i.guild.id, prefix: '!', logChannelId: chosen } }).catch(() => {});
+        const payload = await self.cfgPayload(bot, i.guild, 'logs').catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
+      if (i.isRoleSelectMenu() && i.customId === 'cfg:role:auto' && i.guild) {
+        const chosen = i.values[0] ?? null;
+        await prisma.guildConfig.upsert({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } }, update: { autoRoleId: chosen }, create: { botId: bot.id, guildId: i.guild.id, prefix: '!', autoRoleId: chosen } }).catch(() => {});
+        const payload = await self.cfgPayload(bot, i.guild, 'accueil').catch(() => null);
         if (payload) await i.update(payload).catch(() => {});
         return;
       }
@@ -424,6 +485,12 @@ export class BotRunner {
       }
       if (cmd.name === 'config') {
         const payload = await self.cfgPayload(bot, i.guild).catch(() => null);
+        if (payload) await i.reply(payload).catch(() => {});
+        return;
+      }
+      if (cmd.name === 'aide' || cmd.name === 'help') {
+        const p = i.options.data.filter((o) => o.type === 3).map((o) => String(o.value));
+        const payload = await self.helpPayload(bot, i.guild, i.member as GuildMember | null, p[0], Number(p[1] ?? 0)).catch(() => null);
         if (payload) await i.reply(payload).catch(() => {});
         return;
       }
@@ -474,10 +541,13 @@ export class BotRunner {
       licence: bot.licence,
       panelUrl: (process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com') + '/bot/' + bot.id,
       automod: Boolean(cfg?.automod),
-      onboarded: Boolean(cfg?.onboarded),
       welcomeChannelId: cfg?.welcomeChannelId ?? null,
+      welcomeText: cfg?.welcomeText ?? null,
       logChannelId: cfg?.logChannelId ?? null,
       autoRoleId: cfg?.autoRoleId ?? null,
+      tickets: await (prisma as any).ticket.count({ where: { botId: bot.id, guildId: guild.id, status: 'open' } }).catch(() => 0),
+      giveaways: await (prisma as any).giveaway.count({ where: { botId: bot.id, guildId: guild.id, ended: false } }).catch(() => 0),
+      levels: await (prisma as any).level.count({ where: { botId: bot.id, guildId: guild.id } }).catch(() => 0),
     };
     return buildConfig(state, rubric);
   }
