@@ -322,6 +322,7 @@ export class BotRunner {
             prefixCache.set(bot.id + ':' + msg.guild.id, p);
           }
         }
+        void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
         await msg.reply({ embeds: [toEmbed(spec)] });
       } catch (err) {
         self.logger.error('Commande en echec', { cmd: cmd.name, error: String(err) });
@@ -368,6 +369,7 @@ export class BotRunner {
             prefixCache.set(bot.id + ':' + i.guild.id, p);
           }
         }
+        void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
         await i.reply({ embeds: [toEmbed(spec)] });
       } catch (err) {
         self.logger.error('Commande slash en echec', { cmd: cmd.name, error: String(err) });
