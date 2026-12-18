@@ -1,0 +1,19 @@
+{
+  "name": "Reglement",
+  "version": "1.0.0",
+  "description": "Reglement type pret a adapter, sans code.",
+  "author": "Nomite",
+  "category": "Administration",
+  "commands": [
+    {
+      "name": "reglement",
+      "description": "Affiche le reglement du serveur.",
+      "response": "Reglement de {serveur} : respect entre membres, pas de spam, pas de publicite non autorisee, les decisions de l equipe se discutent en ticket."
+    },
+    {
+      "name": "partenariat",
+      "description": "Texte type pour une demande de partenariat.",
+      "response": "Bonjour, nous gerons {serveur} et proposons un partenariat simple : echange d annonces, respect mutuel, retrait possible a tout moment."
+    }
+  ]
+}
