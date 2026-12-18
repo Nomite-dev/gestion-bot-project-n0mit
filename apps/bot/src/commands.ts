@@ -7,6 +7,7 @@ import {
   type Message,
 } from 'discord.js';
 import { prisma } from '@nomite/database';
+import { PACKS } from './packs';
 
 export interface EmbedSpec {
   title: string;
@@ -904,6 +905,7 @@ export const COMMANDS: Command[] = [
       return { title: 'Automod ' + (on ? 'active' : 'desactive'), description: on ? 'Les invitations Discord et le spam seront supprimes automatiquement.' : 'Aucune suppression automatique.' };
     },
   },
+  ...PACKS,
 ];
 
 export const SLASH_JSON = COMMANDS.map((c) => {
