@@ -204,8 +204,8 @@ export class BotRunner {
       const cmd = findCommand((name ?? '').toLowerCase());
       if (!cmd) return;
       if (!(await self.moduleOn(bot.id, cmd.category))) return;
-      const ctx = self.context(bot, msg.guild, msg.member, args, prefix);
-      const t = self.targetFromArgs(ctx, args);
+      const ctx = self.context(bot, msg.guild, msg.member, args, prefix, msg.channelId);
+      const t = await self.targetFromArgs(ctx, args);
       try {
         const spec = await cmd.run(ctx, t);
         if (cmd.name === 'prefixe') {
@@ -249,11 +249,12 @@ export class BotRunner {
         if (payload) await i.reply({ ...payload, ephemeral: true }).catch(() => {});
         return;
       }
-      const ctx = self.context(bot, i.guild, (i.member as GuildMember | null) ?? null, [], prefix);
+      const ctx = self.context(bot, i.guild, (i.member as GuildMember | null) ?? null, [], prefix, i.channelId);
       const target = {
         member: (i.options.getMember('membre') as GuildMember | null) ?? null,
         role: i.options.getRole('role')?.name ?? undefined,
-        value: String(i.options.get('texte')?.value ?? i.options.get('prefixe')?.value ?? i.options.get('nombre')?.value ?? ''),
+        value: String(i.options.get('texte')?.value ?? i.options.get('raison')?.value ?? i.options.get('prefixe')?.value ?? ''),
+        number: Number(i.options.get('nombre')?.value ?? i.options.get('minutes')?.value ?? i.options.get('secondes')?.value ?? NaN) || undefined,
       };
       try {
         const spec = await cmd.run(ctx, target);
@@ -297,8 +298,10 @@ export class BotRunner {
     return { embeds: [embed], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)] };
   }
 
-  private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string): Ctx {
+  private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string, channelId: string): Ctx {
     return {
+      botId: bot.id,
+      channelId,
       guild,
       member: member ?? null,
       args,
@@ -312,9 +315,17 @@ export class BotRunner {
     };
   }
 
-  private targetFromArgs(ctx: Ctx, args: string[]) {
-    const member = args[0] ? (ctx.guild?.members.cache.find((m) => m.user.username.toLowerCase() === args[0]!.toLowerCase().replace(/^@/, '')) ?? null) : null;
-    return { member, role: args[1], value: args[0] };
+  private async targetFromArgs(ctx: Ctx, args: string[]) {
+    const first = (args[0] ?? '').trim();
+    let member: GuildMember | null = null;
+    const idMatch = /^<@!?(\d{15,25})>$/.exec(first) ?? /^(\d{15,25})$/.exec(first);
+    if (ctx.guild && idMatch) member = await ctx.guild.members.fetch(idMatch[1]!).catch(() => null);
+    if (!member && ctx.guild && first) {
+      const name = first.replace(/^@/, '').toLowerCase();
+      member = ctx.guild.members.cache.find((m) => m.user.username.toLowerCase() === name || m.displayName.toLowerCase() === name) ?? null;
+    }
+    const number = Number(args[1]);
+    return { member, role: args[1], value: args.slice(1).join(' ') || undefined, number: Number.isFinite(number) ? number : undefined };
   }
 
   private async attempt(token: string, withContent: boolean): Promise<{ client: Client; info: { tag: string; guilds: number } }> {
