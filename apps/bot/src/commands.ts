@@ -857,6 +857,53 @@ export const COMMANDS: Command[] = [
       return { title: 'Tirage lance', description: prix + ' se termine dans ' + Math.round((endsAt.getTime() - Date.now()) / 60000) + ' minutes.' };
     },
   },
+
+  {
+    name: 'autorole',
+    category: CAT.admin,
+    description: 'Attribue automatiquement un role aux nouveaux membres.',
+    permission: PermissionFlagsBits.ManageGuild,
+    options: [{ name: 'role', description: 'Role automatique, ou aucun pour desactiver', type: 'role' }],
+    run: async (ctx, target) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const key = (target?.role || ctx.args.join(' ') || '').toLowerCase();
+      if (!key || key === 'aucun' || key === 'non') {
+        await prisma.guildConfig.update({ where: { botId_guildId: { botId: ctx.botId, guildId: ctx.guild.id } }, data: { autoRoleId: null } }).catch(() => {});
+        return { title: 'Autorole desactive' };
+      }
+      const role = ctx.guild.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
+      if (!role) return { title: 'Role introuvable', description: 'Verifie le nom exact du role.' };
+      await prisma.guildConfig.update({ where: { botId_guildId: { botId: ctx.botId, guildId: ctx.guild.id } }, data: { autoRoleId: role.id } }).catch(() => {});
+      return { title: 'Autorole actif', description: 'Chaque nouveau membre recevra ' + role.name + '.' };
+    },
+  },
+  {
+    name: 'bienvenue',
+    category: CAT.admin,
+    description: 'Regle le texte de bienvenue. Variables : {membre} et {serveur}.',
+    permission: PermissionFlagsBits.ManageGuild,
+    options: [{ name: 'texte', description: 'Texte de bienvenue, vide pour le message par defaut', type: 'string' }],
+    run: async (ctx, target) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const texte = (target?.value || ctx.args.join(' ') || '').slice(0, 500);
+      await prisma.guildConfig.update({ where: { botId_guildId: { botId: ctx.botId, guildId: ctx.guild.id } }, data: { welcomeText: texte || null } }).catch(() => {});
+      return { title: 'Bienvenue enregistree', description: texte || 'Message par defaut retabli.' };
+    },
+  },
+  {
+    name: 'automod',
+    category: CAT.admin,
+    description: 'Active ou coupe la moderation automatique : invitations et spam.',
+    permission: PermissionFlagsBits.ManageGuild,
+    options: [{ name: 'etat', description: 'oui ou non', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const v = (target?.value || ctx.args[0] || '').toLowerCase();
+      const on = v === 'oui' || v === 'on' || v === 'activer' || v === 'true';
+      await prisma.guildConfig.update({ where: { botId_guildId: { botId: ctx.botId, guildId: ctx.guild.id } }, data: { automod: on } }).catch(() => {});
+      return { title: 'Automod ' + (on ? 'active' : 'desactive'), description: on ? 'Les invitations Discord et le spam seront supprimes automatiquement.' : 'Aucune suppression automatique.' };
+    },
+  },
 ];
 
 export const SLASH_JSON = COMMANDS.map((c) => {
