@@ -39,6 +39,7 @@ export interface RegistryStats {
  */
 export class CommandRegistry {
   private byName = new Map<string, Command>();
+  private byAlias = new Map<string, Command>();
   private list: Command[] = [];
   readonly duplicates: string[] = [];
 
@@ -49,6 +50,7 @@ export class CommandRegistry {
         continue;
       }
       this.byName.set(c.name, c);
+      for (const a of c.alias ?? []) if (!this.byName.has(a) && !this.byAlias.has(a)) this.byAlias.set(a, c);
       this.list.push(c);
     }
     return this;
@@ -59,7 +61,7 @@ export class CommandRegistry {
   }
 
   get(name: string): Command | undefined {
-    return this.byName.get(name);
+    return this.byName.get(name) ?? this.byAlias.get(name);
   }
 
   has(name: string): boolean {
