@@ -10,6 +10,7 @@ import {
 export interface EmbedSpec {
   title: string;
   description?: string;
+  footer?: string;
   fields?: Array<{ name: string; value: string; inline?: boolean }>;
 }
 
@@ -43,7 +44,7 @@ export interface Command {
   run: (ctx: Ctx, target?: { user?: string; member?: GuildMember | null; role?: string; value?: string }) => Promise<EmbedSpec>;
 }
 
-const CAT = {
+export const CAT = {
   util: 'Utilite',
   mod: 'Moderation',
   admin: 'Administration',
@@ -57,16 +58,18 @@ export const COMMANDS: Command[] = [
     category: CAT.util,
     description: 'Liste les commandes disponibles, par categorie.',
     run: async (ctx) => {
+      const allowed = COMMANDS.filter((cmd) => !cmd.permission || (ctx.member?.permissions.has(cmd.permission) ?? false));
       const byCat = new Map<string, string[]>();
-      for (const c of COMMANDS) {
-        const list = byCat.get(c.category) ?? [];
-        list.push('\u0060' + ctx.prefix + c.name + '\u0060');
-        byCat.set(c.category, list);
+      for (const cmd of allowed) {
+        const list = byCat.get(cmd.category) ?? [];
+        list.push('\u0060' + ctx.prefix + cmd.name + '\u0060');
+        byCat.set(cmd.category, list);
       }
       return {
-        title: 'Commandes de ' + ctx.botName,
-        description: 'Prefixe actuel : ' + ctx.prefix + '  -  les memes commandes existent en slash (/aide).',
-        fields: [...byCat.entries()].map(([cat, list]) => ({ name: cat, value: list.join(' ') })),
+        title: 'Aide de ' + ctx.botName,
+        description: ctx.prefix + ' devant chaque nom, ou /commande en slash. En slash, /aide ouvre le menu par categorie.',
+        fields: [...byCat.entries()].map(([cat, list]) => ({ name: cat + ' (' + list.length + ')', value: list.join(' ') })),
+        footer: allowed.length + ' commandes accessibles pour toi',
       };
     },
   },
@@ -244,6 +247,7 @@ export function toEmbed(spec: EmbedSpec, color = 0x2f62f0): EmbedBuilder {
   const e = new EmbedBuilder().setColor(color).setTitle(spec.title).setTimestamp();
   if (spec.description) e.setDescription(spec.description);
   if (spec.fields?.length) e.addFields(spec.fields.map((f) => ({ name: f.name, value: f.value || '-', inline: Boolean(f.inline) })));
+  if (spec.footer) e.setFooter({ text: spec.footer });
   return e;
 }
 
