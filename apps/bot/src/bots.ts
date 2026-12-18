@@ -84,6 +84,10 @@ export class BotRunner {
     return { name, enabled };
   }
 
+  clearPrefix(botId: string, guildId: string) {
+    prefixCache.delete(botId + ':' + guildId);
+  }
+
   guildsOf(id: string): Array<{ id: string; name: string; members: number }> {
     const b = this.running.get(id);
     if (!b) return [];
