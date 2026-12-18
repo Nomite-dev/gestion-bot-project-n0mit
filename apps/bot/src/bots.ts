@@ -3,6 +3,7 @@ import type { Logger } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { buildHelp } from './help';
+import { buildConfig, type ConfigState } from './config-ui';
 
 interface RunningBot {
   id: string;
@@ -347,6 +348,11 @@ export class BotRunner {
         return;
       }
       const ctx = self.context(bot, msg.guild, msg.member, args, prefix, msg.channelId);
+      if (cmd.name === 'config') {
+        const payload = await self.cfgPayload(bot, msg.guild).catch(() => null);
+        if (payload) await msg.reply(payload).catch(() => {});
+        return;
+      }
       const t = await self.targetFromArgs(ctx, args);
       try {
         const spec = await cmd.run(ctx, t);
@@ -375,6 +381,24 @@ export class BotRunner {
         if (payload) await i.update(payload).catch(() => {});
         return;
       }
+      if (i.isStringSelectMenu() && i.customId === 'cfg:rubric' && i.guild) {
+        const payload = await self.cfgPayload(bot, i.guild, i.values[0]).catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'cfg:toggle:automod' && i.guild) {
+        const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } }).catch(() => null);
+        const on = !cfg?.automod;
+        await prisma.guildConfig.upsert({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } }, update: { automod: on }, create: { botId: bot.id, guildId: i.guild.id, prefix: '!', automod: on } }).catch(() => {});
+        const payload = await self.cfgPayload(bot, i.guild).catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'cfg:refresh' && i.guild) {
+        const payload = await self.cfgPayload(bot, i.guild).catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
       if (i.isButton() && i.customId.startsWith('aide:nav:') && i.guild) {
         const [, , cat, page] = i.customId.split(':');
         const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null, cat, Number(page) || 0).catch(() => null);
@@ -396,6 +420,11 @@ export class BotRunner {
       if (cmd.name === 'aide') {
         const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null).catch(() => null);
         if (payload) await i.reply({ ...payload, ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (cmd.name === 'config') {
+        const payload = await self.cfgPayload(bot, i.guild).catch(() => null);
+        if (payload) await i.reply(payload).catch(() => {});
         return;
       }
       const args = i.options.data.map((o) => (o.type === 6 ? '<@' + String(o.value) + '>' : String(o.value)));
@@ -433,6 +462,24 @@ export class BotRunner {
     const CATEGORIES = ['Utilite', 'Moderation', 'Administration', 'Jeux', 'Owner'];
     const enabled = new Set(CATEGORIES.filter((n) => !off.has(n)));
     return buildHelp({ prefix, plan: bot.plan, licence: bot.licence, member, enabledCategories: enabled }, category, page);
+  }
+
+  private async cfgPayload(bot: RunningBot, guild: Guild, rubric?: string) {
+    const prefix = await prefixFor(bot.id, guild.id, '!');
+    const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: guild.id } } }).catch(() => null);
+    const state: ConfigState = {
+      prefix,
+      botName: bot.name,
+      plan: bot.plan,
+      licence: bot.licence,
+      panelUrl: (process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com') + '/bot/' + bot.id,
+      automod: Boolean(cfg?.automod),
+      onboarded: Boolean(cfg?.onboarded),
+      welcomeChannelId: cfg?.welcomeChannelId ?? null,
+      logChannelId: cfg?.logChannelId ?? null,
+      autoRoleId: cfg?.autoRoleId ?? null,
+    };
+    return buildConfig(state, rubric);
   }
 
   private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string, channelId: string): Ctx {
