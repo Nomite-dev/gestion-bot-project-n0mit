@@ -10,12 +10,32 @@ export interface CategoryMeta {
 
 /** Ordre d affichage et libelles des familles de commandes. */
 export const CATEGORIES: CategoryMeta[] = [
-  { name: 'Utilite', label: 'Utilitaire', emoji: '🧰', order: 1, description: 'informations, texte, calculs, membres' },
-  { name: 'Moderation', label: 'Moderation', emoji: '🛡️', order: 2, description: 'bannir, expulser, muet, avertir, purger' },
-  { name: 'Administration', label: 'Administration', emoji: '⚙️', order: 3, description: 'prefixe, roles, salons, accueil, tickets, tirages' },
-  { name: 'Jeux', label: 'Jeux', emoji: '🎲', order: 4, description: 'des, blagues, citations, choix' },
-  { name: 'Owner', label: 'Proprietaire', emoji: '🔑', order: 5, description: 'licence et reglages du bot' },
+  { name: 'Moderation', label: 'Moderation', emoji: '🛡️', order: 1, description: 'Sanctions, purges, verrouillages, mode lent' },
+  { name: 'Administration', label: 'Administration', emoji: '⚙️', order: 2, description: 'Roles, salons, permissions, prefixe' },
+  { name: 'Membres', label: 'Membres', emoji: '👥', order: 3, description: 'Profils, avatars, roles des membres' },
+  { name: 'Serveur', label: 'Serveur', emoji: '🏠', order: 4, description: 'Statistiques et details du serveur' },
+  { name: 'Accueil', label: 'Bienvenue et departs', emoji: '👋', order: 5, description: 'Message d accueil, autorole, journal' },
+  { name: 'Automod', label: 'Automod et anti-spam', emoji: '🤖', order: 6, description: 'Invitations, spam, liens' },
+  { name: 'Tickets', label: 'Tickets', emoji: '🎫', order: 7, description: 'Assistance et formulaires' },
+  { name: 'Tirages', label: 'Tirages', emoji: '🎉', order: 8, description: 'Giveaways et evenements' },
+  { name: 'Activite', label: 'Activite et classements', emoji: '📊', order: 9, description: 'Niveaux, XP, statistiques' },
+  { name: 'Outils', label: 'Outils', emoji: '🧰', order: 10, description: 'Texte, calculs, conversions' },
+  { name: 'Jeux', label: 'Jeux', emoji: '🎲', order: 11, description: 'Des, blagues, citations, defis' },
+  { name: 'Owner', label: 'Proprietaire', emoji: '🔑', order: 12, description: 'Licence, plan et reglages du bot' },
 ];
+
+const CATEGORY_OF: Record<string, string> = {
+  aide: 'Outils', ping: 'Outils', infos: 'Outils', uptime: 'Outils', horloge: 'Outils', calcul: 'Outils', invite: 'Outils',
+  avatar: 'Membres', banniere: 'Membres', id: 'Membres', utilisateur: 'Membres', joinedat: 'Membres', userage: 'Membres', permissions: 'Membres',
+  serveur: 'Serveur', serveuricone: 'Serveur', saloninfo: 'Serveur', roles: 'Serveur', roleinfo: 'Serveur', membres: 'Serveur', emojis: 'Serveur', boosts: 'Serveur',
+  niveau: 'Activite', topniveau: 'Activite', stats: 'Activite', modstats: 'Activite',
+  ticket: 'Tickets', close: 'Tickets',
+  giveaway: 'Tirages',
+  autorole: 'Accueil', bienvenue: 'Accueil',
+  automod: 'Automod',
+  ban: 'Moderation', kick: 'Moderation', mute: 'Moderation', unmute: 'Moderation', tempmute: 'Moderation', avertir: 'Moderation', avertissements: 'Moderation', clearwarns: 'Moderation', purge: 'Moderation', lock: 'Moderation', unlock: 'Moderation', slowmode: 'Moderation', unban: 'Moderation', banlist: 'Moderation', softban: 'Moderation',
+  roleadd: 'Administration', roledel: 'Administration', createrole: 'Administration', delrole: 'Administration', renamerole: 'Administration', rolecolor: 'Administration', rolehoist: 'Administration', rolemention: 'Administration', createchannel: 'Administration', delchannel: 'Administration', renamechannel: 'Administration', settopic: 'Administration', cacher: 'Administration', montrer: 'Administration', prefixe: 'Administration', annonce: 'Administration', say: 'Administration', embed: 'Administration', sondage: 'Administration',
+};
 
 export function categoryLabel(name: string): string {
   return CATEGORIES.find((c) => c.name === name)?.label ?? name;
@@ -49,9 +69,11 @@ export class CommandRegistry {
         this.duplicates.push(c.name);
         continue;
       }
-      this.byName.set(c.name, c);
-      for (const a of c.alias ?? []) if (!this.byName.has(a) && !this.byAlias.has(a)) this.byAlias.set(a, c);
-      this.list.push(c);
+      const cat = CATEGORY_OF[c.name] ?? c.category;
+      const cmd = cat === c.category ? c : { ...c, category: cat };
+      this.byName.set(cmd.name, cmd);
+      for (const a of cmd.alias ?? []) if (!this.byName.has(a) && !this.byAlias.has(a)) this.byAlias.set(a, cmd);
+      this.list.push(cmd);
     }
     return this;
   }
