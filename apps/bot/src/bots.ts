@@ -197,6 +197,10 @@ export class BotRunner {
         clearTimeout(timer);
         reject(err);
       });
+      client.once(Events.ShardDisconnect, (close) => {
+        clearTimeout(timer);
+        reject(new Error('gateway ferme ' + close.code));
+      });
     });
     try {
       await client.login(token);
@@ -224,7 +228,7 @@ export class BotRunner {
     try {
       result = await this.attempt(token, true);
     } catch (err) {
-      if (/disallowed intents/i.test(String(err))) {
+      if (/disallowed intents|gateway ferme 4014/i.test(String(err))) {
         this.logger.warn('Intent Message Content refuse : commandes prefixe desactivees', { id });
         prefixEnabled = false;
         result = await this.attempt(token, false);
