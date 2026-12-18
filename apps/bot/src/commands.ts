@@ -6,6 +6,7 @@ import {
   type GuildMember,
   type Message,
 } from 'discord.js';
+import { prisma } from '@nomite/database';
 
 export interface EmbedSpec {
   title: string;
@@ -15,6 +16,8 @@ export interface EmbedSpec {
 }
 
 export interface Ctx {
+  botId: string;
+  channelId: string;
   guild: Guild | null;
   member: GuildMember | null;
   args: string[];
@@ -41,7 +44,7 @@ export interface Command {
   options?: CmdOption[];
   permission?: bigint;
   owner?: boolean;
-  run: (ctx: Ctx, target?: { user?: string; member?: GuildMember | null; role?: string; value?: string }) => Promise<EmbedSpec>;
+  run: (ctx: Ctx, target?: { user?: string; member?: GuildMember | null; role?: string; value?: string; number?: number }) => Promise<EmbedSpec>;
 }
 
 export const CAT = {
@@ -227,6 +230,113 @@ export const COMMANDS: Command[] = [
         { name: 'Plan', value: ctx.plan, inline: true },
       ],
     }),
+  },
+
+  {
+    name: 'ban',
+    category: CAT.mod,
+    description: 'Bannit un membre du serveur.',
+    permission: PermissionFlagsBits.BanMembers,
+    options: [
+      { name: 'membre', description: 'Membre a bannir', type: 'member', required: true },
+      { name: 'raison', description: 'Raison du bannissement', type: 'string' },
+    ],
+    run: async (ctx, target) => {
+      if (!target?.member) return { title: 'Membre introuvable', description: 'Mentionne le membre a bannir.' };
+      if (!target.member.bannable) return { title: 'Impossible', description: 'Ce membre a un role superieur au mien.' };
+      const reason = target.value || 'aucune raison';
+      await target.member.ban({ reason });
+      if (ctx.guild) {
+        await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, userId: target.member.id, moderatorId: ctx.member?.id ?? 'inconnu', type: 'ban', reason } }).catch(() => {});
+      }
+      return { title: 'Membre banni', description: target.member.user.tag + ' - ' + reason };
+    },
+  },
+  {
+    name: 'kick',
+    category: CAT.mod,
+    description: 'Expulse un membre du serveur.',
+    permission: PermissionFlagsBits.KickMembers,
+    options: [
+      { name: 'membre', description: 'Membre a expulser', type: 'member', required: true },
+      { name: 'raison', description: 'Raison de l exclusion', type: 'string' },
+    ],
+    run: async (ctx, target) => {
+      if (!target?.member) return { title: 'Membre introuvable', description: 'Mentionne le membre a expulser.' };
+      if (!target.member.kickable) return { title: 'Impossible', description: 'Ce membre a un role superieur au mien.' };
+      const reason = target.value || 'aucune raison';
+      await target.member.kick(reason);
+      if (ctx.guild) {
+        await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, userId: target.member.id, moderatorId: ctx.member?.id ?? 'inconnu', type: 'kick', reason } }).catch(() => {});
+      }
+      return { title: 'Membre expulse', description: target.member.user.tag + ' - ' + reason };
+    },
+  },
+  {
+    name: 'mute',
+    category: CAT.mod,
+    description: 'Rend un membre muet pendant un nombre de minutes.',
+    permission: PermissionFlagsBits.ModerateMembers,
+    options: [
+      { name: 'membre', description: 'Membre a rendre muet', type: 'member', required: true },
+      { name: 'minutes', description: 'Duree en minutes', type: 'integer' },
+      { name: 'raison', description: 'Raison', type: 'string' },
+    ],
+    run: async (ctx, target) => {
+      if (!target?.member) return { title: 'Membre introuvable', description: 'Mentionne le membre.' };
+      const minutes = Math.min(Math.max(Number(target.number ?? ctx.args[1] ?? 10) || 10, 1), 10080);
+      await target.member.timeout(minutes * 60000, target.value || undefined);
+      if (ctx.guild) {
+        await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, userId: target.member.id, moderatorId: ctx.member?.id ?? 'inconnu', type: 'mute', reason: minutes + ' minutes' } }).catch(() => {});
+      }
+      return { title: 'Membre rendu muet', description: target.member.user.tag + ' pendant ' + minutes + ' minutes.' };
+    },
+  },
+  {
+    name: 'avertir',
+    category: CAT.mod,
+    description: 'Ajoute un avertissement a un membre.',
+    permission: PermissionFlagsBits.ModerateMembers,
+    options: [
+      { name: 'membre', description: 'Membre a avertir', type: 'member', required: true },
+      { name: 'raison', description: 'Raison de l avertissement', type: 'string' },
+    ],
+    run: async (ctx, target) => {
+      if (!target?.member || !ctx.guild) return { title: 'Membre introuvable', description: 'Mentionne le membre.' };
+      const reason = target.value || 'aucune raison';
+      await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, userId: target.member.id, moderatorId: ctx.member?.id ?? 'inconnu', type: 'warn', reason } });
+      const total = await prisma.sanction.count({ where: { guildId: ctx.guild.id, userId: target.member.id, type: 'warn' } });
+      return { title: 'Avertissement enregistre', description: target.member.user.tag + ' - ' + reason, fields: [{ name: 'Total', value: String(total) + ' avertissement(s)' }] };
+    },
+  },
+  {
+    name: 'avertissements',
+    category: CAT.mod,
+    description: 'Liste les avertissements d un membre.',
+    permission: PermissionFlagsBits.ModerateMembers,
+    options: [{ name: 'membre', description: 'Membre a consulter', type: 'member', required: true }],
+    run: async (ctx, target) => {
+      if (!target?.member || !ctx.guild) return { title: 'Membre introuvable', description: 'Mentionne le membre.' };
+      const rows = await prisma.sanction.findMany({ where: { guildId: ctx.guild.id, userId: target.member.id }, orderBy: { createdAt: 'desc' }, take: 15 });
+      return {
+        title: 'Historique de ' + target.member.user.tag,
+        description: rows.length ? rows.map((r) => r.type + ' - ' + r.reason + ' (' + r.createdAt.toLocaleDateString('fr-FR') + ')').join('\n') : 'Aucune sanction enregistree.',
+      };
+    },
+  },
+  {
+    name: 'slowmode',
+    category: CAT.admin,
+    description: 'Regle le mode lent du salon en secondes.',
+    permission: PermissionFlagsBits.ManageChannels,
+    options: [{ name: 'secondes', description: '0 pour desactiver', type: 'integer', required: true }],
+    run: async (ctx, target) => {
+      const sec = Math.min(Math.max(Number(target?.number ?? ctx.args[0] ?? 0) || 0, 0), 21600);
+      const channel = ctx.guild?.channels.cache.get(ctx.channelId) ?? null;
+      if (!channel || !('setRateLimitPerUser' in channel)) return { title: 'Salon introuvable', description: 'Utilise cette commande dans un salon textuel.' };
+      await (channel as { setRateLimitPerUser: (n: number) => Promise<unknown> }).setRateLimitPerUser(sec);
+      return { title: 'Mode lent regle', description: sec ? sec + ' secondes entre deux messages.' : 'Mode lent desactive.' };
+    },
   },
 ];
 
