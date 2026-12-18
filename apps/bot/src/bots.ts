@@ -84,6 +84,30 @@ export class BotRunner {
     return { name, enabled };
   }
 
+  async remind(botId: string, guildId: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new Error('demarre le bot avant de le relancer');
+    const guild = bot.client.guilds.cache.get(guildId);
+    if (!guild) throw new Error('serveur introuvable pour ce bot');
+    const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId, guildId } } }).catch(() => null);
+    const owner = await guild.fetchOwner();
+    await owner.send({
+      embeds: [toEmbed({
+        title: 'Une chose a regler sur ' + guild.name,
+        description: 'Il reste le prefixe des commandes a choisir.',
+        fields: [
+          { name: 'Comment faire', value: 'Tape /prefixe ou ecris au bot avec le prefixe suivi de prefixe et de ton choix. Le tableau de bord permet aussi de le regler.' },
+          { name: 'Prefixe actuel', value: cfg?.prefix ?? '!' },
+          { name: 'Licence', value: (bot.licence || 'en attente') + ' - plan ' + bot.plan },
+        ],
+      })],
+    });
+    if (cfg && !cfg.onboarded) {
+      await prisma.guildConfig.update({ where: { botId_guildId: { botId, guildId } }, data: { onboarded: true } }).catch(() => {});
+    }
+    return { sent: true, guild: guild.name };
+  }
+
   clearPrefix(botId: string, guildId: string) {
     prefixCache.delete(botId + ':' + guildId);
   }
@@ -106,6 +130,13 @@ export class BotRunner {
 
     client.once(Events.ClientReady, async (c) => {
       self.logger.info('Bot pret', { id: bot.id, tag: c.user.tag });
+      for (const gid of c.guilds.cache.keys()) {
+        await prisma.guildConfig.upsert({
+          where: { botId_guildId: { botId: bot.id, guildId: gid } },
+          update: {},
+          create: { botId: bot.id, guildId: gid, prefix: '!' },
+        }).catch(() => {});
+      }
       try {
         await c.application.commands.set(SLASH_JSON as never);
         self.logger.info('Commandes slash enregistrees', { id: bot.id, count: SLASH_JSON.length });
