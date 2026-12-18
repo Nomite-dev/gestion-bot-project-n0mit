@@ -88,3 +88,15 @@ model BotModule {
   @@id([botId, name])
   @@map("bot_modules")
 }
+
+/// Journal persistant : une ligne par evenement du tableau de bord.
+model BotEvent {
+  id        Int      @id @default(autoincrement())
+  botId     String?
+  kind      String   @default("info")
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("bot_events")
+}
