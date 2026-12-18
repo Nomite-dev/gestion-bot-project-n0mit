@@ -100,3 +100,18 @@ model BotEvent {
   @@index([createdAt])
   @@map("bot_events")
 }
+
+/// Sanctions : avertissements, exclusions, bannissements, mutes.
+model Sanction {
+  id          String   @id @default(cuid())
+  botId       String
+  guildId     String
+  userId      String
+  moderatorId String
+  type        String
+  reason      String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([guildId, userId])
+  @@map("sanctions")
+}
