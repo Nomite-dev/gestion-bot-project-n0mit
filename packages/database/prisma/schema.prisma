@@ -118,3 +118,72 @@ model Sanction {
   @@index([guildId, userId])
   @@map("sanctions")
 }
+
+model Ticket {
+  id        String   @id @default(cuid())
+  botId     String
+  guildId   String
+  channelId String
+  userId    String
+  subject   String   @default("")
+  status    String   @default("open")
+  createdAt DateTime @default(now())
+
+  @@index([botId, guildId, status])
+}
+
+model Level {
+  id        String   @id @default(cuid())
+  botId     String
+  guildId   String
+  userId    String
+  xp        Int      @default(0)
+  messages  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([botId, guildId, userId])
+  @@index([botId, guildId, xp])
+}
+
+model Giveaway {
+  id        String   @id @default(cuid())
+  botId     String
+  guildId   String
+  channelId String
+  messageId String?
+  prize     String
+  hostId    String
+  winners   Int      @default(1)
+  endsAt    DateTime
+  ended     Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([botId, ended, endsAt])
+}
+
+model ReactionRole {
+  id        String   @id @default(cuid())
+  botId     String
+  guildId   String
+  channelId String
+  messageId String
+  emoji     String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, emoji])
+  @@index([botId, guildId])
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  botId     String
+  guildId   String
+  name      String
+  content   String
+  authorId  String   @default("")
+  uses      Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@unique([botId, guildId, name])
+}
