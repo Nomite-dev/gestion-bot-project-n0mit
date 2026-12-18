@@ -1,5 +1,5 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
-import { createLogger } from '@nomite/core';
+import { createLogger, decryptSecret } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { env } from './env';
 import { discoverModules } from './discover';
@@ -13,11 +13,27 @@ const store = new SettingsStore();
 const runner = new BotRunner(logger);
 let legacy: { client: Client; manager: ModuleManager } | null = null;
 
+async function resumeBots() {
+  if (!env.BOT_ENCRYPTION_KEY) return;
+  const rows = await prisma.bot.findMany({ where: { tokenEncrypted: { not: null } } });
+  for (const b of rows) {
+    try {
+      await runner.start(b.id, b.name, decryptSecret(b.tokenEncrypted!, env.BOT_ENCRYPTION_KEY));
+      await prisma.bot.update({ where: { id: b.id }, data: { status: 'online' } });
+      logger.info('Bot repris', { name: b.name });
+    } catch (err) {
+      await prisma.bot.update({ where: { id: b.id }, data: { status: 'error' } }).catch(() => {});
+      logger.error('Reprise impossible', { name: b.name, error: String(err) });
+    }
+  }
+}
+
 async function main() {
   startServer({
     port: env.HEALTH_PORT,
     adminToken: env.ADMIN_TOKEN,
     encryptionKey: env.BOT_ENCRYPTION_KEY,
+    deployHookUrl: env.DEPLOY_HOOK_URL,
     bots: runner,
     health: () => {
       const managed = runner.list();
@@ -29,9 +45,10 @@ async function main() {
       };
     },
   });
-  logger.info('Service HTTP prêt', { port: env.HEALTH_PORT });
+  logger.info('Service HTTP pret', { port: env.HEALTH_PORT });
 
-  // Le bot historique déclaré par variable d'environnement reste pris en charge.
+  await resumeBots().catch((err) => logger.error('Reprise des bots', { error: String(err) }));
+
   if (!env.DISCORD_TOKEN) {
     logger.warn('Aucun token Discord global : mode manager seul');
     return;
@@ -51,14 +68,14 @@ async function main() {
   });
   bot.once(Events.ClientReady, async (c) => {
     await c.application.commands.set(manager.commandsJson() as never, env.DEV_GUILD_ID);
-    logger.info('Bot prêt', { tag: c.user.tag, guilds: c.guilds.cache.size });
+    logger.info('Bot pret', { tag: c.user.tag, guilds: c.guilds.cache.size });
   });
 
   await bot.login(env.DISCORD_TOKEN);
 }
 
 const shutdown = async () => {
-  logger.info('Arrêt en cours');
+  logger.info('Arret en cours');
   await runner.stopAll().catch(() => {});
   if (legacy) await legacy.client.destroy().catch(() => {});
   await prisma.$disconnect();
@@ -68,6 +85,6 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 main().catch((err) => {
-  logger.error('Échec du démarrage', { error: String(err) });
+  logger.error('Echec du demarrage', { error: String(err) });
   process.exit(1);
 });
