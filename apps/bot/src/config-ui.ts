@@ -70,6 +70,7 @@ export function buildConfig(state: ConfigState, rubric = 'prefixe') {
     lines.push('Tickets ouverts : **' + state.tickets + '**');
     lines.push('Ouverture : /ticket. Fermeture : /close, avec transcription dans le journal.');
     lines.push('Chaque ticket cree un salon prive visible par l auteur et le staff.');
+    components.push(row(new ButtonBuilder().setCustomId('cfg:btn:ticketpanel').setLabel('Publier le panneau de tickets ici').setStyle(ButtonStyle.Primary)));
   } else if (chosen.id === 'tirages') {
     lines.push('Tirages en cours : **' + state.giveaways + '**');
     lines.push('Creation : /giveaway duree prix gagnants. Cloture automatique a l echeance.');
