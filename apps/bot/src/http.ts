@@ -51,6 +51,16 @@ function noteFail(ip: string) {
   attempts.set(ip, { n: a.n + 1, until: Date.now() + 15 * 60 * 1000 });
 }
 
+function newLicence(): string {
+  const hex = '0123456789ABCDEF';
+  let out = 'NT-';
+  for (let i = 0; i < 16; i++) {
+    out += hex[Math.floor(Math.random() * 16)];
+    if (i === 3 || i === 7 || i === 11) out += '-';
+  }
+  return out;
+}
+
 function cookies(req: IncomingMessage): Record<string, string> {
   const out: Record<string, string> = {};
   for (const part of String(req.headers.cookie ?? '').split(';')) {
@@ -130,7 +140,8 @@ export function startServer(opts: ServerOptions) {
       const r = live.get(b.id);
       const invite = opts.encryptionKey && b.tokenEncrypted ? inviteUrl(decryptSecret(b.tokenEncrypted, opts.encryptionKey)) : null;
       return {
-        id: b.id, name: b.name, mode: b.mode, version: b.version,
+        id: b.id, name: b.name, mode: b.mode, version: b.version, invite,
+        licence: b.licenceKey, plan: b.plan, prefix: b.prefix,
         online: Boolean(r && r.ready),
         tag: r?.tag ?? null,
         guilds: r?.guilds ?? 0,
@@ -217,7 +228,7 @@ export function startServer(opts: ServerOptions) {
         const name = String(body.name ?? '').trim();
         const token = String(body.token ?? '').trim();
         if (!name || !token) return send(res, 400, { error: 'nom et token obligatoires' });
-        const bot = await prisma.bot.create({ data: { name, mode: 'CUSTOM_TOKEN', tokenEncrypted: encryptSecret(token, opts.encryptionKey), status: 'starting' } });
+        const bot = await prisma.bot.create({ data: { name, mode: 'CUSTOM_TOKEN', licenceKey: newLicence(), tokenEncrypted: encryptSecret(token, opts.encryptionKey), status: 'starting' } });
         try {
           await startBot(bot.id);
           return send(res, 201, { id: bot.id, name: bot.name, status: 'online' });
@@ -281,6 +292,15 @@ export function startServer(opts: ServerOptions) {
           await prisma.bot.update({ where: { id }, data: { status: 'error' } }).catch(() => {});
           return send(res, 400, { error: 'connexion refusee : ' + String(err) });
         }
+      }
+
+      const rp = path.match(/^\/api\/bots\/([^/]+)\/plan$/);
+      if (rp && req.method === 'POST') {
+        const body = await readJson(req);
+        const plan = String(body.plan ?? 'free') === 'premium' ? 'premium' : 'free';
+        await prisma.bot.update({ where: { id: rp[1]! }, data: { plan } });
+        log('info', 'plan du bot passe en ' + plan);
+        return send(res, 200, { plan });
       }
 
       if (path === '/api/update' && req.method === 'POST') {
