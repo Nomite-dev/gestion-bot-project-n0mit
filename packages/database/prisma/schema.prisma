@@ -61,3 +61,15 @@ model AuditLog {
   @@index([createdAt])
   @@map("audit_logs")
 }
+
+/// Journal persistant : survit aux redemarrages du service.
+model BotEvent {
+  id        Int      @id @default(autoincrement())
+  botId     String?
+  kind      String   @default("info")
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("bot_events")
+}
