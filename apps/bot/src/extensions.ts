@@ -54,18 +54,25 @@ function responseFor(text: string) {
  * seulement marquee en erreur et visible dans le panneau.
  */
 export function loadExtensions(logger?: { warn: (msg: string, meta?: unknown) => void }): ExtensionLoadResult {
-  const dir = resolve(process.env.MODULES_DIR || join(process.cwd(), 'apps/bot/extensions'));
-  const result: ExtensionLoadResult = { dir, extensions: [], commands: [] };
-  if (!existsSync(dir)) return result;
+  const primary = resolve(process.env.MODULES_DIR || join(process.cwd(), 'apps/bot/extensions'));
+  const fallback = resolve(process.cwd(), 'apps/bot/extensions');
+  const dirs = primary === fallback ? [primary] : [primary, fallback];
+  const result: ExtensionLoadResult = { dir: dirs.join(' + '), extensions: [], commands: [] };
+  const seen = new Set<string>();
+
+  for (const dir of dirs) {
+  if (!existsSync(dir)) continue;
 
   let entries: string[] = [];
   try {
     entries = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
   } catch {
-    return result;
+    continue;
   }
 
   for (const name of entries) {
+    if (seen.has(name)) continue;
+    seen.add(name);
     const manifestPath = join(dir, name, 'manifest.json');
     if (!existsSync(manifestPath)) continue;
     try {
@@ -89,5 +96,7 @@ export function loadExtensions(logger?: { warn: (msg: string, meta?: unknown) =>
       logger?.warn('Extension en erreur', { extension: name, error: String(err) });
     }
   }
+  }
+
   return result;
 }
