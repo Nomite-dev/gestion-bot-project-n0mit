@@ -1,14 +1,35 @@
-import { Client, Events, GatewayIntentBits } from 'discord.js';
+import { Client, Events, GatewayIntentBits, type Guild, type GuildMember, type Message } from 'discord.js';
 import type { Logger } from '@nomite/core';
+import { prisma } from '@nomite/database';
+import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 
 interface RunningBot {
   id: string;
   name: string;
   client: Client;
   startedAt: number;
+  prefixEnabled: boolean;
+  licence: string;
+  plan: string;
 }
 
-/** Un client Discord par bot enregistre, demarre et arrete a la demande. */
+const prefixCache = new Map<string, string>();
+
+async function prefixFor(botId: string, guildId: string, fallback: string) {
+  const key = botId + ':' + guildId;
+  const hit = prefixCache.get(key);
+  if (hit) return hit;
+  try {
+    const row = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId, guildId } } });
+    const p = row?.prefix ?? fallback;
+    prefixCache.set(key, p);
+    return p;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Un client Discord par bot enregistre, avec ses commandes prefixe et slash. */
 export class BotRunner {
   private running = new Map<string, RunningBot>();
 
@@ -23,6 +44,9 @@ export class BotRunner {
       guildList: [...b.client.guilds.cache.values()].map((g) => g.name),
       ready: b.client.isReady(),
       startedAt: b.startedAt,
+      prefixEnabled: b.prefixEnabled,
+      licence: b.licence,
+      plan: b.plan,
     }));
   }
 
@@ -30,10 +54,146 @@ export class BotRunner {
     return this.running.has(id);
   }
 
+  private buildClient(withContent: boolean) {
+    const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages];
+    if (withContent) intents.push(GatewayIntentBits.MessageContent);
+    return new Client({ intents });
+  }
+
+  private attach(bot: RunningBot) {
+    const { client } = bot;
+    const self = this;
+
+    client.once(Events.ClientReady, async (c) => {
+      self.logger.info('Bot pret', { id: bot.id, tag: c.user.tag });
+      try {
+        await c.application.commands.set(SLASH_JSON as never);
+        self.logger.info('Commandes slash enregistrees', { id: bot.id, count: SLASH_JSON.length });
+      } catch (err) {
+        self.logger.warn('Enregistrement des commandes slash impossible', { error: String(err) });
+      }
+    });
+
+    client.on(Events.GuildCreate, async (guild: Guild) => {
+      try {
+        await prisma.guildConfig.upsert({
+          where: { botId_guildId: { botId: bot.id, guildId: guild.id } },
+          update: {},
+          create: { botId: bot.id, guildId: guild.id, prefix: '!' },
+        });
+      } catch { /* base indisponible */ }
+      const owner = guild.ownerId;
+      try {
+        await guild.members.fetch(owner).then((m) => m.send({
+          embeds: [toEmbed({
+            title: 'Merci de m avoir ajoute sur ' + guild.name,
+            description: 'Deux choses a faire, une seule fois.',
+            fields: [
+              { name: '1. Choisir le prefixe', value: 'Tape /prefixe ou !prefixe <ton prefixe> dans un salon ou tu peux ecrire. Par defaut : !' },
+              { name: '2. Verifier la licence', value: 'Cle : ' + bot.licence + ' - plan ' + bot.plan + '. Elle est active automatiquement.' },
+              { name: 'Commandes', value: 'Tape /aide ou !aide pour la liste complete.' },
+            ],
+          })],
+        })).catch(() => {});
+      } catch { /* MP fermes */ }
+    });
+
+    client.on(Events.MessageCreate, async (msg: Message) => {
+      if (!bot.prefixEnabled || msg.author.bot || !msg.guild) return;
+      const prefix = await prefixFor(bot.id, msg.guild.id, '!');
+      if (!msg.content.startsWith(prefix)) return;
+      const body = msg.content.slice(prefix.length).trim();
+      if (!body) return;
+      const [name, ...args] = body.split(/\s+/);
+      const cmd = findCommand((name ?? '').toLowerCase());
+      if (!cmd) return;
+      const ctx = self.context(bot, msg.guild, msg.member, args, prefix);
+      const t = self.targetFromArgs(ctx, args);
+      try {
+        const spec = await cmd.run(ctx, t);
+        if (cmd.name === 'prefixe') {
+          const p = (args[0] ?? '').trim();
+          if (p && p.length <= 3 && msg.member?.permissions.has(cmd.permission ?? 0n)) {
+            await prisma.guildConfig.upsert({
+              where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } },
+              update: { prefix: p, onboarded: true },
+              create: { botId: bot.id, guildId: msg.guild.id, prefix: p, onboarded: true },
+            }).catch(() => {});
+            prefixCache.set(bot.id + ':' + msg.guild.id, p);
+          }
+        }
+        await msg.reply({ embeds: [toEmbed(spec)] });
+      } catch (err) {
+        self.logger.error('Commande en echec', { cmd: cmd.name, error: String(err) });
+        await msg.reply('Erreur pendant l execution de ' + prefix + cmd.name + '.').catch(() => {});
+      }
+    });
+
+    client.on(Events.InteractionCreate, async (i) => {
+      if (!i.isChatInputCommand() || !i.guild) return;
+      const cmd = findCommand(i.commandName);
+      if (!cmd) return;
+      if (cmd.permission && !i.memberPermissions?.has(cmd.permission)) {
+        await i.reply({ content: 'Tu n as pas la permission pour ' + cmd.name + '.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      const prefix = await prefixFor(bot.id, i.guild.id, '!');
+      const ctx = self.context(bot, i.guild, (i.member as GuildMember | null) ?? null, [], prefix);
+      const target = {
+        member: (i.options.getMember('membre') as GuildMember | null) ?? null,
+        role: i.options.getRole('role')?.name ?? undefined,
+        value: String(i.options.get('texte')?.value ?? i.options.get('prefixe')?.value ?? i.options.get('nombre')?.value ?? ''),
+      };
+      try {
+        const spec = await cmd.run(ctx, target);
+        if (cmd.name === 'prefixe' && target.value) {
+          const p = target.value.trim().slice(0, 3);
+          if (p) {
+            await prisma.guildConfig.upsert({
+              where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } },
+              update: { prefix: p, onboarded: true },
+              create: { botId: bot.id, guildId: i.guild.id, prefix: p, onboarded: true },
+            }).catch(() => {});
+            prefixCache.set(bot.id + ':' + i.guild.id, p);
+          }
+        }
+        await i.reply({ embeds: [toEmbed(spec)] });
+      } catch (err) {
+        self.logger.error('Commande slash en echec', { cmd: cmd.name, error: String(err) });
+        if (!i.replied) await i.reply({ content: 'Erreur pendant la commande.', ephemeral: true }).catch(() => {});
+      }
+    });
+  }
+
+  private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string): Ctx {
+    return {
+      guild,
+      member: member ?? null,
+      args,
+      prefix,
+      licence: bot.licence,
+      plan: bot.plan,
+      botName: bot.client.user?.username ?? bot.name,
+      guildCount: bot.client.guilds.cache.size,
+      uptimeSec: Math.round((Date.now() - bot.startedAt) / 1000),
+      pingMs: Math.round(bot.client.ws.ping),
+    };
+  }
+
+  private targetFromArgs(ctx: Ctx, args: string[]) {
+    const member = args[0] ? (ctx.guild?.members.cache.find((m) => m.user.username.toLowerCase() === args[0]!.toLowerCase().replace(/^@/, '')) ?? null) : null;
+    return { member, role: args[1], value: args[0] };
+  }
+
   async start(id: string, name: string, token: string): Promise<{ tag: string; guilds: number }> {
     if (this.running.has(id)) throw new Error('deja demarre');
 
-    const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+    const row = await prisma.bot.findUnique({ where: { id } }).catch(() => null);
+    const licence = row?.licenceKey ?? 'GRATUIT';
+    const plan = row?.plan ?? 'free';
+
+    let client = this.buildClient(true);
+    let prefixEnabled = true;
     const ready = new Promise<{ tag: string; guilds: number }>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Discord n'a pas repondu en 20 s")), 20000);
       client.once(Events.ClientReady, (c) => {
@@ -48,9 +208,25 @@ export class BotRunner {
 
     try {
       await client.login(token);
+    } catch (err) {
+      const msg = String(err);
+      if (msg.includes('disallowed intents')) {
+        this.logger.warn('Intent Message Content refuse : commandes prefixe desactivees', { id });
+        prefixEnabled = false;
+        client = this.buildClient(false);
+        await client.login(token);
+      } else {
+        await client.destroy().catch(() => {});
+        throw err;
+      }
+    }
+
+    try {
       const info = await ready;
-      this.running.set(id, { id, name, client, startedAt: Date.now() });
-      this.logger.info('Bot connecte', { id, tag: info.tag, guilds: info.guilds });
+      const bot: RunningBot = { id, name, client, startedAt: Date.now(), prefixEnabled, licence, plan };
+      this.running.set(id, bot);
+      this.attach(bot);
+      this.logger.info('Bot connecte', { id, tag: info.tag, guilds: info.guilds, prefix: prefixEnabled });
       return info;
     } catch (err) {
       await client.destroy().catch(() => {});
@@ -70,3 +246,5 @@ export class BotRunner {
     for (const id of [...this.running.keys()]) await this.stop(id);
   }
 }
+
+export { COMMANDS };
