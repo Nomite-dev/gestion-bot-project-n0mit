@@ -735,6 +735,128 @@ export const COMMANDS: Command[] = [
       return { title: 'Nombre tire', description: String(Math.floor(Math.random() * max) + 1) };
     },
   },
+
+  {
+    name: 'ticket',
+    category: CAT.admin,
+    description: 'Ouvre un salon prive de support pour toi.',
+    permission: PermissionFlagsBits.ManageChannels,
+    options: [{ name: 'sujet', description: 'Sujet du ticket', type: 'string' }],
+    run: async (ctx, target) => {
+      if (!ctx.guild || !ctx.member) return { title: 'Serveur seulement' };
+      const sujet = (target?.value || ctx.args.join(' ') || 'Support').slice(0, 80);
+      const deja = await prisma.ticket.findFirst({ where: { botId: ctx.botId, guildId: ctx.guild.id, userId: ctx.member.id, status: 'open' } }).catch(() => null);
+      if (deja) return { title: 'Ticket deja ouvert', description: 'Tu as deja un ticket ouvert : <#' + deja.channelId + '>' };
+      const channel = await ctx.guild.channels.create({
+        name: 'ticket-' + ctx.member.user.username.slice(0, 20),
+        permissionOverwrites: [
+          { id: ctx.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+          { id: ctx.member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+        ],
+      });
+      await prisma.ticket.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, channelId: channel.id, userId: ctx.member.id, subject: sujet } }).catch(() => {});
+      if ('send' in channel) await (channel as { send: (o: unknown) => Promise<unknown> }).send({ embeds: [toEmbed({ title: 'Ticket ouvert', description: ctx.member.user.tag + ' a besoin d aide : ' + sujet, footer: 'Ferme avec /close' })] }).catch(() => {});
+      return { title: 'Ticket ouvert', description: 'Salon cree : <#' + channel.id + '>' };
+    },
+  },
+  {
+    name: 'close',
+    category: CAT.admin,
+    description: 'Ferme le ticket du salon courant.',
+    permission: PermissionFlagsBits.ManageChannels,
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const ticket = await prisma.ticket.findFirst({ where: { botId: ctx.botId, guildId: ctx.guild.id, channelId: ctx.channelId, status: 'open' } }).catch(() => null);
+      if (!ticket) return { title: 'Pas un ticket', description: 'Ce salon ne correspond a aucun ticket ouvert.' };
+      await prisma.ticket.update({ where: { id: ticket.id }, data: { status: 'closed' } }).catch(() => {});
+      const channel = ctx.guild.channels.cache.get(ctx.channelId);
+      if (channel) setTimeout(() => { void channel.delete('Ticket ferme').catch(() => {}); }, 4000);
+      return { title: 'Ticket ferme', description: 'Le salon sera supprime dans quelques secondes.' };
+    },
+  },
+  {
+    name: 'niveau',
+    category: CAT.util,
+    description: 'Affiche le niveau et l experience d un membre.',
+    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
+    run: async (ctx, target) => {
+      const m = target?.member ?? ctx.member;
+      if (!ctx.guild || !m) return { title: 'Serveur seulement' };
+      const row = await prisma.level.findUnique({ where: { botId_guildId_userId: { botId: ctx.botId, guildId: ctx.guild.id, userId: m.id } } }).catch(() => null);
+      const xp = row?.xp ?? 0;
+      const level = Math.floor(Math.sqrt(xp / 50));
+      const next = Math.pow(level + 1, 2) * 50;
+      return { title: 'Niveau de ' + m.user.tag, fields: [{ name: 'Niveau', value: String(level), inline: true }, { name: 'XP', value: String(xp), inline: true }, { name: 'Messages', value: String(row?.messages ?? 0), inline: true }, { name: 'Prochain niveau', value: String(Math.max(next - xp, 0)) + ' XP restants', inline: true }] };
+    },
+  },
+  {
+    name: 'topniveau',
+    category: CAT.util,
+    description: 'Classement des membres les plus actifs.',
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const rows = await prisma.level.findMany({ where: { botId: ctx.botId, guildId: ctx.guild.id }, orderBy: { xp: 'desc' }, take: 10 }).catch(() => []);
+      if (!rows.length) return { title: 'Classement vide', description: 'Ecrivez quelques messages pour demarrer.' };
+      const lignes = rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - niveau ' + Math.floor(Math.sqrt(r.xp / 50)) + ' (' + r.xp + ' XP)');
+      return { title: 'Classement du serveur', description: lignes.join('\n') };
+    },
+  },
+  {
+    name: 'tag',
+    category: CAT.util,
+    description: 'Affiche un tag, ou le cree si tu donnes un contenu.',
+    options: [{ name: 'nom', description: 'Nom du tag', type: 'string', required: true }, { name: 'contenu', description: 'Contenu, pour creer le tag', type: 'string' }],
+    run: async (ctx, target) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const name = (ctx.args[0] || target?.value || '').toLowerCase().slice(0, 40);
+      const content = ctx.args.slice(1).join(' ');
+      if (!name) return { title: 'Nom manquant', description: 'Exemple : tag regles' };
+      const existing = await prisma.tag.findUnique({ where: { botId_guildId_name: { botId: ctx.botId, guildId: ctx.guild.id, name } } }).catch(() => null);
+      if (content && (!existing || ctx.member?.permissions.has(PermissionFlagsBits.ManageMessages))) {
+        await prisma.tag.upsert({ where: { botId_guildId_name: { botId: ctx.botId, guildId: ctx.guild.id, name } }, update: { content }, create: { botId: ctx.botId, guildId: ctx.guild.id, name, content, authorId: ctx.member?.id ?? '' } }).catch(() => {});
+        return { title: 'Tag enregistre', description: '#' + name + ' est pret.' };
+      }
+      if (!existing) return { title: 'Tag introuvable', description: 'Aucun tag nomme ' + name + '. Ajoute un contenu pour le creer.' };
+      await prisma.tag.update({ where: { id: existing.id }, data: { uses: existing.uses + 1 } }).catch(() => {});
+      return { title: '#' + name, description: existing.content };
+    },
+  },
+  {
+    name: 'tags',
+    category: CAT.util,
+    description: 'Liste les tags du serveur.',
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const rows = await prisma.tag.findMany({ where: { botId: ctx.botId, guildId: ctx.guild.id }, orderBy: { uses: 'desc' }, take: 30 }).catch(() => []);
+      if (!rows.length) return { title: 'Aucun tag', description: 'Cree le premier avec /tag nom contenu.' };
+      return { title: rows.length + ' tags', description: rows.map((r) => '#' + r.name + ' (' + r.uses + ')').join(', ') };
+    },
+  },
+  {
+    name: 'giveaway',
+    category: CAT.admin,
+    description: 'Lance un tirage au sort avec une duree.',
+    permission: PermissionFlagsBits.ManageGuild,
+    options: [{ name: 'duree', description: 'ex : 10m, 2h, 3j', type: 'string', required: true }, { name: 'prix', description: 'Ce qui est a gagner', type: 'string', required: true }, { name: 'gagnants', description: 'Nombre de gagnants', type: 'integer' }],
+    run: async (ctx, target) => {
+      if (!ctx.guild) return { title: 'Serveur seulement' };
+      const duree = (ctx.args[0] || '10m').toLowerCase();
+      const mult: Record<string, number> = { s: 1000, m: 60000, h: 3600000, j: 86400000, d: 86400000 };
+      const unit = duree.slice(-1);
+      const val = Number(duree.slice(0, -1));
+      const ms = mult[unit] ? val * mult[unit] : 10 * 60000;
+      const prix = ctx.args.slice(1).join(' ') || target?.value || 'Un prix';
+      const gagnants = Math.min(Math.max(Number(target?.number ?? ctx.args[2] ?? 1) || 1, 1), 20);
+      const endsAt = new Date(Date.now() + Math.min(Math.max(ms, 30000), 30 * 86400000));
+      const channel = ctx.guild.channels.cache.get(ctx.channelId);
+      if (!channel || !('send' in channel)) return { title: 'Salon introuvable' };
+      const msg = await (channel as { send: (o: unknown) => Promise<Message> }).send({ embeds: [toEmbed({ title: 'Tirage au sort : ' + prix, description: 'Clique sur 🎉 pour participer.\nFin : ' + endsAt.toLocaleString('fr-FR'), footer: gagnants + ' gagnant(s)' })] }).catch(() => null);
+      if (!msg) return { title: 'Envoi impossible' };
+      await msg.react('🎉').catch(() => {});
+      await prisma.giveaway.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, channelId: ctx.channelId, messageId: msg.id, prize: prix, hostId: ctx.member?.id ?? '', winners: gagnants, endsAt } }).catch(() => {});
+      return { title: 'Tirage lance', description: prix + ' se termine dans ' + Math.round((endsAt.getTime() - Date.now()) / 60000) + ' minutes.' };
+    },
+  },
 ];
 
 export const SLASH_JSON = COMMANDS.map((c) => {
