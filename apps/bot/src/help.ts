@@ -8,6 +8,7 @@ import {
   type GuildMember,
 } from 'discord.js';
 import { COMMANDS, type Command } from './commands';
+import { CATEGORIES } from './registry';
 
 export const PAGE_SIZE = 6;
 
@@ -47,10 +48,14 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   const index = Math.min(Math.max(page, 0), pages - 1);
   const slice = list.slice(index * PAGE_SIZE, index * PAGE_SIZE + PAGE_SIZE);
 
-  const lines = slice.map((c) => '\u0060' + ctx.prefix + c.name + '\u0060  /' + c.name + '  -  ' + c.description);
+  const meta = CATEGORIES.find((c) => c.name === chosen);
+  const lines = slice.map((c) => {
+    const alias = c.alias?.length ? ' (aussi ' + c.alias.slice(0, 3).map((a) => ctx.prefix + a).join(', ') + ')' : '';
+    return '\u0060' + ctx.prefix + c.name + '\u0060  /' + c.name + alias + '  -  ' + c.description;
+  });
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
-    .setTitle('Aide - ' + chosen + '  (' + (index + 1) + '/' + pages + ')')
+    .setTitle((meta ? meta.emoji + ' ' + meta.label : chosen) + '  (' + (index + 1) + '/' + pages + ')')
     .setDescription(lines.join('\n') || 'Aucune commande accessible ici.')
     .setFooter({ text: list.length + ' commandes dans ' + chosen + ' - ' + allowed.length + ' accessibles - plan ' + ctx.plan });
 
@@ -59,10 +64,15 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
     .setPlaceholder('Choisir une categorie')
     .addOptions(
       cats.slice(0, 25).map((c) =>
-        new StringSelectMenuOptionBuilder()
-          .setLabel(c + ' (' + allowed.filter((x) => x.category === c).length + ')')
-          .setValue(c)
-          .setDefault(c === chosen),
+        (() => {
+          const m = CATEGORIES.find((x) => x.name === c);
+          const o = new StringSelectMenuOptionBuilder()
+            .setLabel(((m ? m.emoji + ' ' + m.label : c) + ' - ' + allowed.filter((x) => x.category === c).length + ' commandes').slice(0, 100))
+            .setValue(c)
+            .setDefault(c === chosen);
+          if (m) o.setDescription(m.description.slice(0, 100));
+          return o;
+        })(),
       ),
     );
 
