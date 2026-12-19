@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,18 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.1.1',
+    date: '2026-12-19',
+    titre: 'Aide lisible et onboarding',
+    points: [
+      'Aide sans pagination : une rubrique = une page, lignes compactes, sous-familles dans le menu.',
+      'Regroupements : Moderation (sanctions, messages, dossiers), Administration (roles, salons, annonces, configuration), Jeux (hasard, defis, vie du serveur), Outils (conversions, texte, calculs, identifiants, aides).',
+      'Onboarding bloquant : MP au proprietaire, relance toutes les 5 minutes, bot en veille jusqu au prefixe.',
+      'Commande setup : etat des quatre etapes de configuration.',
+      'Accents corriges sur les libelles et les descriptions.',
+    ],
+  },
   {
     version: '0.1.0',
     date: '2026-12-19',
