@@ -1,5 +1,5 @@
 import { prisma } from '@nomite/database';
-import type { ModuleManifest } from '@nomite/core';
+import { mergeModuleSettings, moduleSettingsOrDefaults, type ModuleManifest } from '@nomite/core';
 
 interface Entry {
   enabled: boolean | null;
@@ -45,20 +45,13 @@ export class SettingsStore {
   /** Des réglages abîmés en base ne doivent jamais faire planter un module : on retombe sur les valeurs par défaut. */
   async getSettings(botId: string | undefined, guildId: string, m: ModuleManifest): Promise<Record<string, unknown>> {
     const e = await this.load(botId, guildId, m);
-    if (!m.settingsSchema) return e.settings;
-    const parsed = m.settingsSchema.safeParse(e.settings);
-    if (parsed.success) return parsed.data as Record<string, unknown>;
-    try {
-      return m.settingsSchema.parse({}) as Record<string, unknown>;
-    } catch {
-      return {};
-    }
+    return moduleSettingsOrDefaults<Record<string, unknown>>(m, e.settings);
   }
 
   async setSettings(botId: string | undefined, guildId: string, m: ModuleManifest, patch: Record<string, unknown>) {
     const moduleId = fullId(botId, m);
     const current = await this.load(botId, guildId, m);
-    const next = { ...current.settings, ...patch };
+    const next = mergeModuleSettings<Record<string, unknown>>(m, current.settings, patch);
     await prisma.moduleSettings.upsert({
       where: { guildId_moduleId: { guildId, moduleId } },
       update: { settings: next as never },
