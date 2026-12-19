@@ -9,6 +9,14 @@ import {
   StringSelectMenuOptionBuilder,
 } from 'discord.js';
 
+export interface AutomodRulesView {
+  invites: boolean;
+  links: boolean;
+  mentions: number;
+  words: string[];
+  exemptRoles: string[];
+}
+
 export interface ConfigState {
   prefix: string;
   botName: string;
@@ -23,6 +31,7 @@ export interface ConfigState {
   giveaways: number;
   levels: number;
   modules: Record<string, boolean>;
+  automodRules: AutomodRulesView;
 }
 
 export const CONFIG_RUBRICS = [
@@ -65,9 +74,26 @@ export function buildConfig(state: ConfigState, rubric = 'prefixe') {
     lines.push('Recoit arrivees, departs, messages supprimes et modifies.');
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Choisir le salon de journal').setMinValues(0).setMaxValues(1)));
   } else if (chosen.id === 'automod') {
+    const r = state.automodRules;
     lines.push('Automod : ' + (state.automod ? '**actif**' : '**coupe**'));
-    lines.push('Supprime les invitations Discord et le spam (5 messages en 3 secondes).');
-    components.push(row(new ButtonBuilder().setCustomId('cfg:toggle:automod').setLabel(state.automod ? 'Couper l automod' : 'Activer l automod').setStyle(state.automod ? ButtonStyle.Danger : ButtonStyle.Success)));
+    lines.push('');
+    lines.push((r.invites ? '🟢' : '🔴') + '  Invitations Discord');
+    lines.push((r.links ? '🟢' : '🔴') + '  Liens externes');
+    lines.push('🔢  Mentions maximum : **' + r.mentions + '**');
+    lines.push('🚫  Mots interdits : **' + r.words.length + '**' + (r.words.length ? ' (' + r.words.slice(0, 6).join(', ') + ')' : ''));
+    lines.push('🛡️  Roles exemptes : **' + r.exemptRoles.length + '**');
+    lines.push('');
+    lines.push('Le spam de 6 messages en 5 secondes reste filtre.');
+    components.push(row(
+      new ButtonBuilder().setCustomId('cfg:toggle:automod').setLabel(state.automod ? 'Couper l automod' : 'Activer l automod').setStyle(state.automod ? ButtonStyle.Danger : ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('cfg:am:invites').setLabel('Invitations').setStyle(r.invites ? ButtonStyle.Primary : ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('cfg:am:links').setLabel('Liens').setStyle(r.links ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    ));
+    components.push(row(
+      new ButtonBuilder().setCustomId('cfg:am:mentions').setLabel('Seuil de mentions').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('cfg:am:words').setLabel('Mots interdits').setStyle(ButtonStyle.Secondary),
+    ));
+    components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:am:exempt').setPlaceholder('Roles exemptes').setMinValues(0).setMaxValues(5)));
   } else if (chosen.id === 'modules') {
     const list: Array<[string, string]> = [['accueil', 'Accueil et departs'], ['journal', 'Journal'], ['niveaux', 'Niveaux'], ['tickets', 'Tickets']];
     lines.push('Chaque module se coupe et se rallume immediatement, sans redemarrage.');
