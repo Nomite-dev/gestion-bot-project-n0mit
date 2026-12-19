@@ -12,8 +12,8 @@ export interface ModuleHealth {
 }
 
 /**
- * Alimente le champ modules de /health quand aucun bot legacy n'est charge.
- * On lit l'etat reel (modules coupes en base) au lieu de renvoyer une liste vide.
+ * Alimente le champ modules de /health : les modules integres au bot, plus ceux
+ * que le gestionnaire de modules a réellement chargés pour un bot en ligne.
  */
 export async function moduleHealth(bots: BotRunner): Promise<ModuleHealth[]> {
   const live = bots.list().filter((b) => b.ready);
@@ -29,7 +29,15 @@ export async function moduleHealth(bots: BotRunner): Promise<ModuleHealth[]> {
     const rows = await prisma.botModule.findMany({ where: { botId: { in: ids }, enabled: false } });
     off = new Set(rows.map((r) => r.name));
   } catch { /* base indisponible : aucun module coupe */ }
-  return RUNTIME_MODULES.map((id) => ({ id, version, cut: off.has(id) }));
+
+  const out: ModuleHealth[] = RUNTIME_MODULES.map((id) => ({ id, version, cut: off.has(id) }));
+  const seen = new Set<string>(out.map((m) => m.id));
+  for (const m of bots.loadedModules()) {
+    if (seen.has(m.id)) continue;
+    seen.add(m.id);
+    out.push(m);
+  }
+  return out;
 }
 
 export type CheckState = 'ok' | 'absent' | 'casse';
