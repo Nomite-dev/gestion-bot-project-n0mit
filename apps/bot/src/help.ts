@@ -599,10 +599,14 @@ function homePayload(ctx: HelpContext) {
   const allowed = visible(ctx);
   const cats = categoriesOf(allowed);
   const entries = entriesFor(allowed, cats);
-;
+  const blocs = cats.map((c) => {
+    const m = metaOf(c);
+    const n = allowed.filter((x) => x.category === c).length;
+    return (m ? m.emoji : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
+  });
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
-    .setTitle('📚 Centre d\'aide · ' + total + ' commandes')
+    .setTitle('📚 Centre d\'aide · ' + allowed.length + ' commandes')
     .setDescription(blocs.join('\n') + '\n\nChoisis une rubrique ci-dessous, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.')
     .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · plan ' + ctx.plan + ' · chaque commande existe aussi en slash' });
   return { embeds: [embed], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, '')), buttons()] as any };
