@@ -218,7 +218,7 @@ const onChannelDelete: EventDefinition<'channelDelete'> = {
 };
 
 export default defineModule({
-  id: 'tickets',
+  id: 'support-tickets',
   name: 'Tickets',
   version: '1.0.0',
   settingsSchema,
