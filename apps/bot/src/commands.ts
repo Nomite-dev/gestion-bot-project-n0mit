@@ -1148,7 +1148,7 @@ const FR_WORDS: Array<[RegExp, string]> = [
 /** Nettoie un texte affiché : accents français, espaces, ponctuation. */
 export function polishFr(text: string): string {
   let t = String(text ?? '').replace(/\s+/g, ' ').trim();
-  for (const [re, rep] of FR_WORDS) t = t.replace(re, (m) => (m.charAt(0) === m.charAt(0).toUpperCase() && m.charAt(0) !== m.charAt(0).toLowerCase() ? rep[0].toUpperCase() + rep.slice(1) : rep));
+  for (const [re, rep] of FR_WORDS) t = t.replace(re, (m) => (m.charAt(0) === m.charAt(0).toUpperCase() && m.charAt(0) !== m.charAt(0).toLowerCase() ? rep.charAt(0).toUpperCase() + rep.slice(1) : rep));
   return t.replace(/\.\.\.$/, '…');
 }
 
