@@ -1,4 +1,4 @@
-import { fetchManagerHealth } from '../../../../lib/manager-client';
+import { fetchManagerHealth } from '../../../lib/manager-client';
 
 export const dynamic = 'force-dynamic';
 

@@ -1,4 +1,4 @@
-import { buildAuthorizeUrl, codeChallengeS256, createOAuthState, oauthConfigFromEnv } from '../../../../lib/oauth';
+import { buildAuthorizeUrl, codeChallengeS256, createOAuthState, oauthConfigFromEnv } from '../../../lib/oauth';
 
 export const dynamic = 'force-dynamic';
 
