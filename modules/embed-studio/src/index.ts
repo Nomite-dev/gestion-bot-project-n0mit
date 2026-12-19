@@ -145,7 +145,8 @@ const command = {
             return;
           }
           draft = next;
-          await sub.update(panel(draft));
+          await sub.deferUpdate().catch(() => {});
+          await interaction.editReply(panel(draft));
           return;
         }
 
@@ -173,7 +174,8 @@ const command = {
         } else {
           draft = setText(draft, key, raw);
         }
-        await sub.update(panel(draft));
+        await sub.deferUpdate().catch(() => {});
+          await interaction.editReply(panel(draft));
       } catch (err) {
         ctx.logger.warn('Studio embed : action impossible', { error: String(err) });
       }
