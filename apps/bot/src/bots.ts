@@ -17,6 +17,23 @@ interface RunningBot {
 
 const prefixCache = new Map<string, string>();
 const automodCache = new Map<string, { automod: boolean; at: number }>();
+const moduleCache = new Map<string, { on: boolean; at: number }>();
+const MODULES = ['accueil', 'journal', 'niveaux', 'tickets'] as const;
+type ModuleName = (typeof MODULES)[number];
+
+async function moduleOn(botId: string, guildId: string, name: string): Promise<boolean> {
+  const key = botId + ':' + guildId + ':' + name;
+  const hit = moduleCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.on;
+  try {
+    const row = await (prisma as any).moduleSettings.findUnique({ where: { guildId_moduleId: { guildId, moduleId: botId + ':' + name } } });
+    const on = row ? Boolean(row.enabled) : true;
+    moduleCache.set(key, { on, at: Date.now() });
+    return on;
+  } catch {
+    return true;
+  }
+}
 const spamCache = new Map<string, number[]>();
 
 async function prefixFor(botId: string, guildId: string, fallback: string) {
@@ -225,7 +242,7 @@ export class BotRunner {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
         if (!cfg) return;
         if (cfg.autoRoleId) await member.roles.add(cfg.autoRoleId, 'Autorole').catch(() => {});
-        if (cfg.welcomeChannelId) {
+        if (cfg.welcomeChannelId && (await moduleOn(bot.id, member.guild.id, 'accueil'))) {
           const ch = member.guild.channels.cache.get(cfg.welcomeChannelId);
           if (ch && ch.isTextBased()) {
             await ch.send({ embeds: [toEmbed({
@@ -250,6 +267,7 @@ export class BotRunner {
       try {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
         if (!cfg || !cfg.logChannelId) return;
+      if (!(await moduleOn(bot.id, member.guild.id, 'journal'))) return;
         const ch = member.guild.channels.cache.get(cfg.logChannelId);
         if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title: 'Depart', description: member.user.tag + ' a quitte le serveur.', footer: 'Journal' })] }).catch(() => {});
       } catch { /* ignore */ }
@@ -325,7 +343,7 @@ export class BotRunner {
           }
         }
       }
-      if (msg.guild && !msg.author.bot) {
+      if (msg.guild && !msg.author.bot && (await moduleOn(bot.id, msg.guild.id, 'niveaux'))) {
         const gain = 5 + Math.floor(Math.random() * 11);
         const key = { botId_guildId_userId: { botId: bot.id, guildId: msg.guild.id, userId: msg.author.id } };
         void prisma.level.upsert({
@@ -396,6 +414,10 @@ export class BotRunner {
         return;
       }
       if (i.isButton() && i.customId === 'ticket:open' && i.guild) {
+        if (!(await moduleOn(bot.id, i.guild.id, 'tickets'))) {
+          await i.reply({ content: 'Les tickets sont fermes sur ce serveur.', ephemeral: true }).catch(() => {});
+          return;
+        }
         const modal = new ModalBuilder().setCustomId('ticket:modal').setTitle('Ouvrir un ticket');
         modal.addComponents(
           new ActionRowBuilder<TextInputBuilder>().addComponents(
@@ -455,6 +477,23 @@ export class BotRunner {
         await i.reply({ content: 'Ticket ferme. Le salon sera conserve 24 heures puis archive.', ephemeral: false }).catch(() => {});
         const ch = i.channel;
         if (ch && 'setName' in ch) await (ch as any).setName('ferme-' + (ch as any).name.replace(/^ferme-/, '').slice(0, 80)).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId.startsWith('cfg:mod:') && i.guild) {
+        const name = i.customId.slice('cfg:mod:'.length);
+        if (!(MODULES as readonly string[]).includes(name)) {
+          await i.reply({ content: 'Module inconnu.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        const on = await moduleOn(bot.id, i.guild.id, name);
+        await (prisma as any).moduleSettings.upsert({
+          where: { guildId_moduleId: { guildId: i.guild.id, moduleId: bot.id + ':' + name } },
+          update: { enabled: !on },
+          create: { guildId: i.guild.id, moduleId: bot.id + ':' + name, enabled: !on },
+        }).catch(() => {});
+        moduleCache.set(bot.id + ':' + i.guild.id + ':' + name, { on: !on, at: Date.now() });
+        const payload = await self.cfgPayload(bot, i.guild, 'modules').catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId === 'cfg:btn:prefix' && i.guild) {
@@ -619,6 +658,7 @@ export class BotRunner {
       tickets: await (prisma as any).ticket.count({ where: { botId: bot.id, guildId: guild.id, status: 'open' } }).catch(() => 0),
       giveaways: await (prisma as any).giveaway.count({ where: { botId: bot.id, guildId: guild.id, ended: false } }).catch(() => 0),
       levels: await (prisma as any).level.count({ where: { botId: bot.id, guildId: guild.id } }).catch(() => 0),
+      modules: Object.fromEntries(await Promise.all(MODULES.map(async (m) => [m, await moduleOn(bot.id, guild.id, m)] as [string, boolean]))),
     };
     return buildConfig(state, rubric);
   }
