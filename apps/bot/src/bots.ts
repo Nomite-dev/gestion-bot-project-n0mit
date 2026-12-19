@@ -2,7 +2,8 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Eve
 import type { Logger } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
-import { buildHelp } from './help';
+import { buildHelp, searchHelp } from './help';
+import { CATEGORIES } from './registry';
 import { buildConfig, type ConfigState } from './config-ui';
 
 interface RunningBot {
@@ -20,6 +21,51 @@ const automodCache = new Map<string, { automod: boolean; at: number }>();
 const moduleCache = new Map<string, { on: boolean; at: number }>();
 const MODULES = ['accueil', 'journal', 'niveaux', 'tickets'] as const;
 type ModuleName = (typeof MODULES)[number];
+
+export interface AutomodRules {
+  invites: boolean;
+  links: boolean;
+  mentions: number;
+  words: string[];
+  exemptRoles: string[];
+}
+
+const DEFAULT_AUTOMOD: AutomodRules = { invites: true, links: false, mentions: 6, words: [], exemptRoles: [] };
+const ruleCache = new Map<string, { rules: AutomodRules; at: number }>();
+
+function normalizeRules(raw: unknown): AutomodRules {
+  const r = (raw ?? {}) as Partial<AutomodRules>;
+  return {
+    invites: r.invites !== false,
+    links: r.links === true,
+    mentions: typeof r.mentions === 'number' ? Math.max(0, Math.min(25, r.mentions)) : DEFAULT_AUTOMOD.mentions,
+    words: Array.isArray(r.words) ? r.words.filter((w) => typeof w === 'string').slice(0, 200) : [],
+    exemptRoles: Array.isArray(r.exemptRoles) ? r.exemptRoles.filter((x) => typeof x === 'string').slice(0, 20) : [],
+  };
+}
+
+async function automodRules(botId: string, guildId: string): Promise<AutomodRules> {
+  const key = botId + ':' + guildId;
+  const hit = ruleCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.rules;
+  try {
+    const row = await (prisma as any).moduleSettings.findUnique({ where: { guildId_moduleId: { guildId, moduleId: botId + ':automod' } } });
+    const rules = normalizeRules(row?.settings);
+    ruleCache.set(key, { rules, at: Date.now() });
+    return rules;
+  } catch {
+    return DEFAULT_AUTOMOD;
+  }
+}
+
+async function saveAutomodRules(botId: string, guildId: string, rules: AutomodRules): Promise<void> {
+  await (prisma as any).moduleSettings.upsert({
+    where: { guildId_moduleId: { guildId, moduleId: botId + ':automod' } },
+    update: { settings: rules as any },
+    create: { guildId, moduleId: botId + ':automod', enabled: true, settings: rules as any },
+  });
+  ruleCache.set(botId + ':' + guildId, { rules, at: Date.now() });
+}
 
 async function moduleOn(botId: string, guildId: string, name: string): Promise<boolean> {
   const key = botId + ':' + guildId + ':' + name;
@@ -328,17 +374,30 @@ export class BotRunner {
           automodCache.set(key, cfgA);
         }
         if (cfgA.automod) {
-          const invite = /(discord\.(gg|com\/invite)|discordapp\.com\/invite)\//i.test(msg.content);
+          const rules = await automodRules(bot.id, msg.guild.id);
+          const exempt = rules.exemptRoles.some((id) => msg.member?.roles.cache.has(id));
+          const content = msg.content.toLowerCase();
+          const invite = rules.invites && /(discord\.(gg|com\/invite)|discordapp\.com\/invite)\//i.test(msg.content);
+          const link = rules.links && /https?:\/\//i.test(msg.content);
+          const badWord = rules.words.length > 0 && rules.words.some((w) => w && content.includes(w.toLowerCase()));
+          const mentions = msg.mentions.users.size + msg.mentions.roles.size;
+          const tooMany = rules.mentions > 0 && mentions > rules.mentions;
           const spamKey = msg.guild.id + ':' + msg.author.id;
           const now = Date.now();
           const hits = (spamCache.get(spamKey) ?? []).filter((t) => now - t < 5000);
           hits.push(now);
           spamCache.set(spamKey, hits);
           const spam = hits.length >= 6;
-          if (invite || spam) {
+          const reason = invite ? 'Les invitations Discord ne sont pas autorisees ici.'
+            : link ? 'Les liens ne sont pas autorises ici.'
+            : badWord ? 'Ce message contient un mot interdit.'
+            : tooMany ? 'Trop de mentions dans un seul message.'
+            : spam ? 'Merci de ralentir, tu ecris trop vite.' : '';
+          if (!exempt && reason) {
             await msg.delete().catch(() => {});
-            const warn = await msg.channel.send({ embeds: [toEmbed({ title: 'Message supprime', description: invite ? 'Les invitations Discord ne sont pas autorisees ici.' : 'Merci de ralentir, tu ecris trop vite.' })] }).catch(() => null);
+            const warn = await msg.channel.send({ embeds: [toEmbed({ title: 'Message supprime', description: reason })] }).catch(() => null);
             if (warn) setTimeout(() => { void warn.delete().catch(() => {}); }, 4000);
+            void (prisma as any).botEvent.create({ data: { botId: bot.id, kind: 'automod', message: reason + ' (' + msg.author.tag + ')' } }).catch(() => {});
             return;
           }
         }
@@ -477,6 +536,85 @@ export class BotRunner {
         await i.reply({ content: 'Ticket ferme. Le salon sera conserve 24 heures puis archive.', ephemeral: false }).catch(() => {});
         const ch = i.channel;
         if (ch && 'setName' in ch) await (ch as any).setName('ferme-' + (ch as any).name.replace(/^ferme-/, '').slice(0, 80)).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'aide:home' && i.guild) {
+        const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null).catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'aide:close') {
+        await i.message.delete().catch(async () => { await i.update({ embeds: [], components: [] }).catch(() => {}); });
+        return;
+      }
+      if (i.isButton() && i.customId === 'aide:search' && i.guild) {
+        const modal = new ModalBuilder().setCustomId('aide:search_modal').setTitle('Rechercher une commande');
+        modal.addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId('q').setLabel('Mot cle, commande ou description').setStyle(TextInputStyle.Short).setMaxLength(60).setRequired(true),
+          ),
+        );
+        await i.showModal(modal).catch(() => {});
+        return;
+      }
+      if (i.isModalSubmit() && i.customId === 'aide:search_modal' && i.guild) {
+        const q = i.fields.getTextInputValue('q').trim();
+        const prefix = await prefixFor(bot.id, i.guild.id, '!');
+        const enabled = new Set(CATEGORIES.map((c) => c.name));
+        const out = searchHelp({ prefix, plan: bot.plan, licence: bot.licence, member: (i.member as GuildMember | null) ?? null, enabledCategories: enabled }, q);
+        await i.reply({ embeds: out.embeds, ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (i.isButton() && (i.customId === 'cfg:am:invites' || i.customId === 'cfg:am:links') && i.guild) {
+        const rules = await automodRules(bot.id, i.guild.id);
+        const key = i.customId === 'cfg:am:invites' ? 'invites' : 'links';
+        const next = { ...rules, [key]: !rules[key] } as AutomodRules;
+        await saveAutomodRules(bot.id, i.guild.id, next).catch(() => {});
+        const payload = await self.cfgPayload(bot, i.guild, 'automod').catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'cfg:am:mentions' && i.guild) {
+        const rules = await automodRules(bot.id, i.guild.id);
+        const modal = new ModalBuilder().setCustomId('cfg:am:mentions_modal').setTitle('Seuil de mentions');
+        modal.addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId('value').setLabel('Mentions autorisees par message (0 = off)').setStyle(TextInputStyle.Short).setMaxLength(2).setValue(String(rules.mentions)),
+          ),
+        );
+        await i.showModal(modal).catch(() => {});
+        return;
+      }
+      if (i.isModalSubmit() && i.customId === 'cfg:am:mentions_modal' && i.guild) {
+        const rules = await automodRules(bot.id, i.guild.id);
+        const n = Number(i.fields.getTextInputValue('value').replace(/[^0-9]/g, ''));
+        await saveAutomodRules(bot.id, i.guild.id, { ...rules, mentions: Number.isFinite(n) ? Math.max(0, Math.min(25, n)) : rules.mentions }).catch(() => {});
+        await i.reply({ content: 'Seuil enregistre.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'cfg:am:words' && i.guild) {
+        const rules = await automodRules(bot.id, i.guild.id);
+        const modal = new ModalBuilder().setCustomId('cfg:am:words_modal').setTitle('Mots interdits');
+        modal.addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId('value').setLabel('Mots separes par des virgules').setStyle(TextInputStyle.Paragraph).setMaxLength(1000).setRequired(false).setValue(rules.words.join(', ').slice(0, 1000)),
+          ),
+        );
+        await i.showModal(modal).catch(() => {});
+        return;
+      }
+      if (i.isModalSubmit() && i.customId === 'cfg:am:words_modal' && i.guild) {
+        const rules = await automodRules(bot.id, i.guild.id);
+        const words = i.fields.getTextInputValue('value').split(',').map((w) => w.trim()).filter(Boolean).slice(0, 100);
+        await saveAutomodRules(bot.id, i.guild.id, { ...rules, words }).catch(() => {});
+        await i.reply({ content: words.length + ' mot(s) enregistre(s).', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (i.isRoleSelectMenu() && i.customId === 'cfg:am:exempt' && i.guild) {
+        const rules = await automodRules(bot.id, i.guild.id);
+        await saveAutomodRules(bot.id, i.guild.id, { ...rules, exemptRoles: i.values.slice(0, 10) }).catch(() => {});
+        const payload = await self.cfgPayload(bot, i.guild, 'automod').catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId.startsWith('cfg:mod:') && i.guild) {
@@ -649,7 +787,6 @@ export class BotRunner {
       botName: bot.name,
       plan: bot.plan,
       licence: bot.licence,
-      panelUrl: (process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com') + '/bot/' + bot.id,
       automod: Boolean(cfg?.automod),
       welcomeChannelId: cfg?.welcomeChannelId ?? null,
       welcomeText: cfg?.welcomeText ?? null,
@@ -659,6 +796,7 @@ export class BotRunner {
       giveaways: await (prisma as any).giveaway.count({ where: { botId: bot.id, guildId: guild.id, ended: false } }).catch(() => 0),
       levels: await (prisma as any).level.count({ where: { botId: bot.id, guildId: guild.id } }).catch(() => 0),
       modules: Object.fromEntries(await Promise.all(MODULES.map(async (m) => [m, await moduleOn(bot.id, guild.id, m)] as [string, boolean]))),
+      automodRules: await automodRules(bot.id, guild.id),
     };
     return buildConfig(state, rubric);
   }
