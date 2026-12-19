@@ -468,7 +468,7 @@ export function startServer(opts: ServerOptions) {
         }
         const body = await readJson(req).catch(() => ({}));
         const raw = String(body.discordId ?? '').replace(/[^0-9]/g, '');
-        if (!/^\d{15,21}$/.test(raw)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 à 20 chiffres de la personne' });
+        if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 à 20 chiffres de la personne' });
         const tag = String(body.tag ?? '').trim().slice(0, 64) || null;
         const owner = { discordId: raw, tag, at: Date.now() };
         await prisma.moduleSettings.upsert({
