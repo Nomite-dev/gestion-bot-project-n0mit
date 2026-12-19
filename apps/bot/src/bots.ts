@@ -1457,8 +1457,9 @@ export class BotRunner {
 
   private async attempt(token: string, flags: { content: boolean; members: boolean }): Promise<{ client: Client; info: { tag: string; guilds: number } }> {
     const client = this.buildClient(flags);
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const ready = new Promise<{ tag: string; guilds: number }>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Discord n'a pas repondu en 20 s")), 20000);
+      timer = setTimeout(() => reject(new Error("Discord n'a pas repondu en 20 s")), 20000);
       client.once(Events.ClientReady, (c) => {
         clearTimeout(timer);
         resolve({ tag: c.user.tag, guilds: c.guilds.cache.size });
@@ -1472,11 +1473,14 @@ export class BotRunner {
         reject(new Error('gateway ferme ' + close.code));
       });
     });
+    // Si la connexion échoue avant la fin de l'attente (token invalide), ce délai rejetterait plus tard sans personne pour l'écouter.
+    ready.catch(() => {});
     try {
       await client.login(token);
       const info = await ready;
       return { client, info };
     } catch (err) {
+      clearTimeout(timer);
       await client.destroy().catch(() => {});
       throw err;
     }
