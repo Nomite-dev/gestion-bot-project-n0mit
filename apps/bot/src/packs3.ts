@@ -32,20 +32,20 @@ function add(name: string, category: string, description: string, run: Command['
 const CONV: Array<[string, string, string, number, string]> = [
   ['celsius-fahrenheit', 'C vers F', 'Convertit des degrés Celsius en Fahrenheit.', 9 / 5, ' F'],
   ['fahrenheit-celsius', 'F vers C', 'Convertit des degrés Fahrenheit en Celsius.', 5 / 9, ' C'],
-  ['km-miles', 'km vers miles', 'Convertit des kilomètrès en miles.', 0.621371, ' miles'],
-  ['miles-km', 'miles vers km', 'Convertit des miles en kilomètrès.', 1.609344, ' km'],
+  ['km-miles', 'km vers miles', 'Convertit des kilomètres en miles.', 0.621371, ' miles'],
+  ['miles-km', 'miles vers km', 'Convertit des miles en kilomètres.', 1.609344, ' km'],
   ['kg-livres', 'kg vers livres', 'Convertit des kilos en livres.', 2.204623, ' lb'],
   ['livres-kg', 'livres vers kg', 'Convertit des livres en kilos.', 0.453592, ' kg'],
   ['cm-pouces', 'cm vers pouces', 'Convertit des centimetres en pouces.', 0.393701, ' in'],
   ['pouces-cm', 'pouces vers cm', 'Convertit des pouces en centimetres.', 2.54, ' cm'],
-  ['mètrès-pieds', 'm vers pieds', 'Convertit des mètrès en pieds.', 3.28084, ' ft'],
-  ['pieds-mètrès', 'pieds vers m', 'Convertit des pieds en mètrès.', 0.3048, ' m'],
+  ['mètres-pieds', 'm vers pieds', 'Convertit des mètres en pieds.', 3.28084, ' ft'],
+  ['pieds-mètres', 'pieds vers m', 'Convertit des pieds en mètres.', 0.3048, ' m'],
   ['litres-gallons', 'L vers gal', 'Convertit des litres en gallons US.', 0.264172, ' gal'],
   ['gallons-litres', 'gal vers L', 'Convertit des gallons US en litres.', 3.785412, ' L'],
   ['kmh-mph', 'km/h vers mph', 'Convertit des km/h en miles par heure.', 0.621371, ' mph'],
   ['mph-kmh', 'mph vers km/h', 'Convertit des miles par heure en km/h.', 1.609344, ' km/h'],
-  ['m2-pieds2', 'm2 vers ft2', 'Convertit des mètrès carres en pieds carres.', 10.7639, ' ft2'],
-  ['pieds2-m2', 'ft2 vers m2', 'Convertit des pieds carres en mètrès carres.', 0.092903, ' m2'],
+  ['m2-pieds2', 'm2 vers ft2', 'Convertit des mètres carres en pieds carres.', 10.7639, ' ft2'],
+  ['pieds2-m2', 'ft2 vers m2', 'Convertit des pieds carres en mètres carres.', 0.092903, ' m2'],
   ['hectares-acres', 'ha vers acres', 'Convertit des hectares en acres.', 2.471054, ' acres'],
   ['acres-hectares', 'acres vers ha', 'Convertit des acres en hectares.', 0.404686, ' ha'],
   ['grammes-onces', 'g vers oz', 'Convertit des grammes en onces.', 0.035274, ' oz'],
@@ -58,8 +58,8 @@ const CONV: Array<[string, string, string, number, string]> = [
   ['ans-jours', 'ans vers j', 'Convertit des années en jours.', 365.25, ' j'],
   ['noeuds-kmh', 'noeuds vers km/h', 'Convertit des noeuds en km/h.', 1.852, ' km/h'],
   ['octets-ko', 'o vers Ko', 'Convertit des octets en kilooctets.', 1 / 1024, ' Ko'],
-  ['ko-mo', 'Ko vers Mo', 'Convertit des kilooctets en megaoctets.', 1 / 1024, ' Mo'],
-  ['mo-go', 'Mo vers Go', 'Convertit des megaoctets en gigaoctets.', 1 / 1024, ' Go'],
+  ['ko-mo', 'Ko vers Mo', 'Convertit des kilooctets en mégaoctets.', 1 / 1024, ' Mo'],
+  ['mo-go', 'Mo vers Go', 'Convertit des mégaoctets en gigaoctets.', 1 / 1024, ' Go'],
 ];
 for (const [name, titre, desc, factor, unit] of CONV) {
   add(name, U, desc, async (ctx) => {
@@ -73,17 +73,17 @@ for (const [name, titre, desc, factor, unit] of CONV) {
 const TXT: Array<[string, string, (s: string) => string]> = [
   ['majuscule', 'Passe un texte en majuscules.', (s) => s.toUpperCase()],
   ['minuscule', 'Passe un texte en minuscules.', (s) => s.toLowerCase()],
-  ['retourne', 'Ecirt un texte a l envers.', (s) => Array.from(s).reverse().join('')],
-  ['maj-initiale', 'Met une majuscule a chaque mot.', (s) => s.replace(/\S+/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase())],
+  ['retourne', 'Écrit un texte à l’envers.', (s) => Array.from(s).reverse().join('')],
+  ['maj-initiale', 'Met une majuscule à chaque mot.', (s) => s.replace(/\S+/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase())],
   ['url-slug', 'Transforme un titre en lien propre.', (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')],
   ['compte-mots', 'Compte les mots et caractères.', (s) => (s.trim().match(/\S+/g) || []).length + ' mots, ' + s.length + ' caractères'],
   ['compte-voyelles', 'Compte les voyelles.', (s) => (s.match(/[aeiouyàâéêëîïôöùûü]/gi) || []).length + ' voyelles'],
-  ['palindrome', 'Verifie si le texte se lit dans les deux sens.', (s) => { const c = s.toLowerCase().replace(/[^a-z0-9]/g, ''); return c === Array.from(c).reverse().join('') ? 'Oui, palindrome.' : 'Non, pas un palindrome.'; }],
+  ['palindrome', 'Vérifie si le texte se lit dans les deux sens.', (s) => { const c = s.toLowerCase().replace(/[^a-z0-9]/g, ''); return c === Array.from(c).reverse().join('') ? 'Oui, palindrome.' : 'Non, pas un palindrome.'; }],
   ['lettres-triees', 'Trie les lettres.', (s) => Array.from(s).sort().join('')],
   ['sans-doublons', 'Supprime les lettres repetees.', (s) => Array.from(new Set(Array.from(s))).join('')],
-  ['codes-ascii', 'Donne le code de chaque caractere.', (s) => Array.from(s).map((c) => c.charCodeAt(0)).join(' ')],
+  ['codes-ascii', 'Donne le code de chaque caractère.', (s) => Array.from(s).map((c) => c.charCodeAt(0)).join(' ')],
   ['en-binaire', 'Convertit un texte en binaire.', (s) => Array.from(s).map((c) => c.charCodeAt(0).toString(2).padStart(8, '0')).join(' ')],
-  ['en-hexa', 'Convertit un texte en hexadecimal.', (s) => Array.from(s).map((c) => c.charCodeAt(0).toString(16)).join(' ')],
+  ['en-hexa', 'Convertit un texte en hexadécimal.', (s) => Array.from(s).map((c) => c.charCodeAt(0).toString(16)).join(' ')],
   ['rot13', 'Chiffre un texte en ROT13.', (s) => s.replace(/[a-z]/gi, (c) => String.fromCharCode((c <= 'Z' ? 90 : 122) >= c.charCodeAt(0) + 13 ? c.charCodeAt(0) + 13 : c.charCodeAt(0) - 13))],
   ['base64-encode', 'Encode un texte en base64.', (s) => Buffer.from(s, 'utf8').toString('base64')],
   ['base64-decode', 'Decode un texte base64.', (s) => Buffer.from(s, 'base64').toString('utf8')],
@@ -104,7 +104,7 @@ const TXT: Array<[string, string, (s: string) => string]> = [
 for (const [name, desc, f] of TXT) {
   add(name, U, desc, async (ctx) => {
     const v = text(ctx);
-    if (!v) return { title: 'Texte manquant', description: 'Ecris un texte après la commande.' };
+    if (!v) return { title: 'Texte manquant', description: 'Écris un texte après la commande.' };
     try { return { title: name, description: cut(f(v)) }; }
     catch { return { title: 'Texte non traite', description: 'Essaie avec un texte plus simple.' }; }
   }, { options: [{ name: 'texte', description: 'Texte a traiter', type: 'string', required: true }] });
@@ -112,8 +112,8 @@ for (const [name, desc, f] of TXT) {
 
 /* ---------------- aléatoire et jeux ---------------- */
 const rnd = (n: number) => Math.floor(Math.random() * n);
-add('de', J, 'Lance un de a six faces.', async () => ({ title: 'De', description: 'Tu obtiens ' + (1 + rnd(6)) + '.' }));
-add('de20', J, 'Lance un de a vingt faces.', async () => ({ title: 'De 20', description: 'Tu obtiens ' + (1 + rnd(20)) + '.' }));
+add('de', J, 'Lance un de à six faces.', async () => ({ title: 'De', description: 'Tu obtiens ' + (1 + rnd(6)) + '.' }));
+add('de20', J, 'Lance un de à vingt faces.', async () => ({ title: 'De 20', description: 'Tu obtiens ' + (1 + rnd(20)) + '.' }));
 add('piece', J, 'Lance une piece.', async () => ({ title: 'Piece', description: rnd(2) ? 'Pile.' : 'Face.' }));
 add('nombre', J, 'Tire un nombre entre deux bornes.', async (ctx) => {
   const a = Math.min(num(ctx, 0), num(ctx, 1)); const b = Math.max(num(ctx, 0), num(ctx, 1));
@@ -122,21 +122,21 @@ add('nombre', J, 'Tire un nombre entre deux bornes.', async (ctx) => {
 });
 add('choix', J, 'Choisit une option au hasard.', async (ctx) => {
   const o = text(ctx).split(/[|;]/).map((x) => x.trim()).filter(Boolean);
-  if (o.length < 2) return { title: 'Deux options minimum', description: 'Separe les options par une barre : !choix pizza | sushi' };
+  if (o.length < 2) return { title: 'Deux options minimum', description: 'Sépare les options par une barre : !choix pizza | sushi' };
   return { title: 'Choix', description: o[rnd(o.length)] };
 });
-add('mélange', J, 'Melange une liste.', async (ctx) => {
+add('mélange', J, 'Mélange une liste.', async (ctx) => {
   const o = text(ctx).split(/[|;]/).map((x) => x.trim()).filter(Boolean);
-  if (o.length < 2) return { title: 'Liste trop courte', description: 'Separe les elements par une barre.' };
+  if (o.length < 2) return { title: 'Liste trop courte', description: 'Sépare les éléments par une barre.' };
   for (let i = o.length - 1; i > 0; i--) { const j = rnd(i + 1); [o[i], o[j]] = [o[j]!, o[i]!]; }
-  return { title: 'Liste melangee', description: o.join(' - ') };
+  return { title: 'Liste mélangée', description: o.join(' - ') };
 });
-add('équipe', J, 'Separe une liste en deux équipes.', async (ctx) => {
+add('équipe', J, 'Sépare une liste en deux équipes.', async (ctx) => {
   const o = text(ctx).split(/[|;]/).map((x) => x.trim()).filter(Boolean);
-  if (o.length < 2) return { title: 'Liste trop courte', description: 'Separe les joueurs par une barre.' };
+  if (o.length < 2) return { title: 'Liste trop courte', description: 'Sépare les joueurs par une barre.' };
   for (let i = o.length - 1; i > 0; i--) { const j = rnd(i + 1); [o[i], o[j]] = [o[j]!, o[i]!]; }
   const mid = Math.ceil(o.length / 2);
-  return { title: 'Equipes', description: 'Equipe 1 : ' + o.slice(0, mid).join(', ') + '\nEquipe 2 : ' + o.slice(mid).join(', ') || '-' };
+  return { title: 'Équipes', description: 'Équipe 1 : ' + o.slice(0, mid).join(', ') + '\nEquipe 2 : ' + o.slice(mid).join(', ') || '-' };
 });
 add('carte', J, 'Tire une carte.', async () => {
   const v = ['As', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Valet', 'Dame', 'Roi'];
@@ -158,12 +158,12 @@ add('pile-face', J, 'Alias de la piece.', async () => ({ title: 'Piece', descrip
 add('des', J, 'Lance deux des.', async () => { const a = 1 + rnd(6), b = 1 + rnd(6); return { title: 'Deux des', description: a + ' et ' + b + ' (total ' + (a + b) + ')' }; });
 add('roue', J, 'Tourne une roue de couleurs.', async () => ({ title: 'Roue', description: ['rouge', 'orange', 'jaune', 'vert', 'bleu', 'violet'][rnd(6)] + '.' }));
 add('devine', J, 'Le bot devine un nombre entre 1 et 10.', async () => ({ title: 'Devine', description: 'Je pense a ' + (1 + rnd(10)) + '.' }));
-add('citation', J, 'Affiche une citation.', async () => ({ title: 'Citation', description: ['Le succes est la somme de petits efforts repetes.', 'Ce qui compte ne peut pas toujours etre compte.', 'La simplicite est la sophistication supreme.', 'Un long voyage commence par un premier pas.'][rnd(4)] }));
+add('citation', J, 'Affiche une citation.', async () => ({ title: 'Citation', description: ['Le succès est la somme de petits efforts répétés.', 'Ce qui compte ne peut pas toujours être compte.', 'La simplicite est la sophistication supreme.', 'Un long voyage commence par un premier pas.'][rnd(4)] }));
 add('horoscope', J, 'Horoscope du jour, pour rire.', async () => ({ title: 'Horoscope', description: 'Les astres disent : ' + ['journee productive', 'attention aux details', 'bonne nouvelle en vue', 'prends ton temps', 'excellente humeur'][rnd(5)] + '.' }));
 add('blague', J, 'Raconte une blague courte.', async () => ({ title: 'Blague', description: ['Pourquoi les plongeurs plongent-ils en arriere ? Sinon ils tombent dans le bateau.', 'Que dit un ordinateur qui a froid ? J ai ferme mes fenetres.', 'Un mur et une porte discutent : la porte trouve le mur très ferme.'][rnd(3)] }));
 add('8ball', J, 'Repond a une question fermee.', async (ctx) => {
   if (!text(ctx)) return { title: 'Pose une question', description: 'Exemple : !8ball vais-je gagner ?' };
-  return { title: 'Reponse', description: ['Oui.', 'Non.', 'Peut-etre.', 'Sans aucun doute.', 'Je ne pense pas.', 'Demande plus tard.'][rnd(6)] };
+  return { title: 'Réponse', description: ['Oui.', 'Non.', 'Peut-être.', 'Sans aucun doute.', 'Je ne pense pas.', 'Demande plus tard.'][rnd(6)] };
 });
 
 /* ---------------- infos serveur et bot ---------------- */
@@ -252,7 +252,7 @@ add('calc', U, 'Calcule une expression simple.', async (ctx) => {
     // eslint-disable-next-line no-new-func
     const v = Function('"use strict";return (' + e + ')')();
     return { title: 'Resultat', description: e + ' = ' + v };
-  } catch { return { title: 'Expression invalide', description: 'Verifie les parentheses et les operateurs.' }; }
+  } catch { return { title: 'Expression invalide', description: 'Vérifie les parenthèses et les opérateurs.' }; }
 });
 add('moyenne', U, 'Moyenne d une liste de nombres.', async (ctx) => {
   const a = ctx.args.map((x) => Number(x.replace(',', '.'))).filter(Number.isFinite);
@@ -320,7 +320,7 @@ async function sanction(ctx: Ctx, type: string, reason: string) {
   const g = guild(ctx);
   if (!m || !g) return { title: 'Membre introuvable', description: 'Mentionne un membre ou colle son identifiant.' } as EmbedSpec;
   await prisma.sanction.create({ data: { botId: ctx.botId, guildId: g.id, userId: m.id, moderatorId: ctx.member?.id ?? 'inconnu', type, reason } }).catch(() => {});
-  return { title: 'Sanction enregistree', description: type + ' pour ' + m.user.tag + (reason ? ' : ' + reason : '') } as EmbedSpec;
+  return { title: 'Sanction enregistrée', description: type + ' pour ' + m.user.tag + (reason ? ' : ' + reason : '') } as EmbedSpec;
 }
 add('avertir2', MO, 'Avertit un membre et l enregistre au dossier.', async (ctx) => {
   const m = await targetMember(ctx);
@@ -332,7 +332,7 @@ add('avertir2', MO, 'Avertit un membre et l enregistre au dossier.', async (ctx)
 add('dossier', MO, 'Affiche le dossier de sanctions d un membre.', async (ctx) => {
   const m = await targetMember(ctx); if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre.' };
   const rows = await prisma.sanction.findMany({ where: { botId: ctx.botId, guildId: guild(ctx).id, userId: m.id }, orderBy: { createdAt: 'desc' }, take: 20 }).catch(() => []);
-  if (!rows.length) return { title: 'Dossier de ' + m.user.tag, description: 'Aucune sanction enregistree.' };
+  if (!rows.length) return { title: 'Dossier de ' + m.user.tag, description: 'Aucune sanction enregistrée.' };
   return { title: 'Dossier de ' + m.user.tag, description: rows.map((r) => new Date(r.createdAt).toLocaleDateString('fr-FR') + ' - ' + r.type + (r.reason ? ' : ' + r.reason : '')).join('\n') };
 });
 add('sanctions-recentes', MO, 'Dernieres sanctions du serveur.', async (ctx) => {
@@ -407,8 +407,8 @@ add('afficher', MO, 'Rend le salon visible.', async (ctx) => {
 /* ---------------- administration ---------------- */
 add('creer-role', AD, 'Cree un role.', async (ctx) => {
   const name = ctx.args.join(' ').trim(); if (!name) return { title: 'Nom manquant', description: 'Exemple : !creer-role Modere' };
-  const r = await guild(ctx).roles.create({ name, reason: 'Creation depuis ' + ctx.botName }).catch(() => null);
-  return r ? { title: 'Role cree', description: r.name + ' (' + r.id + ')' } : { title: 'Creation impossible', description: 'Verifie mes droits.' };
+  const r = await guild(ctx).roles.create({ name, reason: 'Création depuis ' + ctx.botName }).catch(() => null);
+  return r ? { title: 'Role cree', description: r.name + ' (' + r.id + ')' } : { title: 'Création impossible', description: 'Vérifie mes droits.' };
 }, { permission: perm.ManageRoles });
 add('supprimer-role', AD, 'Supprime un role.', async (ctx) => {
   const name = ctx.args.join(' ').trim(); const g = guild(ctx);
@@ -434,7 +434,7 @@ add('renommer-role', AD, 'Renomme un role.', async (ctx) => {
 add('creer-salon', AD, 'Cree un salon textuel.', async (ctx) => {
   const name = ctx.args.join(' ').trim(); if (!name) return { title: 'Nom manquant', description: 'Exemple : !creer-salon annonces' };
   const c = await guild(ctx).channels.create({ name, type: 0 }).catch(() => null);
-  return c ? { title: 'Salon cree', description: '<#' + c.id + '>' } : { title: 'Creation impossible', description: 'Verifie mes droits.' };
+  return c ? { title: 'Salon cree', description: '<#' + c.id + '>' } : { title: 'Création impossible', description: 'Vérifie mes droits.' };
 }, { permission: perm.ManageChannels });
 add('supprimer-salon', AD, 'Supprime le salon courant.', async (ctx) => {
   const c = guild(ctx)?.channels.cache.get(ctx.channelId);
@@ -473,7 +473,7 @@ add('automod-etat', AUTO, 'Affiche les regles automod du serveur.', async (ctx) 
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } } }).catch(() => null);
   const r = (row?.settings ?? {}) as any;
-  return { title: 'Automod', description: 'Invitations ' + (r.invites === false ? 'autorisees' : 'bloquees') + ', liens ' + (r.links ? 'bloques' : 'autorises') + ', seuil mentions ' + (r.mentions ?? 6) + ', mots bloques ' + ((r.words ?? []).length) + ', roles exemptes ' + ((r.exemptRoles ?? []).length) };
+  return { title: 'Automod', description: 'Invitations ' + (r.invites === false ? 'autorisees' : 'bloquees') + ', liens ' + (r.links ? 'bloqués' : 'autorises') + ', seuil mentions ' + (r.mentions ?? 6) + ', mots bloqués ' + ((r.words ?? []).length) + ', roles exemptes ' + ((r.exemptRoles ?? []).length) };
 });
 add('automod-liens', AUTO, 'Autorise ou bloque les liens.', async (ctx) => {
   const g = guild(ctx); const on = (ctx.args[0] || '').toLowerCase() !== 'off';
@@ -481,7 +481,7 @@ add('automod-liens', AUTO, 'Autorise ou bloque les liens.', async (ctx) => {
   const row = await prisma.moduleSettings.findUnique({ where: key }).catch(() => null);
   const s = { invites: true, links: false, mentions: 6, words: [], exemptRoles: [], ...((row?.settings ?? {}) as any), links: on };
   await prisma.moduleSettings.upsert({ where: key, update: { settings: s }, create: { guildId: g.id, moduleId: ctx.botId + ':automod', enabled: true, settings: s } }).catch(() => {});
-  return { title: 'Automod', description: 'Liens ' + (on ? 'bloques' : 'autorises') + '.' };
+  return { title: 'Automod', description: 'Liens ' + (on ? 'bloqués' : 'autorises') + '.' };
 }, { permission: perm.ManageGuild });
 add('automod-invitations', AUTO, 'Autorise ou bloque les invitations Discord.', async (ctx) => {
   const g = guild(ctx); const on = (ctx.args[0] || '').toLowerCase() !== 'off';
@@ -569,10 +569,10 @@ add('ticket-fermer2', TI, 'Ferme le ticket courant et l archive.', async (ctx) =
   await c.delete().catch(() => {});
   return { title: 'Ticket ferme', description: 'Le salon a ete supprime.' };
 }, { permission: perm.ManageChannels });
-add('role-temporaire', AD, 'Attribue un role pour une duree limitee.', async (ctx) => {
+add('role-temporaire', AD, 'Attribue un role pour une durée limitée.', async (ctx) => {
   const m = await targetMember(ctx); const min = Math.min(10080, Math.max(1, num(ctx, 1) || 60));
   const rn = ctx.args.slice(2).join(' '); const g = guild(ctx);
-  if (!m || !g) return { title: 'Membre introuvable', description: 'Mentionne un membre, puis la duree, puis le role.' };
+  if (!m || !g) return { title: 'Membre introuvable', description: 'Mentionne un membre, puis la durée, puis le role.' };
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === rn.toLowerCase());
   if (!r) return { title: 'Role introuvable', description: 'Nom exact du role attendu.' };
   await m.roles.add(r).catch(() => {});
@@ -581,7 +581,7 @@ add('role-temporaire', AD, 'Attribue un role pour une duree limitee.', async (ct
 add('salon-temporaire', AD, 'Cree un salon vocal temporaire.', async (ctx) => {
   const g = guild(ctx); const name = ctx.args.join(' ') || 'Salon temporaire';
   const c = await g?.channels.create({ name, type: 2 }).catch(() => null);
-  return c ? { title: 'Salon vocal cree', description: c.name } : { title: 'Creation impossible', description: 'Verifie mes droits.' };
+  return c ? { title: 'Salon vocal cree', description: c.name } : { title: 'Création impossible', description: 'Vérifie mes droits.' };
 }, { permission: perm.ManageChannels });
 add('stats-messages', AC, 'Classement des membres les plus actifs.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
@@ -615,9 +615,9 @@ export const EXTRA_PACKS: Command[] = OUT;
 
 /* ---------------- deuxième vague : conversions et outils ---------------- */
 const CONV2: Array<[string, string, number, string]> = [
-  ['toises-mètrès', 'toises en mètrès', 1.949, ' m'], ['lieues-km', 'lieues en km', 4.828, ' km'],
+  ['toises-mètres', 'toises en mètres', 1.949, ' m'], ['lieues-km', 'lieues en km', 4.828, ' km'],
   ['pieds-pouces', 'pieds en pouces', 12, ' in'], ['pouces-pieds', 'pouces en pieds', 1 / 12, ' ft'],
-  ['yards-mètrès', 'yards en mètrès', 0.9144, ' m'], ['mètrès-yards', 'mètrès en yards', 1.09361, ' yd'],
+  ['yards-mètres', 'yards en mètres', 0.9144, ' m'], ['mètres-yards', 'mètres en yards', 1.09361, ' yd'],
   ['milles-marins-km', 'milles marins en km', 1.852, ' km'], ['km-milles-marins', 'km en milles marins', 0.539957, ' nmi'],
   ['stones-kg', 'stones en kg', 6.35029, ' kg'], ['kg-stones', 'kg en stones', 0.157473, ' st'],
   ['tonnes-kg', 'tonnes en kg', 1000, ' kg'], ['quintaux-kg', 'quintaux en kg', 100, ' kg'],
@@ -657,13 +657,13 @@ const DOCS: Array<[string, string, string, string]> = [
   ['invitation-bot', 'Owner', 'Comment inviter le bot.', 'Utilise le lien d invitation de la fiche bot du panneau, avec les permissions recommandees.'],
   ['permissions-recommandees', 'Owner', 'Permissions a donner au bot.', 'Gerer les roles, les salons, les messages, expulser et bannir, mode lent, gerer le serveur.'],
   ['sécurité-compte', 'Outils', 'Proteger son compte Discord.', 'Active la double authentification, ne partage jamais ton token, mefie-toi des liens de cadeau.'],
-  ['regles-automod', 'Automod', 'Comment fonctionne l automod.', 'Invitations et liens bloques selon la configuration, seuil de mentions, mots interdits, roles exemptes.'],
-  ['regles-antiraid', 'Automod', 'Comment fonctionne l antiraid.', 'Au-dela du seuil d arrivees par minute, les nouveaux comptes sont signales dans le salon de journal.'],
+  ['regles-automod', 'Automod', 'Comment fonctionne l automod.', 'Invitations et liens bloqués selon la configuration, seuil de mentions, mots interdits, roles exemptes.'],
+  ['regles-antiraid', 'Automod', 'Comment fonctionne l antiraid.', 'Au-dela du seuil d arrivees par minute, les nouveaux comptes sont signalés dans le salon de journal.'],
   ['guide-roles', 'Administration', 'Conseils pour organiser les roles.', 'Un role par niveau hierarchique, des couleurs lisibles, jamais de role d administration cumule sans raison.'],
   ['guide-salons', 'Administration', 'Conseils pour organiser les salons.', 'Une categorie par usage, des noms courts, les salons de journal en acces restreint.'],
   ['guide-logs', 'Administration', 'Quoi journaliser.', 'Arrivees et departs, messages supprimes et edites, creations de salons et roles, sanctions.'],
   ['guide-bienvenue', 'Accueil', 'Configurer le message de bienvenue.', 'Choisis le salon d accueil dans le panneau, personnalise le texte, teste avec !bienvenue-test.'],
-  ['guide-tickets', 'Tickets', 'Configurer les tickets.', 'Publie le panneau de tickets dans un salon dedie, restreins la categorie au staff.'],
+  ['guide-tickets', 'Tickets', 'Configurer les tickets.', 'Publie le panneau de tickets dans un salon dédié, restreins la categorie au staff.'],
 ];
 for (const [name, cat, desc, reply] of DOCS) add(name, cat, desc, async () => ({ title: name, description: reply }));
 
@@ -671,7 +671,7 @@ for (const [name, cat, desc, reply] of DOCS) add(name, cat, desc, async () => ({
 const FUN2: Array<[string, string, () => string]> = [
   ['blague2', 'Deuxieme blague.', () => ['Le papier dit a la feuille : arrete de me suivre.', 'Un ordinateur entre dans un bar : je prends un cafe binaire.'][rnd(2)]],
   ['citation2', 'Autre citation.', () => ['La discipline pese grammes, le regret pese tonnes.', 'Fais simple, fais juste, fais-le maintenant.'][rnd(2)]],
-  ['defi', 'Un defi pour le serveur.', () => 'Defi du jour : ecris un message sans faute dans le salon general.'],
+  ['defi', 'Un defi pour le serveur.', () => 'Defi du jour : écris un message sans faute dans le salon general.'],
   ['punition', 'Une punition ludique.', () => 'Punition : changer de pseudo pendant une heure.'],
   ['couleur', 'Couleur aléatoire.', () => '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0')],
   ['emoji', 'Emoji aléatoire.', () => ['🔥', '🎉', '🚀', '🌊', '🍀', '⚡'][rnd(6)]!],
@@ -737,7 +737,7 @@ add('factorielle', U, 'Calcule une factorielle.', async (ctx) => {
 });
 add('bases', U, 'Convertit un nombre dans plusieurs bases.', async (ctx) => {
   const n = Math.floor(num(ctx)); if (!Number.isFinite(n)) return { title: 'Nombre manquant', description: 'Exemple : !bases 255' };
-  return { title: 'Bases', description: 'decimal ' + n + ' - binaire ' + n.toString(2) + ' - octal ' + n.toString(8) + ' - hexa ' + n.toString(16) };
+  return { title: 'Bases', description: 'décimal ' + n + ' - binaire ' + n.toString(2) + ' - octal ' + n.toString(8) + ' - hexa ' + n.toString(16) };
 });
 
 add('setup', 'Owner', 'Etat de la configuration du serveur et prochaines etapes.', async (ctx) => {
@@ -765,7 +765,7 @@ add('setup', 'Owner', 'Etat de la configuration du serveur et prochaines etapes.
 /* ---------------- troisieme vague : actions rapides ---------------- */
 const QUICK: Array<[string, string, string, string]> = [
   ['garde', 'Moderation', 'Mentionne les regles a respecter.', 'Rappel : respect, pas de spam, pas de pub, signalement en ticket.'],
-  ['rappel-regles', 'Accueil', 'Rappelle les regles principales.', 'Respect, pas de spam, pas de contenu illegal, les litiges se reglent en ticket.'],
+  ['rappel-regles', 'Accueil', 'Rappelle les regles principales.', 'Respect, pas de spam, pas de contenu illégal, les litiges se règlent en ticket.'],
   ['info-sanction', 'Moderation', 'Explique les sanctions possibles.', 'Avertissement, exclusion temporaire, expulsion, bannissement, selon la gravite et la recidive.'],
   ['recidive', 'Moderation', 'Explique la recidive.', 'Deux sanctions en moins de 30 jours declenchent une exclusion plus longue.'],
   ['procedure-ban', 'Moderation', 'Procedure de bannissement.', 'Preuve, raison ecrite, second avis du staff, bannissement, trace au dossier.'],
@@ -777,29 +777,29 @@ const QUICK: Array<[string, string, string, string]> = [
   ['verifier-journal', 'Administration', 'Comment tester le journal.', 'Bouton Tester le journal dans la fiche serveur, le message doit apparaitre dans le salon de journal.'],
   ['verifier-accueil', 'Administration', 'Comment tester l accueil.', 'Utilise !bienvenue-test, le message doit apparaitre dans le salon d accueil.'],
   ['roles-reaction', 'Administration', 'Comment fonctionnent les roles a reaction.', 'Publication d un menu de roles, un clic ajoute ou retire le role, un role par menu.'],
-  ['rolemenu-aide', 'Administration', 'Aide sur les menus de roles.', 'Publie le menu dans le salon dedie, verifie que le bot peut gerer les roles.'],
+  ['rolemenu-aide', 'Administration', 'Aide sur les menus de roles.', 'Publie le menu dans le salon dédié, vérifie que le bot peut gerer les roles.'],
   ['licence-verifier', 'Owner', 'Comment verifier une licence.', 'Onglet Licences du panneau puis Etat du bot, la cle et le plan sont affiches.'],
   ['plan-changer', 'Owner', 'Comment changer de plan.', 'Onglet Licences, bouton de changement de plan, confirmation par le propriétaire.'],
   ['sauvegarde', 'Owner', 'Comment sauvegarder la configuration.', 'Onglet Deploiement, export JSON de la configuration du serveur.'],
   ['restaurer', 'Owner', 'Comment restaurer une sauvegarde.', 'Import du fichier JSON depuis l onglet Deploiement, verification après import.'],
   ['connecteur', 'Owner', 'A quoi servent les connecteurs.', 'Relier le bot a un service externe pour les annonces et les statistiques.'],
   ['statistiques', 'Serveur', 'Quelles statistiques sont suivies.', 'Membres, messages, tickets, sanctions, activite sur 24 h.'],
-  ['etat-modules', 'Administration', 'Quels modules sont actifs.', 'Onglet Modules du panneau, chaque module peut etre coupe independamment.'],
+  ['etat-modules', 'Administration', 'Quels modules sont actifs.', 'Onglet Modules du panneau, chaque module peut être coupe independamment.'],
   ['couper-module', 'Administration', 'Comment couper un module.', 'Onglet Modules, interrupteur du module, les commandes associees sont retirees.'],
   ['relancer-bot', 'Owner', 'Comment relancer le bot.', 'Onglet Bots, bouton redemarrer, etat visible dans le journal.'],
   ['voir-journal', 'Administration', 'Ou voir le journal du serveur.', 'Onglet Journal du panneau, filtre par serveur et par type.'],
   ['diagnostic-serveur', 'Administration', 'Comment diagnostiquer un serveur.', 'Onglet Diagnostic, les salons et roles manquants sont listes avec leur identifiant.'],
   ['aide-tickets', 'Tickets', 'Aide sur les tickets.', 'Panneau de tickets, bouton d ouverture, categorie staff, fermeture avec archive.'],
-  ['aide-automod', 'Automod', 'Aide sur l automod.', 'Active les filtres un par un, verifie dans le journal ce qui est bloque.'],
+  ['aide-automod', 'Automod', 'Aide sur l automod.', 'Active les filtres un par un, vérifie dans le journal ce qui est bloque.'],
   ['aide-antiraid', 'Automod', 'Aide sur l antiraid.', 'Fixe un seuil realiste, surveille le journal lors des pics d arrivees.'],
   ['aide-logs', 'Administration', 'Aide sur les logs.', 'Un salon par type d evenement, acces restreint au staff.'],
-  ['aide-roles-temp', 'Administration', 'Aide sur les roles temporaires.', 'Role, duree en minutes, retrait automatique a l echeance.'],
+  ['aide-roles-temp', 'Administration', 'Aide sur les roles temporaires.', 'Role, durée en minutes, retrait automatique a l échéance.'],
   ['aide-vocal', 'Serveur', 'Aide sur les salons vocaux.', 'Salons temporaires crees a la demande, suppression quand le salon se vide.'],
   ['aide-economie', 'Jeux', 'Aide sur l economie virtuelle.', 'Monnaie virtuelle, boutique, transferts entre membres, sans argent reel.'],
-  ['aide-giveaway', 'Jeux', 'Aide sur les tirages.', 'Creation d un tirage avec duree et gagnants, tirage aléatoire verifiable.'],
-  ['aide-sondages', 'Jeux', 'Aide sur les sondages.', 'Question, options, duree, resultat affiche a la fin.'],
+  ['aide-giveaway', 'Jeux', 'Aide sur les tirages.', 'Création d un tirage avec durée et gagnants, tirage aléatoire verifiable.'],
+  ['aide-sondages', 'Jeux', 'Aide sur les sondages.', 'Question, options, durée, resultat affiche a la fin.'],
   ['aide-annonces', 'Administration', 'Aide sur les annonces.', 'Texte, salon cible, mention optionnelle, confirmation avant envoi.'],
-  ['aide-modmail', 'Tickets', 'Aide sur le modmail.', 'Les messages prives des membres arrivent dans un fil dedie au staff.'],
+  ['aide-modmail', 'Tickets', 'Aide sur le modmail.', 'Les messages prives des membres arrivent dans un fil dédié au staff.'],
   ['aide-formulaires', 'Tickets', 'Aide sur les formulaires.', 'Questions, champs obligatoires, reponses regroupees en ticket.'],
 ];
 for (const [name, cat, desc, reply] of QUICK) add(name, cat, desc, async () => ({ title: name, description: reply }));
