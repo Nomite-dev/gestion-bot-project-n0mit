@@ -4,6 +4,7 @@ import { prisma } from '@nomite/database';
 import { decryptSecret, encryptSecret } from '@nomite/core';
 import type { BotRunner } from './bots';
 import { COMMANDS } from './commands';
+import { diagnostics, journalTest } from './diagnostics';
 import { CATEGORY_ALIAS, CATEGORY_OF } from './registry';
 
 export interface ServerOptions {
@@ -12,7 +13,9 @@ export interface ServerOptions {
   encryptionKey?: string;
   deployHookUrl?: string;
   bots: BotRunner;
-  health: () => { ok: boolean; guilds: number; pingMs: number; modules: Array<{ id: string; version: string; cut: boolean }> };
+  health: () =>
+    | Promise<{ ok: boolean; guilds: number; pingMs: number; modules: Array<{ id: string; version: string; cut: boolean }> }>
+    | { ok: boolean; guilds: number; pingMs: number; modules: Array<{ id: string; version: string; cut: boolean }> };
 }
 
 interface Ev { at: number; level: 'info' | 'ok' | 'error'; text: string }
@@ -190,7 +193,7 @@ export function startServer(opts: ServerOptions) {
     const path = url.pathname;
 
     if (path === '/health') {
-      const s = opts.health();
+      const s = await opts.health();
       return send(res, s.ok ? 200 : 503, s);
     }
     if (path === '/app.css') return send(res, 200, APP_CSS, 'text/css; charset=utf-8');
@@ -289,6 +292,19 @@ export function startServer(opts: ServerOptions) {
           profilsNiveaux: levels,
           tirages: giveaways,
         });
+      }
+
+      if (path === '/api/diagnostics' && req.method === 'GET') {
+        const out: Array<Record<string, unknown>> = [];
+        for (const b of bots.list()) {
+          try {
+            const d = await diagnostics(bots, b.id);
+            out.push({ bot: b.name, ...d });
+          } catch (err) {
+            out.push({ bot: b.name, error: String(err instanceof Error ? err.message : err), checks: [] });
+          }
+        }
+        return send(res, 200, { at: new Date().toISOString(), diagnostics: out });
       }
 
       if (path === '/api/overview') {
@@ -525,6 +541,17 @@ export function startServer(opts: ServerOptions) {
       if (rch && req.method === 'GET') {
         try {
           return send(res, 200, { channels: bots.channelsOf(rch[1]!, rch[2]!) });
+        } catch (err) {
+          return send(res, 400, { error: String(err instanceof Error ? err.message : err) });
+        }
+      }
+
+      const rjt = path.match(/^\/api\/bots\/([^/]+)\/guilds\/([^/]+)\/journal-test$/);
+      if (rjt && req.method === 'POST') {
+        try {
+          const out = await journalTest(bots, rjt[1]!, rjt[2]!);
+          log('ok', 'test du journal envoye dans ' + out.channel);
+          return send(res, 200, out);
         } catch (err) {
           return send(res, 400, { error: String(err instanceof Error ? err.message : err) });
         }

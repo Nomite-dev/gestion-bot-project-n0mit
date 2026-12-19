@@ -7,6 +7,7 @@ import { SettingsStore } from './settings';
 import { ModuleManager } from './manager';
 import { BotRunner } from './bots';
 import { startServer } from './http';
+import { moduleHealth } from './diagnostics';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
@@ -42,13 +43,15 @@ async function main() {
     encryptionKey: env.BOT_ENCRYPTION_KEY,
     deployHookUrl: env.DEPLOY_HOOK_URL,
     bots: runner,
-    health: () => {
+    health: async () => {
       const managed = runner.list();
       return {
         ok: true,
         guilds: managed.filter((b) => b.ready).reduce((n, b) => n + b.guilds, 0) + (legacy ? legacy.client.guilds.cache.size : 0),
-        pingMs: legacy ? Math.round(legacy.client.ws.ping) : 0,
-        modules: legacy ? legacy.manager.list() : [],
+        pingMs: legacy
+          ? Math.round(legacy.client.ws.ping)
+          : managed.reduce((best, b) => Math.max(best, b.ready ? b.pingMs : 0), 0),
+        modules: legacy ? legacy.manager.list() : await moduleHealth(runner),
       };
     },
   });
