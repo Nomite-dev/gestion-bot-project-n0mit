@@ -154,9 +154,10 @@ export const COMMANDS: Command[] = [
     description: 'Supprime les derniers messages du salon.',
     permission: PermissionFlagsBits.ManageMessages,
     options: [{ name: 'nombre', description: 'Nombre de messages (1 a 100)', type: 'integer', required: true }],
+    // Avant : affichait « demande enregistrée » sans rien supprimer. On délègue à purge, qui supprime réellement.
     run: async (ctx, t) => {
-      const n = Math.min(100, Math.max(1, Number(t?.value ?? ctx.args[0] ?? 10)));
-      return { title: 'Nettoyage', description: 'Demande de suppression de ' + n + ' messages enregistree.' };
+      const purge = COMMANDS.find((c) => c.name === 'purge');
+      return purge ? purge.run(ctx, t) : { title: 'Nettoyage', description: 'Commande purge introuvable.' };
     },
   },
   {
