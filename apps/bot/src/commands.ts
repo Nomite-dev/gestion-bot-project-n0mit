@@ -55,15 +55,15 @@ export interface Command {
 }
 
 export const CAT = {
-  util: 'Utilite',
-  mod: 'Moderation',
+  util: 'Utilité',
+  mod: 'Modération',
   admin: 'Administration',
-  owner: 'Owner',
+  owner: 'Propriétaire',
   fun: 'Jeux',
 };
 
 export const EXTENSIONS = loadExtensions();
-console.log(JSON.stringify({ scope: 'bot', msg: 'Extensions chargees', dir: EXTENSIONS.dir, count: EXTENSIONS.extensions.length, commandes: EXTENSIONS.commands.length, details: EXTENSIONS.extensions.map((e) => ({ id: e.id, commands: e.commands, probleme: e.error ?? null })) }));
+console.log(JSON.stringify({ scope: 'bot', msg: 'Extensions chargées', dir: EXTENSIONS.dir, count: EXTENSIONS.extensions.length, commandes: EXTENSIONS.commands.length, details: EXTENSIONS.extensions.map((e) => ({ id: e.id, commands: e.commands, probleme: e.error ?? null })) }));
 
 export const COMMANDS: Command[] = [
   {
@@ -112,7 +112,7 @@ export const COMMANDS: Command[] = [
     name: 'serveur',
     alias: ['serverinfo', 'serveurinfo'],
     category: CAT.util,
-    description: 'Informations sur le serveur ou se trouve le bot.',
+    description: 'Informations sur le serveur où se trouve le bot.',
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur', description: 'Commande utilisable seulement dans un serveur.' };
       const g = ctx.guild;
@@ -121,9 +121,9 @@ export const COMMANDS: Command[] = [
         fields: [
           { name: 'Membres', value: String(g.memberCount), inline: true },
           { name: 'Salons', value: String(g.channels.cache.size), inline: true },
-          { name: 'Roles', value: String(g.roles.cache.size), inline: true },
-          { name: 'Proprietaire', value: '<@' + g.ownerId + '>', inline: true },
-          { name: 'Cree le', value: g.createdAt.toLocaleDateString('fr-FR'), inline: true },
+          { name: 'Rôles', value: String(g.roles.cache.size), inline: true },
+          { name: 'Propriétaire', value: '<@' + g.ownerId + '>', inline: true },
+          { name: 'Créé le', value: g.createdAt.toLocaleDateString('fr-FR'), inline: true },
         ],
       };
     },
@@ -132,18 +132,18 @@ export const COMMANDS: Command[] = [
     name: 'utilisateur',
     alias: ['userinfo', 'qui'],
     category: CAT.util,
-    description: 'Fiche d un membre.',
-    options: [{ name: 'membre', description: 'Membre a afficher', type: 'member' }],
+    description: 'Fiche d’un membre.',
+    options: [{ name: 'membre', description: 'Membre à afficher', type: 'member' }],
     run: async (ctx, t) => {
       const m = t?.member ?? ctx.member;
-      if (!m) return { title: 'Utilisateur', description: 'Aucun membre trouve.' };
+      if (!m) return { title: 'Utilisateur', description: 'Aucun membre trouvé.' };
       return {
         title: m.user.tag,
         fields: [
           { name: 'Identifiant', value: m.id, inline: true },
-          { name: 'Arrive le', value: m.joinedAt ? m.joinedAt.toLocaleDateString('fr-FR') : 'inconnu', inline: true },
-          { name: 'Compte cree le', value: m.user.createdAt.toLocaleDateString('fr-FR'), inline: true },
-          { name: 'Roles', value: m.roles.cache.filter((r) => r.name !== '@everyone').map((r) => r.name).join(', ') || 'aucun' },
+          { name: 'Arrivé le', value: m.joinedAt ? m.joinedAt.toLocaleDateString('fr-FR') : 'inconnu', inline: true },
+          { name: 'Compte créé le', value: m.user.createdAt.toLocaleDateString('fr-FR'), inline: true },
+          { name: 'Rôles', value: m.roles.cache.filter((r) => r.name !== '@everyone').map((r) => r.name).join(', ') || 'aucun' },
         ],
       };
     },
@@ -153,7 +153,7 @@ export const COMMANDS: Command[] = [
     category: CAT.mod,
     description: 'Supprime les derniers messages du salon.',
     permission: PermissionFlagsBits.ManageMessages,
-    options: [{ name: 'nombre', description: 'Nombre de messages (1 a 100)', type: 'integer', required: true }],
+    options: [{ name: 'nombre', description: 'Nombre de messages (1 à 100)', type: 'integer', required: true }],
     // Avant : affichait « demande enregistrée » sans rien supprimer. On délègue à purge, qui supprime réellement.
     run: async (ctx, t) => {
       const purge = COMMANDS.find((c) => c.name === 'purge');
@@ -177,9 +177,9 @@ export const COMMANDS: Command[] = [
       if (!role) return { title: 'Rôle', description: 'Rôle introuvable : ' + roleName };
       try {
         await m.roles.add(role);
-        return { title: 'Rôle ajoute', description: role.name + ' ajoute a ' + m.user.tag };
+        return { title: 'Rôle ajouté', description: role.name + ' ajouté à ' + m.user.tag };
       } catch (err) {
-        return { title: 'Rôle', description: 'Impossible : ' + String(err).slice(0, 150) };
+        return { title: 'Rôle', description: 'Impossible d’ajouter ce rôle : vérifie que le bot a la permission Gérer les rôles et que son rôle est au-dessus de celui à attribuer.' };
       }
     },
   },
@@ -187,13 +187,13 @@ export const COMMANDS: Command[] = [
     name: 'prefixe',
     alias: ['prefix', 'setprefix'],
     category: CAT.admin,
-    description: 'Change le prefixe des commandes sur ce serveur.',
+    description: 'Change le préfixe des commandes sur ce serveur.',
     permission: PermissionFlagsBits.ManageGuild,
-    options: [{ name: 'prefixe', description: 'Nouveau prefixe, par exemple ! ou .', type: 'string', required: true }],
+    options: [{ name: 'prefixe', description: 'Nouveau préfixe, par exemple ! ou .', type: 'string', required: true }],
     run: async (ctx, t) => {
       const p = String(t?.value ?? ctx.args[0] ?? '').trim();
-      if (!p || p.length > 3) return { title: 'Prefixe', description: 'Choisis un prefixe de 1 a 3 caractères.' };
-      return { title: 'Prefixe', description: 'Nouveau prefixe : ' + p, fields: [{ name: 'astuce', value: 'Les commandes slash restent disponibles.' }] };
+      if (!p || p.length > 3) return { title: 'Préfixe', description: 'Choisis un préfixe de 1 à 3 caractères.' };
+      return { title: 'Préfixe', description: 'Nouveau préfixe : ' + p, fields: [{ name: 'astuce', value: 'Les commandes slash restent disponibles.' }] };
     },
   },
   {
@@ -203,7 +203,7 @@ export const COMMANDS: Command[] = [
     run: async (ctx) => ({
       title: 'Licence',
       fields: [
-        { name: 'Cle', value: '\u0060' + ctx.licence + '\u0060' },
+        { name: 'Clé', value: '\u0060' + ctx.licence + '\u0060' },
         { name: 'Plan', value: ctx.plan },
         { name: 'Passer en premium', value: 'Depuis le tableau de bord, panneau du bot.' },
       ],
@@ -215,7 +215,7 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Envoie une annonce dans le salon courant.',
     permission: PermissionFlagsBits.ManageGuild,
-    options: [{ name: 'texte', description: 'Texte de l annonce', type: 'string', required: true }],
+    options: [{ name: 'texte', description: 'Texte de l’annonce', type: 'string', required: true }],
     run: async (ctx, t) => {
       const txt = String(t?.value ?? ctx.args.join(' ')).trim();
       if (!txt) return { title: 'Annonce', description: 'Texte vide.' };
@@ -231,8 +231,8 @@ export const COMMANDS: Command[] = [
   {
     name: 'de',
     category: CAT.fun,
-    description: 'Lance un de a six faces.',
-    run: async () => ({ title: 'De', description: 'Resultat : ' + (1 + Math.floor(Math.random() * 6)) }),
+    description: 'Lance un dé à six faces.',
+    run: async () => ({ title: 'Dé', description: 'Résultat : ' + (1 + Math.floor(Math.random() * 6)) }),
   },
   {
     name: 'stats',
@@ -260,8 +260,8 @@ export const COMMANDS: Command[] = [
       { name: 'raison', description: 'Raison du bannissement', type: 'string' },
     ],
     run: async (ctx, target) => {
-      if (!target?.member) return { title: 'Membre introuvable', description: 'Mentionne le membre a bannir.' };
-      if (!target.member.bannable) return { title: 'Impossible', description: 'Ce membre a un rôle superieur au mien.' };
+      if (!target?.member) return { title: 'Membre introuvable', description: 'Mentionne le membre à bannir.' };
+      if (!target.member.bannable) return { title: 'Impossible', description: 'Ce membre a un rôle supérieur au mien.' };
       const reason = target.value || 'aucune raison';
       await target.member.ban({ reason });
       if (ctx.guild) {
@@ -277,18 +277,18 @@ export const COMMANDS: Command[] = [
     description: 'Expulse un membre du serveur.',
     permission: PermissionFlagsBits.KickMembers,
     options: [
-      { name: 'membre', description: 'Membre a expulser', type: 'member', required: true },
-      { name: 'raison', description: 'Raison de l exclusion', type: 'string' },
+      { name: 'membre', description: 'Membre à expulser', type: 'member', required: true },
+      { name: 'raison', description: 'Raison de l’exclusion', type: 'string' },
     ],
     run: async (ctx, target) => {
       if (!target?.member) return { title: 'Membre introuvable', description: 'Mentionne le membre a expulser.' };
-      if (!target.member.kickable) return { title: 'Impossible', description: 'Ce membre a un rôle superieur au mien.' };
+      if (!target.member.kickable) return { title: 'Impossible', description: 'Ce membre a un rôle supérieur au mien.' };
       const reason = target.value || 'aucune raison';
       await target.member.kick(reason);
       if (ctx.guild) {
         await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, userId: target.member.id, moderatorId: ctx.member?.id ?? 'inconnu', type: 'kick', reason } }).catch(() => {});
       }
-      return { title: 'Membre expulse', description: target.member.user.tag + ' - ' + reason };
+      return { title: 'Membre expulsé', description: target.member.user.tag + ' - ' + reason };
     },
   },
   {
@@ -298,8 +298,8 @@ export const COMMANDS: Command[] = [
     description: 'Rend un membre muet pendant un nombre de minutes.',
     permission: PermissionFlagsBits.ModerateMembers,
     options: [
-      { name: 'membre', description: 'Membre a rendre muet', type: 'member', required: true },
-      { name: 'minutes', description: 'Duree en minutes', type: 'integer' },
+      { name: 'membre', description: 'Membre à rendre muet', type: 'member', required: true },
+      { name: 'minutes', description: 'Durée en minutes', type: 'integer' },
       { name: 'raison', description: 'Raison', type: 'string' },
     ],
     run: async (ctx, target) => {
@@ -316,33 +316,33 @@ export const COMMANDS: Command[] = [
     name: 'avertir',
     alias: ['warn'],
     category: CAT.mod,
-    description: 'Ajoute un avertissement a un membre.',
+    description: 'Ajoute un avertissement à un membre.',
     permission: PermissionFlagsBits.ModerateMembers,
     options: [
       { name: 'membre', description: 'Membre a avertir', type: 'member', required: true },
-      { name: 'raison', description: 'Raison de l avertissement', type: 'string' },
+      { name: 'raison', description: 'Raison de l’avertissement', type: 'string' },
     ],
     run: async (ctx, target) => {
       if (!target?.member || !ctx.guild) return { title: 'Membre introuvable', description: 'Mentionne le membre.' };
       const reason = target.value || 'aucune raison';
       await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, userId: target.member.id, moderatorId: ctx.member?.id ?? 'inconnu', type: 'warn', reason } });
       const total = await prisma.sanction.count({ where: { guildId: ctx.guild.id, userId: target.member.id, type: 'warn' } });
-      return { title: 'Avertissement enregistre', description: target.member.user.tag + ' - ' + reason, fields: [{ name: 'Total', value: String(total) + ' avertissement(s)' }] };
+      return { title: 'Avertissement enregistré', description: target.member.user.tag + ' - ' + reason, fields: [{ name: 'Total', value: String(total) + ' avertissement(s)' }] };
     },
   },
   {
     name: 'avertissements',
     alias: ['warns', 'warnings', 'casier', 'dossier', 'historique'],
     category: CAT.mod,
-    description: 'Liste les avertissements d un membre.',
+    description: 'Liste les avertissements d’un membre.',
     permission: PermissionFlagsBits.ModerateMembers,
-    options: [{ name: 'membre', description: 'Membre a consulter', type: 'member', required: true }],
+    options: [{ name: 'membre', description: 'Membre à consulter', type: 'member', required: true }],
     run: async (ctx, target) => {
       if (!target?.member || !ctx.guild) return { title: 'Membre introuvable', description: 'Mentionne le membre.' };
       const rows = await prisma.sanction.findMany({ where: { guildId: ctx.guild.id, userId: target.member.id }, orderBy: { createdAt: 'desc' }, take: 15 });
       return {
         title: 'Historique de ' + target.member.user.tag,
-        description: rows.length ? rows.map((r) => r.type + ' - ' + r.reason + ' (' + r.createdAt.toLocaleDateString('fr-FR') + ')').join('\n') : 'Aucune sanction enregistree.',
+        description: rows.length ? rows.map((r) => r.type + ' - ' + r.reason + ' (' + r.createdAt.toLocaleDateString('fr-FR') + ')').join('\n') : 'Aucune sanction enregistrée.',
       };
     },
   },
@@ -350,15 +350,15 @@ export const COMMANDS: Command[] = [
     name: 'slowmode',
     alias: ['cooldown'],
     category: CAT.admin,
-    description: 'Regle le mode lent du salon en secondes.',
+    description: 'Règle le mode lent du salon en secondes.',
     permission: PermissionFlagsBits.ManageChannels,
-    options: [{ name: 'secondes', description: '0 pour desactiver', type: 'integer', required: true }],
+    options: [{ name: 'secondes', description: '0 pour désactiver', type: 'integer', required: true }],
     run: async (ctx, target) => {
       const sec = Math.min(Math.max(Number(target?.number ?? ctx.args[0] ?? 0) || 0, 0), 21600);
       const channel = ctx.guild?.channels.cache.get(ctx.channelId) ?? null;
       if (!channel || !('setRateLimitPerUser' in channel)) return { title: 'Salon introuvable', description: 'Utilise cette commande dans un salon textuel.' };
       await (channel as { setRateLimitPerUser: (n: number) => Promise<unknown> }).setRateLimitPerUser(sec);
-      return { title: 'Mode lent regle', description: sec ? sec + ' secondes entre deux messages.' : 'Mode lent desactive.' };
+      return { title: 'Mode lent réglé', description: sec ? sec + ' secondes entre deux messages.' : 'Mode lent désactivé.' };
     },
   },
 
@@ -366,14 +366,14 @@ export const COMMANDS: Command[] = [
     name: 'unmute',
     alias: ['demute'],
     category: CAT.mod,
-    description: 'Retire le mode muet (timeout) d un membre.',
+    description: 'Retire le mode muet (timeout) d’un membre.',
     permission: PermissionFlagsBits.ModerateMembers,
-    options: [{ name: 'membre', description: 'Membre a demute', type: 'member', required: true }],
+    options: [{ name: 'membre', description: 'Membre ciblé', type: 'member', required: true }],
     run: async (_ctx, target) => {
       const m = target?.member;
       if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre ou donne son identifiant.' };
       await m.timeout(null, 'Fin du mode muet');
-      return { title: 'Mode muet retire', description: m.user.tag + ' peut de nouveau ecrire.' };
+      return { title: 'Mode muet retiré', description: m.user.tag + ' peut de nouveau écrire.' };
     },
   },
   {
@@ -382,8 +382,8 @@ export const COMMANDS: Command[] = [
     description: 'Rend un membre muet pendant un nombre de minutes.',
     permission: PermissionFlagsBits.ModerateMembers,
     options: [
-      { name: 'membre', description: 'Membre vise', type: 'member', required: true },
-      { name: 'minutes', description: 'Duree en minutes', type: 'integer', required: true },
+      { name: 'membre', description: 'Membre visé', type: 'member', required: true },
+      { name: 'minutes', description: 'Durée en minutes', type: 'integer', required: true },
       { name: 'raison', description: 'Raison', type: 'string' },
     ],
     run: async (ctx, target) => {
@@ -399,16 +399,16 @@ export const COMMANDS: Command[] = [
   {
     name: 'unban',
     category: CAT.mod,
-    description: 'Leve le bannissement d un identifiant.',
+    description: 'Lève le bannissement d’un identifiant.',
     permission: PermissionFlagsBits.BanMembers,
     options: [{ name: 'identifiant', description: 'Identifiant Discord du membre', type: 'string', required: true }],
     run: async (ctx, target) => {
       const id = (target?.value || ctx.args[0] || '').replace(/[^0-9]/g, '');
-      if (!id || !ctx.guild) return { title: 'Identifiant invalide', description: 'Donne l identifiant numerique du membre.' };
+      if (!id || !ctx.guild) return { title: 'Identifiant invalide', description: 'Donne l’identifiant numérique du membre.' };
       const ban = await ctx.guild.bans.fetch(id).catch(() => null);
-      if (!ban) return { title: 'Pas de bannissement', description: 'Cet identifiant n est pas banni de ce serveur.' };
-      await ctx.guild.bans.remove(id, 'Debannissement');
-      return { title: 'Bannissement leve', description: ban.user.tag + ' peut revenir.' };
+      if (!ban) return { title: 'Pas de bannissement', description: 'Cet identifiant n’est pas banni de ce serveur.' };
+      await ctx.guild.bans.remove(id, 'Débannissement');
+      return { title: 'Bannissement levé', description: ban.user.tag + ' peut revenir.' };
     },
   },
   {
@@ -417,7 +417,7 @@ export const COMMANDS: Command[] = [
     description: 'Liste les membres bannis du serveur.',
     permission: PermissionFlagsBits.BanMembers,
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const bans = await ctx.guild.bans.fetch().catch(() => null);
       if (!bans) return { title: 'Liste indisponible', description: 'Vérifie la permission Bannir des membres.' };
       if (!bans.size) return { title: 'Aucun banni', description: 'La liste est vide.' };
@@ -437,25 +437,25 @@ export const COMMANDS: Command[] = [
       const channel = ctx.guild?.channels.cache.get(ctx.channelId);
       if (!channel || !('bulkDelete' in channel)) return { title: 'Salon introuvable' };
       const removed = await (channel as { bulkDelete: (n: number, f?: boolean) => Promise<unknown> }).bulkDelete(n, true).catch(() => null);
-      return { title: 'Messages supprimes', description: removed ? n + ' messages ont ete supprimes.' : 'Suppression impossible (messages de plus de 14 jours).' };
+      return { title: 'Messages supprimés', description: removed ? n + ' messages ont été supprimés.' : 'Suppression impossible (messages de plus de 14 jours).' };
     },
   },
   {
     name: 'lock',
     category: CAT.mod,
-    description: 'Empeche les membres d ecrire dans le salon.',
+    description: 'Empêche les membres d’écrire dans le salon.',
     permission: PermissionFlagsBits.ManageChannels,
     run: async (ctx) => {
       const channel = ctx.guild?.channels.cache.get(ctx.channelId);
       if (!channel || !('permissionOverwrites' in channel)) return { title: 'Salon introuvable' };
       await (channel as { permissionOverwrites: { edit: (id: string, o: unknown) => Promise<unknown> } }).permissionOverwrites.edit(ctx.guild!.id, { SendMessages: false }).catch(() => {});
-      return { title: 'Salon verrouille', description: 'Seuls les moderateurs peuvent ecrire.' };
+      return { title: 'Salon verrouillé', description: 'Seuls les modérateurs peuvent écrire.' };
     },
   },
   {
     name: 'unlock',
     category: CAT.mod,
-    description: 'Rouvre le salon a tous les membres.',
+    description: 'Rouvre le salon à tous les membres.',
     permission: PermissionFlagsBits.ManageChannels,
     run: async (ctx) => {
       const channel = ctx.guild?.channels.cache.get(ctx.channelId);
@@ -468,8 +468,8 @@ export const COMMANDS: Command[] = [
     name: 'avatar',
     alias: ['pic', 'pdp', 'pp'],
     category: CAT.util,
-    description: 'Affiche l avatar d un membre.',
-    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
+    description: 'Affiche l’avatar d’un membre.',
+    options: [{ name: 'membre', description: 'Membre visé', type: 'member' }],
     run: async (ctx, target) => {
       const m = target?.member ?? ctx.member;
       const url = m?.displayAvatarURL({ size: 512 });
@@ -481,20 +481,20 @@ export const COMMANDS: Command[] = [
     alias: ['banner'],
     category: CAT.util,
     description: 'Affiche la bannière de profil d un membre.',
-    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
+    options: [{ name: 'membre', description: 'Membre visé', type: 'member' }],
     run: async (ctx, target) => {
       const m = target?.member ?? ctx.member;
       const url = m?.user.bannerURL({ size: 1024 });
-      return { title: 'Banniere de ' + (m?.user.tag ?? 'inconnu'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Ce membre n a pas de bannière.' };
+      return { title: 'Bannière de ' + (m?.user.tag ?? 'inconnu'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Ce membre n’a pas de bannière.' };
     },
   },
   {
     name: 'serveuricone',
     category: CAT.util,
-    description: 'Affiche l icône du serveur.',
+    description: 'Affiche l’icône du serveur.',
     run: async (ctx) => {
       const url = ctx.guild?.iconURL({ size: 1024 });
-      return { title: 'Icone de ' + (ctx.guild?.name ?? 'serveur'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Aucune icône.' };
+      return { title: 'Icône de ' + (ctx.guild?.name ?? 'serveur'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Aucune icône.' };
     },
   },
   {
@@ -503,7 +503,7 @@ export const COMMANDS: Command[] = [
     category: CAT.util,
     description: 'Liste les rôles du serveur.',
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const list = [...ctx.guild.roles.cache.values()].filter((r) => r.name !== '@everyone').sort((a, b) => b.position - a.position);
       return { title: list.length + ' rôles', description: list.slice(0, 40).map((r) => r.name + ' (' + r.members.size + ')').join(', ') };
     },
@@ -511,8 +511,8 @@ export const COMMANDS: Command[] = [
   {
     name: 'roleinfo',
     category: CAT.util,
-    description: 'Détails d un rôle par nom ou identifiant.',
-    options: [{ name: 'role', description: 'Rôle vise', type: 'role', required: true }],
+    description: 'Détails d’un rôle par nom ou identifiant.',
+    options: [{ name: 'role', description: 'Rôle visé', type: 'role', required: true }],
     run: async (ctx, target) => {
       const key = (target?.role || ctx.args.join(' ')).toLowerCase();
       const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
@@ -532,19 +532,19 @@ export const COMMANDS: Command[] = [
   {
     name: 'saloninfo',
     category: CAT.util,
-    description: 'Informations sur le salon courant ou un salon cite.',
+    description: 'Informations sur le salon courant ou un salon cité.',
     run: async (ctx) => {
       const channel = ctx.guild?.channels.cache.get(ctx.channelId);
       if (!channel) return { title: 'Salon introuvable' };
-      return { title: '#' + channel.name, fields: [{ name: 'Identifiant', value: channel.id, inline: true }, { name: 'Type', value: String(channel.type), inline: true }, { name: 'Cree le', value: channel.createdAt ? channel.createdAt.toLocaleDateString('fr-FR') : '-', inline: true }] };
+      return { title: '#' + channel.name, fields: [{ name: 'Identifiant', value: channel.id, inline: true }, { name: 'Type', value: String(channel.type), inline: true }, { name: 'Créé le', value: channel.createdAt ? channel.createdAt.toLocaleDateString('fr-FR') : '-', inline: true }] };
     },
   },
   {
     name: 'membres',
     category: CAT.util,
-    description: 'Compte les membres, bots et membres presents.',
+    description: 'Compte les membres, bots et membres présents.',
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const total = ctx.guild.memberCount;
       const bots = ctx.guild.members.cache.filter((m) => m.user.bot).size;
       return { title: total + ' membres', fields: [{ name: 'Humains', value: String(total - bots), inline: true }, { name: 'Bots', value: String(bots), inline: true }, { name: 'En ligne', value: String(ctx.guild.presences.cache.size), inline: true }] };
@@ -556,7 +556,7 @@ export const COMMANDS: Command[] = [
     description: 'Depuis combien de temps le bot tourne.',
     run: async (ctx) => {
       const h = Math.floor(ctx.uptimeSec / 3600), m = Math.floor((ctx.uptimeSec % 3600) / 60), s = ctx.uptimeSec % 60;
-      return { title: 'En ligne depuis', description: h + ' h ' + m + ' min ' + s + ' s', fields: [{ name: 'Ping', value: ctx.pingMs + ' ms', inline: true }, { name: 'Prefixe', value: ctx.prefix, inline: true }] };
+      return { title: 'En ligne depuis', description: h + ' h ' + m + ' min ' + s + ' s', fields: [{ name: 'Ping', value: ctx.pingMs + ' ms', inline: true }, { name: 'Préfixe', value: ctx.prefix, inline: true }] };
     },
   },
   {
@@ -573,7 +573,7 @@ export const COMMANDS: Command[] = [
     category: CAT.util,
     description: 'Liste et compte les emojis du serveur.',
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const list = [...ctx.guild.emojis.cache.values()];
       return { title: list.length + ' emojis', description: list.slice(0, 30).map((e) => '<' + (e.animated ? 'a' : '') + ':' + e.name + ':' + e.id + '>').join(' ') || 'Aucun emoji.' };
     },
@@ -583,7 +583,7 @@ export const COMMANDS: Command[] = [
     category: CAT.util,
     description: 'Niveau de boost et nombre de boosters.',
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       return { title: 'Niveau de boost ' + ctx.guild.premiumTier, fields: [{ name: 'Boosts', value: String(ctx.guild.premiumSubscriptionCount ?? 0), inline: true }, { name: 'Membres', value: String(ctx.guild.memberCount), inline: true }] };
     },
   },
@@ -599,8 +599,8 @@ export const COMMANDS: Command[] = [
   {
     name: 'id',
     category: CAT.util,
-    description: 'Donne l identifiant d un membre.',
-    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
+    description: 'Donne l’identifiant d’un membre.',
+    options: [{ name: 'membre', description: 'Membre visé', type: 'member' }],
     run: async (ctx, target) => {
       const m = target?.member ?? ctx.member;
       return { title: 'Identifiant', description: m ? m.user.tag + ' : ' + m.id : 'Membre introuvable.' };
@@ -609,19 +609,19 @@ export const COMMANDS: Command[] = [
   {
     name: 'calcul',
     category: CAT.util,
-    description: 'Calcule une operation simple, par exemple 12*3+4.',
-    options: [{ name: 'texte', description: 'Operation a calculer', type: 'string', required: true }],
+    description: 'Calcule une opération simple, par exemple 12*3+4.',
+    options: [{ name: 'texte', description: 'Opération à calculer', type: 'string', required: true }],
     run: async (ctx, target) => {
       const expr = (target?.value || ctx.args.join(' ')).replace(/[^0-9+\-*/(). %]/g, '');
-      if (!expr) return { title: 'Rien a calculer' };
+      if (!expr) return { title: 'Rien à calculer' };
       let out: number;
       try {
         out = Number(new Function('return (' + expr + ')')());
       } catch {
-        return { title: 'Operation invalide', description: 'Utilise uniquement des chiffres et + - * /.' };
+        return { title: 'Opération invalide', description: 'Utilise uniquement des chiffres et + - * /.' };
       }
-      if (!Number.isFinite(out)) return { title: 'Resultat impossible' };
-      return { title: 'Resultat', description: expr + ' = ' + out };
+      if (!Number.isFinite(out)) return { title: 'Résultat impossible' };
+      return { title: 'Résultat', description: expr + ' = ' + out };
     },
   },
   {
@@ -630,14 +630,14 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Ajoute un rôle à un membre.',
     permission: PermissionFlagsBits.ManageRoles,
-    options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'Rôle a ajouter', type: 'role', required: true }],
+    options: [{ name: 'membre', description: 'Membre visé', type: 'member', required: true }, { name: 'role', description: 'Rôle à ajouter', type: 'role', required: true }],
     run: async (ctx, target) => {
       const m = target?.member;
       const key = (target?.role || ctx.args[1] || '').toLowerCase();
       const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
       if (!m || !role) return { title: 'Cible introuvable', description: 'Vérifie le membre et le rôle.' };
       await m.roles.add(role, 'Ajout par commande');
-      return { title: 'Rôle ajoute', description: role.name + ' ajoute a ' + m.user.tag + '.' };
+      return { title: 'Rôle ajouté', description: role.name + ' ajouté à ' + m.user.tag + '.' };
     },
   },
   {
@@ -646,14 +646,14 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Retire un rôle à un membre.',
     permission: PermissionFlagsBits.ManageRoles,
-    options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'Rôle a retirer', type: 'role', required: true }],
+    options: [{ name: 'membre', description: 'Membre visé', type: 'member', required: true }, { name: 'role', description: 'Rôle à retirer', type: 'role', required: true }],
     run: async (ctx, target) => {
       const m = target?.member;
       const key = (target?.role || ctx.args[1] || '').toLowerCase();
       const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
       if (!m || !role) return { title: 'Cible introuvable', description: 'Vérifie le membre et le rôle.' };
       await m.roles.remove(role, 'Retrait par commande');
-      return { title: 'Rôle retire', description: role.name + ' retire a ' + m.user.tag + '.' };
+      return { title: 'Rôle retiré', description: role.name + ' retiré à ' + m.user.tag + '.' };
     },
   },
   {
@@ -661,12 +661,12 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Fait parler le bot dans le salon.',
     permission: PermissionFlagsBits.ManageMessages,
-    options: [{ name: 'texte', description: 'Message a envoyer', type: 'string', required: true }],
+    options: [{ name: 'texte', description: 'Message à envoyer', type: 'string', required: true }],
     run: async (ctx, target) => {
       const text = target?.value || ctx.args.join(' ');
       const channel = ctx.guild?.channels.cache.get(ctx.channelId);
       if (text && channel && 'send' in channel) await (channel as { send: (s: string) => Promise<unknown> }).send(text).catch(() => {});
-      return { title: 'Message envoye', description: 'Le bot a parle a ta place.' };
+      return { title: 'Message envoyé', description: 'Le bot a parlé à ta place.' };
     },
   },
   {
@@ -674,41 +674,41 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Envoie un embed avec un titre et un texte.',
     permission: PermissionFlagsBits.ManageMessages,
-    options: [{ name: 'titre', description: 'Titre de l embed', type: 'string', required: true }, { name: 'texte', description: 'Contenu', type: 'string', required: true }],
+    options: [{ name: 'titre', description: 'Titre de l’embed', type: 'string', required: true }, { name: 'texte', description: 'Contenu', type: 'string', required: true }],
     run: async (ctx, target) => {
       const args = target?.value ? [target.value] : ctx.args;
       const titre = args[0] || 'Annonce';
       const texte = args.slice(1).join(' ') || ' ';
       const channel = ctx.guild?.channels.cache.get(ctx.channelId);
       if (channel && 'send' in channel) await (channel as { send: (o: unknown) => Promise<unknown> }).send({ embeds: [toEmbed({ title: titre, description: texte })] }).catch(() => {});
-      return { title: 'Embed envoye', description: 'Titre : ' + titre };
+      return { title: 'Embed envoyé', description: 'Titre : ' + titre };
     },
   },
   {
     name: 'sondage',
     alias: ['poll'],
     category: CAT.admin,
-    description: 'Lance un sondage oui ou non avec reactions.',
+    description: 'Lance un sondage oui ou non avec réactions.',
     permission: PermissionFlagsBits.ManageMessages,
     options: [{ name: 'question', description: 'Question du sondage', type: 'string', required: true }],
     run: async (ctx, target) => {
       const q = target?.value || ctx.args.join(' ') || 'Sondage';
       const channel = ctx.guild?.channels.cache.get(ctx.channelId);
       if (channel && 'send' in channel) {
-        const msg = await (channel as { send: (o: unknown) => Promise<Message> }).send({ embeds: [toEmbed({ title: 'Sondage', description: q, footer: 'Vote avec les reactions' })] }).catch(() => null);
+        const msg = await (channel as { send: (o: unknown) => Promise<Message> }).send({ embeds: [toEmbed({ title: 'Sondage', description: q, footer: 'Vote avec les réactions' })] }).catch(() => null);
         if (msg) { await msg.react('👍').catch(() => {}); await msg.react('👎').catch(() => {}); }
       }
-      return { title: 'Sondage lance', description: q };
+      return { title: 'Sondage lancé', description: q };
     },
   },
   {
     name: '8ball',
     category: CAT.fun,
-    description: 'Répond a une question par oui ou non.',
+    description: 'Répond à une question par oui ou non.',
     options: [{ name: 'question', description: 'Ta question', type: 'string', required: true }],
     run: async (ctx, target) => {
       const q = target?.value || ctx.args.join(' ') || 'Question';
-      const answers = ['Oui, clairement.', 'Non.', 'Peut-etre.', 'Sans aucun doute.', 'Je ne pense pas.', 'Demande plus tard.', 'C est certain.', 'Tres improbable.', 'Compte dessus.', 'Oublie.'];
+      const answers = ['Oui, clairement.', 'Non.', 'Peut-être.', 'Sans aucun doute.', 'Je ne pense pas.', 'Demande plus tard.', 'C’est certain.', 'Très improbable.', 'Compte dessus.', 'Oublie.'];
       return { title: q.slice(0, 200), description: answers[Math.floor(Math.random() * answers.length)] };
     },
   },
@@ -717,7 +717,7 @@ export const COMMANDS: Command[] = [
     category: CAT.fun,
     description: 'Raconte une blague.',
     run: async () => {
-      const j = ['Pourquoi les plongeurs plongent-ils toujours en arriere ? Parce que sinon ils tombent dans le bateau.', 'Que dit un informaticien quand il a faim ? Ctrl + Alt + Delicious.', 'Un octet rencontre un autre octet : tu es sur de toi ? Oui, je suis un bit sur.', 'Pourquoi le livre de maths est triste ? Parce qu il a trop de problemes.', 'Que fait une fraise sur un cheval ? Tagada tagada.'];
+      const j = ['Pourquoi les plongeurs plongent-ils toujours en arrière ? Parce que sinon ils tombent dans le bateau.', 'Que dit un informaticien quand il a faim ? Ctrl + Alt + Delicious.', 'Un octet rencontre un autre octet : tu es sûr de toi ? Oui, je suis un bit sûr.', 'Pourquoi le livre de maths est triste ? Parce qu’il a trop de problèmes.', 'Que fait une fraise sur un cheval ? Tagada tagada.'];
       return { title: 'Blague', description: j[Math.floor(Math.random() * j.length)] };
     },
   },
@@ -726,26 +726,26 @@ export const COMMANDS: Command[] = [
     category: CAT.fun,
     description: 'Affiche une citation.',
     run: async () => {
-      const c = ['Le succes c est tomber sept fois et se relever huit.', 'La simplicite est la sophistication supreme.', 'Ce qui se concoit bien s enonce clairement.', 'Le meilleur moyen de predire l avenir, c est de le creer.', 'Un voyage de mille lieues commence par un pas.'];
+      const c = ['Le succès c’est tomber sept fois et se relever huit.', 'La simplicité est la sophistication suprême.', 'Ce qui se conçoit bien s’énonce clairement.', 'Le meilleur moyen de prédire l’avenir, c’est de le créer.', 'Un voyage de mille lieues commence par un pas.'];
       return { title: 'Citation', description: c[Math.floor(Math.random() * c.length)] };
     },
   },
   {
     name: 'choix',
     category: CAT.fun,
-    description: 'Choisit une option parmi celles separees par une barre verticale.',
+    description: 'Choisit une option parmi celles séparées par une barre verticale.',
     options: [{ name: 'texte', description: 'ex : pizza | sushi | burger', type: 'string', required: true }],
     run: async (ctx, target) => {
       const raw = target?.value || ctx.args.join(' ');
       const opts = raw.split('|').map((s) => s.trim()).filter(Boolean);
-      if (opts.length < 2) return { title: 'Donne au moins deux options', description: 'Separe les par une barre verticale.' };
+      if (opts.length < 2) return { title: 'Donne au moins deux options', description: 'Sépare-les par une barre verticale.' };
       return { title: 'Mon choix', description: opts[Math.floor(Math.random() * opts.length)] };
     },
   },
   {
     name: 'chifoumi',
     category: CAT.fun,
-    description: 'Joue a pierre feuille ciseaux contre le bot.',
+    description: 'Joue à pierre feuille ciseaux contre le bot.',
     options: [{ name: 'texte', description: 'pierre, feuille ou ciseaux', type: 'string', required: true }],
     run: async (ctx, target) => {
       const mine = ['pierre', 'feuille', 'ciseaux'];
@@ -753,17 +753,17 @@ export const COMMANDS: Command[] = [
       if (!mine.includes(joueur)) return { title: 'Choisis pierre, feuille ou ciseaux' };
       const bot = mine[Math.floor(Math.random() * 3)];
       const gagne = (joueur === 'pierre' && bot === 'ciseaux') || (joueur === 'feuille' && bot === 'pierre') || (joueur === 'ciseaux' && bot === 'feuille');
-      return { title: gagne ? 'Tu gagnes' : joueur === bot ? 'Egalite' : 'Je gagne', description: 'Toi : ' + joueur + ' - moi : ' + bot };
+      return { title: gagne ? 'Tu gagnes' : joueur === bot ? 'Égalité' : 'Je gagne', description: 'Toi : ' + joueur + ' - moi : ' + bot };
     },
   },
   {
     name: 'nombre',
     category: CAT.fun,
     description: 'Tire un nombre au hasard.',
-    options: [{ name: 'texte', description: 'Maximum, 100 par defaut', type: 'integer' }],
+    options: [{ name: 'texte', description: 'Maximum, 100 par défaut', type: 'integer' }],
     run: async (ctx, target) => {
       const max = Math.min(Math.max(Number(target?.number ?? ctx.args[0] ?? 100) || 100, 2), 1000000);
-      return { title: 'Nombre tire', description: String(Math.floor(Math.random() * max) + 1) };
+      return { title: 'Nombre tiré', description: String(Math.floor(Math.random() * max) + 1) };
     },
   },
 
@@ -771,14 +771,14 @@ export const COMMANDS: Command[] = [
     name: 'ticket',
     alias: ['support'],
     category: CAT.admin,
-    description: 'Ouvre un salon prive de support pour toi.',
+    description: 'Ouvre un salon privé de support pour toi.',
     permission: PermissionFlagsBits.ManageChannels,
     options: [{ name: 'sujet', description: 'Sujet du ticket', type: 'string' }],
     run: async (ctx, target) => {
-      if (!ctx.guild || !ctx.member) return { title: 'Serveur seulement' };
+      if (!ctx.guild || !ctx.member) return { title: 'Serveur uniquement' };
       const sujet = (target?.value || ctx.args.join(' ') || 'Support').slice(0, 80);
       const deja = await prisma.ticket.findFirst({ where: { botId: ctx.botId, guildId: ctx.guild.id, userId: ctx.member.id, status: 'open' } }).catch(() => null);
-      if (deja) return { title: 'Ticket deja ouvert', description: 'Tu as deja un ticket ouvert : <#' + deja.channelId + '>' };
+      if (deja) return { title: 'Ticket déjà ouvert', description: 'Tu as déjà un ticket ouvert : <#' + deja.channelId + '>' };
       const channel = await ctx.guild.channels.create({
         name: 'ticket-' + ctx.member.user.username.slice(0, 20),
         permissionOverwrites: [
@@ -787,7 +787,7 @@ export const COMMANDS: Command[] = [
         ],
       });
       await prisma.ticket.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, channelId: channel.id, userId: ctx.member.id, subject: sujet } }).catch(() => {});
-      if ('send' in channel) await (channel as { send: (o: unknown) => Promise<unknown> }).send({ embeds: [toEmbed({ title: 'Ticket ouvert', description: ctx.member.user.tag + ' a besoin d aide : ' + sujet, footer: 'Ferme avec /close' })] }).catch(() => {});
+      if ('send' in channel) await (channel as { send: (o: unknown) => Promise<unknown> }).send({ embeds: [toEmbed({ title: 'Ticket ouvert', description: ctx.member.user.tag + ' a besoin d’aide : ' + sujet, footer: 'Ferme avec /close' })] }).catch(() => {});
       return { title: 'Ticket ouvert', description: 'Salon crée : <#' + channel.id + '>' };
     },
   },
@@ -797,24 +797,24 @@ export const COMMANDS: Command[] = [
     description: 'Ferme le ticket du salon courant.',
     permission: PermissionFlagsBits.ManageChannels,
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const ticket = await prisma.ticket.findFirst({ where: { botId: ctx.botId, guildId: ctx.guild.id, channelId: ctx.channelId, status: 'open' } }).catch(() => null);
-      if (!ticket) return { title: 'Pas un ticket', description: 'Ce salon ne correspond a aucun ticket ouvert.' };
+      if (!ticket) return { title: 'Pas un ticket', description: 'Ce salon ne correspond à aucun ticket ouvert.' };
       await prisma.ticket.update({ where: { id: ticket.id }, data: { status: 'closed' } }).catch(() => {});
       const channel = ctx.guild.channels.cache.get(ctx.channelId);
-      if (channel) setTimeout(() => { void channel.delete('Ticket ferme').catch(() => {}); }, 4000);
-      return { title: 'Ticket ferme', description: 'Le salon sera supprime dans quelques secondes.' };
+      if (channel) setTimeout(() => { void channel.delete('Ticket fermé').catch(() => {}); }, 4000);
+      return { title: 'Ticket fermé', description: 'Le salon sera supprimé dans quelques secondes.' };
     },
   },
   {
     name: 'niveau',
     alias: ['level', 'rank'],
     category: CAT.util,
-    description: 'Affiche le niveau et l expérience d un membre.',
-    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
+    description: 'Affiche le niveau et l’expérience d’un membre.',
+    options: [{ name: 'membre', description: 'Membre visé', type: 'member' }],
     run: async (ctx, target) => {
       const m = target?.member ?? ctx.member;
-      if (!ctx.guild || !m) return { title: 'Serveur seulement' };
+      if (!ctx.guild || !m) return { title: 'Serveur uniquement' };
       const row = await prisma.level.findUnique({ where: { botId_guildId_userId: { botId: ctx.botId, guildId: ctx.guild.id, userId: m.id } } }).catch(() => null);
       const xp = row?.xp ?? 0;
       const level = Math.floor(Math.sqrt(xp / 50));
@@ -828,9 +828,9 @@ export const COMMANDS: Command[] = [
     category: CAT.util,
     description: 'Classement des membres les plus actifs.',
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const rows = await prisma.level.findMany({ where: { botId: ctx.botId, guildId: ctx.guild.id }, orderBy: { xp: 'desc' }, take: 10 }).catch(() => []);
-      if (!rows.length) return { title: 'Classement vide', description: 'Ecrivez quelques messages pour demarrer.' };
+      if (!rows.length) return { title: 'Classement vide', description: 'Écrivez quelques messages pour démarrer.' };
       const lignes = rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - niveau ' + Math.floor(Math.sqrt(r.xp / 50)) + ' (' + r.xp + ' XP)');
       return { title: 'Classement du serveur', description: lignes.join('\n') };
     },
@@ -839,18 +839,18 @@ export const COMMANDS: Command[] = [
     name: 'tag',
     category: CAT.util,
     description: 'Affiche un tag, ou le crée si tu donnes un contenu.',
-    options: [{ name: 'nom', description: 'Nom du tag', type: 'string', required: true }, { name: 'contenu', description: 'Contenu, pour creer le tag', type: 'string' }],
+    options: [{ name: 'nom', description: 'Nom du tag', type: 'string', required: true }, { name: 'contenu', description: 'Contenu, pour créer le tag', type: 'string' }],
     run: async (ctx, target) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const name = (ctx.args[0] || target?.value || '').toLowerCase().slice(0, 40);
       const content = ctx.args.slice(1).join(' ');
       if (!name) return { title: 'Nom manquant', description: 'Exemple : tag règles' };
       const existing = await prisma.tag.findUnique({ where: { botId_guildId_name: { botId: ctx.botId, guildId: ctx.guild.id, name } } }).catch(() => null);
       if (content && (!existing || ctx.member?.permissions.has(PermissionFlagsBits.ManageMessages))) {
         await prisma.tag.upsert({ where: { botId_guildId_name: { botId: ctx.botId, guildId: ctx.guild.id, name } }, update: { content }, create: { botId: ctx.botId, guildId: ctx.guild.id, name, content, authorId: ctx.member?.id ?? '' } }).catch(() => {});
-        return { title: 'Tag enregistre', description: '#' + name + ' est pret.' };
+        return { title: 'Tag enregistré', description: '#' + name + ' est prêt.' };
       }
-      if (!existing) return { title: 'Tag introuvable', description: 'Aucun tag nomme ' + name + '. Ajoute un contenu pour le creer.' };
+      if (!existing) return { title: 'Tag introuvable', description: 'Aucun tag nommé ' + name + '. Ajoute un contenu pour le creer.' };
       await prisma.tag.update({ where: { id: existing.id }, data: { uses: existing.uses + 1 } }).catch(() => {});
       return { title: '#' + name, description: existing.content };
     },
@@ -860,7 +860,7 @@ export const COMMANDS: Command[] = [
     category: CAT.util,
     description: 'Liste les tags du serveur.',
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const rows = await prisma.tag.findMany({ where: { botId: ctx.botId, guildId: ctx.guild.id }, orderBy: { uses: 'desc' }, take: 30 }).catch(() => []);
       if (!rows.length) return { title: 'Aucun tag', description: 'Crée le premier avec /tag nom contenu.' };
       return { title: rows.length + ' tags', description: rows.map((r) => '#' + r.name + ' (' + r.uses + ')').join(', ') };
@@ -872,9 +872,9 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Lance un tirage au sort avec une durée.',
     permission: PermissionFlagsBits.ManageGuild,
-    options: [{ name: 'duree', description: 'ex : 10m, 2h, 3j', type: 'string', required: true }, { name: 'prix', description: 'Ce qui est a gagner', type: 'string', required: true }, { name: 'gagnants', description: 'Nombre de gagnants', type: 'integer' }],
+    options: [{ name: 'duree', description: 'ex : 10m, 2h, 3j', type: 'string', required: true }, { name: 'prix', description: 'Ce qui est à gagner', type: 'string', required: true }, { name: 'gagnants', description: 'Nombre de gagnants', type: 'integer' }],
     run: async (ctx, target) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const duree = (ctx.args[0] || '10m').toLowerCase();
       const mult: Record<string, number> = { s: 1000, m: 60000, h: 3600000, j: 86400000, d: 86400000 };
       const unit = duree.slice(-1);
@@ -889,7 +889,7 @@ export const COMMANDS: Command[] = [
       if (!msg) return { title: 'Envoi impossible' };
       await msg.react('🎉').catch(() => {});
       await prisma.giveaway.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, channelId: ctx.channelId, messageId: msg.id, prize: prix, hostId: ctx.member?.id ?? '', winners: gagnants, endsAt } }).catch(() => {});
-      return { title: 'Tirage lance', description: prix + ' se termine dans ' + Math.round((endsAt.getTime() - Date.now()) / 60000) + ' minutes.' };
+      return { title: 'Tirage lancé', description: prix + ' se termine dans ' + Math.round((endsAt.getTime() - Date.now()) / 60000) + ' minutes.' };
     },
   },
 
@@ -899,13 +899,13 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Attribue automatiquement un rôle aux nouveaux membres.',
     permission: PermissionFlagsBits.ManageGuild,
-    options: [{ name: 'role', description: 'Rôle automatique, ou aucun pour desactiver', type: 'role' }],
+    options: [{ name: 'role', description: 'Rôle automatique, ou aucun pour désactiver', type: 'role' }],
     run: async (ctx, target) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const key = (target?.role || ctx.args.join(' ') || '').toLowerCase();
       if (!key || key === 'aucun' || key === 'non') {
         await prisma.guildConfig.update({ where: { botId_guildId: { botId: ctx.botId, guildId: ctx.guild.id } }, data: { autoRoleId: null } }).catch(() => {});
-        return { title: 'Autorole desactive' };
+        return { title: 'Autorole désactivé' };
       }
       const role = ctx.guild.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
       if (!role) return { title: 'Rôle introuvable', description: 'Vérifie le nom exact du rôle.' };
@@ -917,14 +917,14 @@ export const COMMANDS: Command[] = [
     name: 'bienvenue',
     alias: ['welcome'],
     category: CAT.admin,
-    description: 'Regle le texte de bienvenue. Variables : {membre} et {serveur}.',
+    description: 'Règle le texte de bienvenue. Variables : {membre} et {serveur}.',
     permission: PermissionFlagsBits.ManageGuild,
-    options: [{ name: 'texte', description: 'Texte de bienvenue, vide pour le message par defaut', type: 'string' }],
+    options: [{ name: 'texte', description: 'Texte de bienvenue, vide pour le message par défaut', type: 'string' }],
     run: async (ctx, target) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const texte = (target?.value || ctx.args.join(' ') || '').slice(0, 500);
       await prisma.guildConfig.update({ where: { botId_guildId: { botId: ctx.botId, guildId: ctx.guild.id } }, data: { welcomeText: texte || null } }).catch(() => {});
-      return { title: 'Bienvenue enregistree', description: texte || 'Message par defaut retabli.' };
+      return { title: 'Bienvenue enregistrée', description: texte || 'Message par défaut rétabli.' };
     },
   },
   {
@@ -935,11 +935,11 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ManageGuild,
     options: [{ name: 'etat', description: 'oui ou non', type: 'string', required: true }],
     run: async (ctx, target) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement' };
       const v = (target?.value || ctx.args[0] || '').toLowerCase();
       const on = v === 'oui' || v === 'on' || v === 'activer' || v === 'true';
       await prisma.guildConfig.update({ where: { botId_guildId: { botId: ctx.botId, guildId: ctx.guild.id } }, data: { automod: on } }).catch(() => {});
-      return { title: 'Automod ' + (on ? 'active' : 'desactive'), description: on ? 'Les invitations Discord et le spam seront supprimes automatiquement.' : 'Aucune suppression automatique.' };
+      return { title: 'Automod ' + (on ? 'activé' : 'désactivé'), description: on ? 'Les invitations Discord et le spam seront supprimés automatiquement.' : 'Aucune suppression automatique.' };
     },
   },
   ...PACKS,
@@ -986,7 +986,7 @@ export const COMMANDS: Command[] = [
     category: CAT.mod,
     description: 'Ouvre le panneau de sanctions rapides.',
     permission: PermissionFlagsBits.ModerateMembers,
-    run: async (ctx) => ({ title: 'Moderation', description: 'Utilise le panneau interactif : /modpanel ou !modpanel.', footer: ctx.botName }),
+    run: async (ctx) => ({ title: 'Modération', description: 'Utilise le panneau interactif : /modpanel ou !modpanel.', footer: ctx.botName }),
   },
 
   {
@@ -1005,22 +1005,22 @@ export const COMMANDS: Command[] = [
     name: 'unbase64',
     alias: ['debase64'],
     category: CAT.util,
-    description: 'Decode un texte base64.',
-    options: [{ name: 'texte', description: 'Texte encode', type: 'string', required: true }],
+    description: 'Décode un texte base64.',
+    options: [{ name: 'texte', description: 'Texte encodé', type: 'string', required: true }],
     run: async (ctx, target) => {
       const text = (target?.value || ctx.args.join(' ')).trim();
       if (!text) return { title: 'Texte manquant' };
       const out = Buffer.from(text, 'base64').toString('utf8');
       if (!out || out.indexOf('\uFFFD') >= 0) return { title: 'Base64 invalide' };
-      return { title: 'Texte decode', description: out.slice(0, 1800) };
+      return { title: 'Texte décodé', description: out.slice(0, 1800) };
     },
   },
   {
     name: 'sha256',
     alias: ['hash'],
     category: CAT.util,
-    description: 'Empreinte SHA-256 d un texte.',
-    options: [{ name: 'texte', description: 'Texte a hacher', type: 'string', required: true }],
+    description: 'Empreinte SHA-256 d’un texte.',
+    options: [{ name: 'texte', description: 'Texte à hacher', type: 'string', required: true }],
     run: async (ctx, target) => {
       const text = target?.value || ctx.args.join(' ');
       if (!text) return { title: 'Texte manquant' };
@@ -1055,9 +1055,9 @@ export const COMMANDS: Command[] = [
     alias: ['nick', 'surnom'],
     category: CAT.util,
     permission: PermissionFlagsBits.ManageNicknames,
-    description: 'Change le surnom d un membre.',
+    description: 'Change le surnom d’un membre.',
     options: [
-      { name: 'membre', description: 'Membre vise', type: 'member', required: true },
+      { name: 'membre', description: 'Membre visé', type: 'member', required: true },
       { name: 'nom', description: 'Nouveau surnom', type: 'string', required: true },
     ],
     run: async (ctx, target) => {
@@ -1067,9 +1067,9 @@ export const COMMANDS: Command[] = [
       if (!nom) return { title: 'Nom manquant' };
       try {
         await m.setNickname(nom);
-        return { title: 'Surnom change', description: m.user.tag + ' est maintenant ' + nom + '.' };
+        return { title: 'Surnom changé', description: m.user.tag + ' est maintenant ' + nom + '.' };
       } catch {
-        return { title: 'Impossible', description: 'Le bot doit avoir Gerer les pseudonymes et un rôle superieur.' };
+        return { title: 'Impossible', description: 'Le bot doit avoir Gérer les pseudonymes et un rôle supérieur.' };
       }
     },
   },
@@ -1078,11 +1078,11 @@ export const COMMANDS: Command[] = [
     alias: ['roletemp', 'roletemporaire'],
     category: CAT.admin,
     permission: PermissionFlagsBits.ManageRoles,
-    description: 'Donne un rôle pour une durée limitee, retire automatiquement.',
+    description: 'Donne un rôle pendant une durée limitée, retiré automatiquement.',
     options: [
-      { name: 'membre', description: 'Membre vise', type: 'member', required: true },
-      { name: 'role', description: 'Rôle a donner', type: 'role', required: true },
-      { name: 'minutes', description: 'Duree en minutes', type: 'integer', required: true },
+      { name: 'membre', description: 'Membre visé', type: 'member', required: true },
+      { name: 'role', description: 'Rôle à donner', type: 'role', required: true },
+      { name: 'minutes', description: 'Durée en minutes', type: 'integer', required: true },
       { name: 'raison', description: 'Raison', type: 'string' },
     ],
     run: async (ctx, target) => {
@@ -1097,15 +1097,15 @@ export const COMMANDS: Command[] = [
       try {
         await m.roles.add(role, raison);
       } catch {
-        return { title: 'Impossible', description: 'Le rôle du bot doit etre au-dessus de ' + role.name + '.' };
+        return { title: 'Impossible', description: 'Le rôle du bot doit être au-dessus de ' + role.name + '.' };
       }
       const expiresAt = Date.now() + minutes * 60000;
       await addTempRole(ctx.botId, { guildId: ctx.guild.id, userId: m.id, roleId: role.id, expiresAt, reason: raison }).catch(() => 0);
       return {
-        title: 'Rôle temporaire attribue',
+        title: 'Rôle temporaire attribué',
         description: role.name + ' pour ' + m.user.tag + '.',
         fields: [
-          { name: 'Duree', value: minutes + ' minutes' },
+          { name: 'Durée', value: minutes + ' minutes' },
           { name: 'Fin', value: '<t:' + Math.floor(expiresAt / 1000) + ':F>' },
         ],
       };
@@ -1115,7 +1115,7 @@ export const COMMANDS: Command[] = [
     name: 'rolemenu',
     alias: ['rolesmenu', 'menu-rôle'],
     category: CAT.admin,
-    description: 'Publie un menu de rôles a reaction dans le salon.',
+    description: 'Publie un menu de rôles à réaction dans le salon.',
     permission: PermissionFlagsBits.ManageRoles,
     run: async () => ({ title: 'Menu de rôles', description: 'Utilise /rolemenu pour publier le menu dans ce salon.' }),
   },
@@ -1169,21 +1169,40 @@ const FR_WORDS: Array<[RegExp, string]> = [
   [/\bechec\b/gi, 'échec'], [/\bequipes\b/gi, 'équipes'], [/\bequipe\b/gi, 'équipe'],
   [/\begalite\b/gi, 'égalité'], [/\breponse\b/gi, 'réponse'], [/\bduree\b/gi, 'durée'],
   [/\bdeja\b/gi, 'déjà'], [/\bapres\b/gi, 'après'], [/\bmeme\b/gi, 'même'], [/\bvoila\b/gi, 'voilà'],
-  [/\btres\b/gi, 'très'], [/\betre\b/gi, 'être'],
+  [/\btres\b/gi, 'très'], [/\betre\b/gi, 'être'], [/\bresultat\b/gi, 'résultat'], [/\bresultats\b/gi, 'résultats'],
+  [/\boperation\b/gi, 'opération'], [/\boperations\b/gi, 'opérations'], [/\breaction\b/gi, 'réaction'], [/\breactions\b/gi, 'réactions'],
+  [/\bdefaut\b/gi, 'défaut'], [/\bnumero\b/gi, 'numéro'], [/\bnumerique\b/gi, 'numérique'],
+  [/\bcategorie\b/gi, 'catégorie'], [/\bcategories\b/gi, 'catégories'], [/\bcaractere\b/gi, 'caractère'], [/\bcaracteres\b/gi, 'caractères'],
+  [/\bderniere\b/gi, 'dernière'], [/\bprecedent\b/gi, 'précédent'], [/\bprecedente\b/gi, 'précédente'],
+  [/\bcle\b/gi, 'clé'], [/\bdonnees\b/gi, 'données'], [/\bdonnee\b/gi, 'donnée'],
   [/\bdesactivee\b/gi, 'désactivée'], [/\bdesactive\b/gi, 'désactivé'],
+  [/\bdesactivees\b/gi, 'désactivées'], [/\bdesactives\b/gi, 'désactivés'],
+  [/\bcreee\b/gi, 'créée'], [/\bcree\b/gi, 'créé'], [/\benregistree\b/gi, 'enregistrée'], [/\benvoyee\b/gi, 'envoyée'], [/\benvoye\b/gi, 'envoyé'],
+  [/\bpret\b/gi, 'prêt'], [/\bprete\b/gi, 'prête'], [/\bprets\b/gi, 'prêts'], [/\bpretes\b/gi, 'prêtes'],
+  [/\betait\b/gi, 'était'], [/\betaient\b/gi, 'étaient'], [/\betais\b/gi, 'étais'], [/\betes\b/gi, 'êtes'],
+  [/\barriere\b/gi, 'arrière'], [/\breussir\b/gi, 'réussir'], [/\breussite\b/gi, 'réussite'], [/\bcoeur\b/gi, 'cœur'],
+  [/\bmise a jour\b/gi, 'mise à jour'], [/\ba jour\b/gi, 'à jour'], [/\bdes que\b/gi, 'dès que'], [/\bdes maintenant\b/gi, 'dès maintenant'],
+  [/\bmembre trouve\b/gi, 'membre trouvé'], [/\bmembres trouves\b/gi, 'membres trouvés'], [/\baucun membre trouve\b/gi, 'aucun membre trouvé'],
+  [/\bmessage envoye\b/gi, 'message envoyé'], [/\bembed envoye\b/gi, 'embed envoyé'], [/\bsondage lance\b/gi, 'sondage lancé'], [/\btirage lance\b/gi, 'tirage lancé'],
   [/mètrès/g, 'mètres'], [/kilomètres/g, 'kilomètres'], [/\bcarres\b/gi, 'carrés'], [/\bcarre\b/gi, 'carré'],
+  [/\bsucces\b/gi, 'succès'], [/\bchargees\b/gi, 'chargées'], [/\bchargee\b/gi, 'chargée'], [/\bRole\b/g, 'Rôle'], [/\bRoles\b/g, 'Rôles'], [/\bPrefixe\b/g, 'Préfixe'],
+  [/\bDuree\b/g, 'Durée'], [/\bEtat\b/g, 'État'],
   [/\bpeut-etre\b/gi, 'peut-être'], [/Lance deux des/g, 'Lance deux dés'], [/Deux des/g, 'Deux dés'],
 ];
 
-/** Nettoie un texte affiché : accents français, espaces, ponctuation. */
+/** Nettoie un texte affiché : accents français, espaces, ponctuation, sans écraser les retours à la ligne. */
 export function polishFr(text: string): string {
-  let t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  let t = String(text ?? '').replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').split('\n').map((line) => line.trim()).join('\n').trim();
+  t = t
+    .replace(/\b([cdjlmnst]) (?=[aeiouyàâäéèêëîïôöûüù])/giu, '$1’')
+    .replace(/\bqu (?=[aeiouyàâäéèêëîïôöûüù])/giu, 'qu’')
+    .replace(/(\p{L})'(\p{L})/gu, '$1’$2');
   for (const [re, rep] of FR_WORDS) t = t.replace(re, (m) => (m.charAt(0) === m.charAt(0).toUpperCase() && m.charAt(0) !== m.charAt(0).toLowerCase() ? rep.charAt(0).toUpperCase() + rep.slice(1) : rep));
   return t.replace(/\.\.\.$/, '…');
 }
 
 /** Met une majuscule initiale à un titre ou un nom de champ, sans toucher aux sigles. */
-function capFirst(text: string): string {
+export function capFirst(text: string): string {
   const t = polishFr(text).replace(/:$/, '');
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
 }

@@ -81,7 +81,7 @@ const create = {
 const results = {
   data: new SlashCommandBuilder()
     .setName('sondage-resultats')
-    .setDescription('Afficher le dépouillement en direct d un sondage')
+    .setDescription('Afficher le dépouillement en direct d’un sondage')
     .addStringOption((o) => o.setName('identifiant').setDescription('Identifiant du message (vide = dernier sondage)').setRequired(false))
     .setDMPermission(false),
 
