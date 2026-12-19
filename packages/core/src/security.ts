@@ -130,3 +130,93 @@ export function nextReconnectDelayMs(
   const exponential = Math.min(max, base * 2 ** Math.max(0, attempt - 1));
   return Math.round(exponential * (1 - jitterRatio + random() * jitterRatio * 2));
 }
+
+export interface RateLimitRule {
+  limit: number;
+  windowMs: number;
+}
+
+export interface RateLimitBucket {
+  count: number;
+  resetAt: number;
+}
+
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  retryAfterMs: number;
+  bucket: RateLimitBucket;
+}
+
+/** Limiteur à fenêtre fixe, pur et testable ; l’appelant conserve le bucket par clé. */
+export function applyRateLimit(bucket: RateLimitBucket | null | undefined, rule: RateLimitRule, now: number = Date.now()): RateLimitResult {
+  const limit = Math.max(1, Math.floor(rule.limit));
+  const windowMs = Math.max(1, Math.floor(rule.windowMs));
+  if (!bucket || bucket.resetAt <= now) {
+    const next = { count: 1, resetAt: now + windowMs };
+    return { allowed: true, remaining: Math.max(0, limit - 1), retryAfterMs: 0, bucket: next };
+  }
+  if (bucket.count >= limit) {
+    return { allowed: false, remaining: 0, retryAfterMs: Math.max(0, bucket.resetAt - now), bucket };
+  }
+  const next = { count: bucket.count + 1, resetAt: bucket.resetAt };
+  return { allowed: true, remaining: Math.max(0, limit - next.count), retryAfterMs: 0, bucket: next };
+}
+
+export const MANAGER_WS_PROTOCOL = 1;
+
+export interface ManagerWsHello {
+  type: 'hello';
+  protocol: typeof MANAGER_WS_PROTOCOL;
+  role: 'bot' | 'dashboard';
+  lastSeq: number;
+  sentAt: string;
+}
+
+export interface ManagerWsHeartbeat {
+  type: 'heartbeat';
+  protocol: typeof MANAGER_WS_PROTOCOL;
+  seq: number;
+  sentAt: string;
+}
+
+export interface ManagerWsHeartbeatAck {
+  type: 'heartbeat_ack';
+  protocol: typeof MANAGER_WS_PROTOCOL;
+  seq: number;
+  receivedAt: string;
+}
+
+export interface ManagerWsReconnectPlan {
+  canRetry: boolean;
+  attempt: number;
+  delayMs: number;
+  reason: string;
+}
+
+export function isHeartbeatDue(lastHeartbeatAt: string | null | undefined, now: number = Date.now(), intervalMs: number = 30_000, graceMs: number = 10_000): boolean {
+  if (!lastHeartbeatAt) return true;
+  const last = Date.parse(lastHeartbeatAt);
+  if (!Number.isFinite(last)) return true;
+  return now - last >= Math.max(1, intervalMs) + Math.max(0, graceMs);
+}
+
+export function managerWsHello(role: 'bot' | 'dashboard', lastSeq: number = 0, now: number = Date.now()): ManagerWsHello {
+  return { type: 'hello', protocol: MANAGER_WS_PROTOCOL, role, lastSeq: Math.max(0, Math.floor(lastSeq)), sentAt: new Date(now).toISOString() };
+}
+
+export function managerWsHeartbeat(seq: number, now: number = Date.now()): ManagerWsHeartbeat {
+  return { type: 'heartbeat', protocol: MANAGER_WS_PROTOCOL, seq: Math.max(0, Math.floor(seq)), sentAt: new Date(now).toISOString() };
+}
+
+export function managerWsHeartbeatAck(message: ManagerWsHeartbeat, now: number = Date.now()): ManagerWsHeartbeatAck {
+  return { type: 'heartbeat_ack', protocol: message.protocol, seq: message.seq, receivedAt: new Date(now).toISOString() };
+}
+
+export function planManagerWsReconnect(input: { attempt: number; tokenRevoked?: boolean; closeCode?: number; maxAttempts?: number; baseMs?: number; maxMs?: number; jitterRatio?: number; random?: () => number }): ManagerWsReconnectPlan {
+  if (input.tokenRevoked) return { canRetry: false, attempt: input.attempt, delayMs: 0, reason: 'jeton révoqué' };
+  if (input.closeCode === 4401 || input.closeCode === 4403) return { canRetry: false, attempt: input.attempt, delayMs: 0, reason: 'fermeture d’authentification' };
+  const attempt = Math.max(1, Math.floor(input.attempt));
+  if (!canAttemptReconnect({ attempts: attempt, maxAttempts: input.maxAttempts, tokenRevoked: false })) return { canRetry: false, attempt, delayMs: 0, reason: 'tentatives épuisées' };
+  return { canRetry: true, attempt, delayMs: nextReconnectDelayMs(attempt, { baseMs: input.baseMs, maxMs: input.maxMs, jitterRatio: input.jitterRatio, random: input.random }), reason: 'reconnexion programmée' };
+}
