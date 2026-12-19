@@ -24,7 +24,7 @@ export const CATEGORIES: CategoryMeta[] = [
   { name: 'Owner', label: 'Proprietaire', emoji: '🔑', order: 12, description: 'Licence, plan et reglages du bot' },
 ];
 
-const CATEGORY_OF: Record<string, string> = {
+export const CATEGORY_OF: Record<string, string> = {
   aide: 'Outils', ping: 'Outils', infos: 'Outils', uptime: 'Outils', horloge: 'Outils', calcul: 'Outils', invite: 'Outils',
   avatar: 'Membres', banniere: 'Membres', id: 'Membres', utilisateur: 'Membres', joinedat: 'Membres', userage: 'Membres', permissions: 'Membres',
   serveur: 'Serveur', serveuricone: 'Serveur', saloninfo: 'Serveur', roles: 'Serveur', roleinfo: 'Serveur', membres: 'Serveur', emojis: 'Serveur', boosts: 'Serveur',
