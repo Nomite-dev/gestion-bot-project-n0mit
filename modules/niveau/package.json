@@ -1,0 +1,11 @@
+{
+  "name": "@nomite/module-niveau",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": {
+    "@nomite/sdk": "*",
+    "@nomite/database": "*",
+    "discord.js": "^14.16.0"
+  }
+}
