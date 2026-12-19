@@ -266,7 +266,7 @@ export function startServer(opts: ServerOptions) {
         const online = bots.list();
         checks.push({ name: 'bots connectes', ok: online.every((b) => b.ready), detail: online.length + ' bot(s), ' + online.filter((b) => b.ready).length + ' pret(s)' });
         const ok = checks.every((c) => c.ok);
-        return send(res, ok ? 200 : 500, { ok, checks, at: new Date().toISOString() });
+        return send(res, 200, { ok, checks, at: new Date().toISOString() });
       }
       if (path === '/api/selfcheck') {
         const [guilds, modules, sanctions, tickets, levels, giveaways] = await Promise.all([

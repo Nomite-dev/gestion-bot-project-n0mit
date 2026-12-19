@@ -649,7 +649,7 @@ const DOCS: Array<[string, string, string, string]> = [
   ['commandes-utiles', 'Outils', 'Rappelle les commandes de base.', 'aide, serveurinfo, mesdroits, config, ticket, rolemenu, modpanel, dossier.'],
   ['comment-ticket', 'Tickets', 'Explique comment ouvrir un ticket.', 'Utilise le bouton du panneau de tickets ou !ticket, decris ton probleme, le staff te repond dans le salon prive.'],
   ['comment-signaler', 'Moderation', 'Explique comment signaler un membre.', 'Ouvre un ticket avec la preuve (capture ou identifiant du message), le staff traite le dossier.'],
-  ['bonnes-pratiques', 'Accueil', 'Bonnes pratiques de moderation.', 'Toujours une raison, une trace au dossier, et un second avis pour un bannissement definitif.'],
+  ['bonnes-pratiques', 'Accueil', 'Bonnes pratiques de modération.', 'Toujours une raison, une trace au dossier, et un second avis pour un bannissement definitif.'],
   ['changelog', 'Outils', 'Dernieres evolutions du bot.', 'Panneau v2, diagnostic des salons, test du journal, nouveau catalogue de commandes.'],
   ['statut', 'Outils', 'Etat du service.', 'Le service est surveille en continu ; en cas de coupure, le bot revient seul ou un redeploiement est lance.'],
   ['support', 'Tickets', 'Comment contacter le support.', 'Ouvre un ticket dans le serveur, le staff repond sous 24 h ouvrées.'],
@@ -671,7 +671,7 @@ for (const [name, cat, desc, reply] of DOCS) add(name, cat, desc, async () => ({
 const FUN2: Array<[string, string, () => string]> = [
   ['blague2', 'Deuxieme blague.', () => ['Le papier dit a la feuille : arrete de me suivre.', 'Un ordinateur entre dans un bar : je prends un cafe binaire.'][rnd(2)]],
   ['citation2', 'Autre citation.', () => ['La discipline pese grammes, le regret pese tonnes.', 'Fais simple, fais juste, fais-le maintenant.'][rnd(2)]],
-  ['defi', 'Un defi pour le serveur.', () => 'Defi du jour : écris un message sans faute dans le salon general.'],
+  ['defi', 'Un défi pour le serveur.', () => 'Defi du jour : écris un message sans faute dans le salon general.'],
   ['punition', 'Une punition ludique.', () => 'Punition : changer de pseudo pendant une heure.'],
   ['couleur', 'Couleur aléatoire.', () => '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0')],
   ['emoji', 'Emoji aléatoire.', () => ['🔥', '🎉', '🚀', '🌊', '🍀', '⚡'][rnd(6)]!],
