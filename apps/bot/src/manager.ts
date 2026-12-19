@@ -62,6 +62,12 @@ export class ModuleManager {
         this.commands.set(name, { module: m, command });
       }
       this.logger.info('Module chargé', { id: m.id, version: m.version });
+      try {
+        const pending = m.setup?.(this.context(m));
+        if (pending instanceof Promise) pending.catch((err) => this.fault(m, err));
+      } catch (err) {
+        this.fault(m, err);
+      }
     }
   }
 
