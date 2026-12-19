@@ -76,7 +76,7 @@ export async function diagnostics(bots: BotRunner, botId: string) {
     checks.push({
       guild: guild.name, guildId: guild.id, zone: 'salon accueil',
       etat: !cfg?.welcomeChannelId ? 'absent' : accueil ? 'ok' : 'casse',
-      detail: !cfg?.welcomeChannelId ? 'aucun salon enregistre'
+      detail: !cfg?.welcomeChannelId ? 'aucun salon enregistré'
         : accueil ? '#' + accueil.name
         : 'salon ' + cfg.welcomeChannelId + ' introuvable dans Discord',
     });
@@ -85,7 +85,7 @@ export async function diagnostics(bots: BotRunner, botId: string) {
     checks.push({
       guild: guild.name, guildId: guild.id, zone: 'salon journal',
       etat: !cfg?.logChannelId ? 'absent' : journal ? 'ok' : 'casse',
-      detail: !cfg?.logChannelId ? 'aucun salon enregistre'
+      detail: !cfg?.logChannelId ? 'aucun salon enregistré'
         : journal ? '#' + journal.name
         : 'salon ' + cfg.logChannelId + ' introuvable dans Discord',
     });
@@ -95,31 +95,31 @@ export async function diagnostics(bots: BotRunner, botId: string) {
       .catch(() => null);
     const rset = (reglement?.settings ?? {}) as Record<string, unknown>;
     if (!reglement) {
-      checks.push({ guild: guild.name, guildId: guild.id, zone: 'reglement', etat: 'absent', detail: 'aucune configuration enregistree' });
+      checks.push({ guild: guild.name, guildId: guild.id, zone: 'règlement', etat: 'absent', detail: 'aucune configuration enregistrée' });
     } else {
       const rch = channelOf(typeof rset.channelId === 'string' ? rset.channelId : null);
       const rrole = roleOf(typeof rset.roleId === 'string' ? rset.roleId : null);
       checks.push({
-        guild: guild.name, guildId: guild.id, zone: 'reglement salon',
+        guild: guild.name, guildId: guild.id, zone: 'règlement salon',
         etat: rch ? 'ok' : 'casse',
-        detail: rch ? '#' + rch.name : 'salon ' + String(rset.channelId ?? 'non renseigne') + ' introuvable',
+        detail: rch ? '#' + rch.name : 'salon ' + String(rset.channelId ?? 'non renseigné') + ' introuvable',
       });
       checks.push({
-        guild: guild.name, guildId: guild.id, zone: 'reglement role',
+        guild: guild.name, guildId: guild.id, zone: 'règlement rôle',
         etat: rrole ? 'ok' : 'casse',
-        detail: rrole ? rrole.name : 'role ' + String(rset.roleId ?? 'non renseigne') + ' introuvable',
+        detail: rrole ? rrole.name : 'rôle ' + String(rset.roleId ?? 'non renseigné') + ' introuvable',
       });
     }
 
     const rrs = await prisma.reactionRole.findMany({ where: { botId, guildId: guild.id } }).catch(() => []);
     if (!rrs.length) {
-      checks.push({ guild: guild.name, guildId: guild.id, zone: 'roles a reaction', etat: 'absent', detail: 'aucun role a reaction configure' });
+      checks.push({ guild: guild.name, guildId: guild.id, zone: 'rôles à réaction', etat: 'absent', detail: 'aucun rôle à réaction configuré' });
     }
     for (const rr of rrs) {
       const role = roleOf(rr.roleId);
       const ch = channelOf(rr.channelId);
       checks.push({
-        guild: guild.name, guildId: guild.id, zone: 'role a reaction ' + rr.emoji,
+        guild: guild.name, guildId: guild.id, zone: 'rôle à réaction ' + rr.emoji,
         etat: role && ch ? 'ok' : 'casse',
         detail: (role ? 'role ' + role.name : 'role ' + rr.roleId + ' introuvable') + ' / ' + (ch ? 'salon ' + ch.name : 'salon introuvable'),
       });
@@ -139,12 +139,12 @@ export async function journalTest(bots: BotRunner, botId: string, guildId: strin
   const cfg = await prisma.guildConfig
     .findUnique({ where: { botId_guildId: { botId, guildId } } })
     .catch(() => null);
-  if (!cfg?.logChannelId) throw new Error('aucun salon de journal configure');
+  if (!cfg?.logChannelId) throw new Error('aucun salon de journal configuré');
   const out = await bots.announce(
     botId,
     guildId,
     cfg.logChannelId,
-    'Test du journal envoye depuis le panneau le ' + new Date().toISOString() + ' : si vous lisez ceci, le salon de journal est branche.',
+    'Test du journal envoyé depuis le panneau le ' + new Date().toISOString() + ' : si vous lisez ceci, le salon de journal est branché.',
   );
   return { channel: out.channel, channelId: cfg.logChannelId };
 }

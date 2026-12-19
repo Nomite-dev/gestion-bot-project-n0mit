@@ -87,7 +87,7 @@ const onMessage: EventDefinition<'messageCreate'> = {
       const count = repeats.hit(key, message.content);
       if (count >= s.repeatLimit) {
         repeats.reset(key);
-        violation = { rule: 'repetition', reason: count + ' messages identiques en moins d une minute' };
+        violation = { rule: 'repetition', reason: count + ' messages identiques en moins d’une minute' };
       }
     }
     if (!violation) return;

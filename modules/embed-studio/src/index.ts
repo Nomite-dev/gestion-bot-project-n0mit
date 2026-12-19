@@ -131,7 +131,7 @@ const command = {
             return;
           }
           const sent = await channel.send({ embeds: [buildEmbed(draft)] }).catch(() => null);
-          await i.reply({ content: sent ? 'Embed envoyé dans <#' + interaction.channelId + '> (' + summary(draft) + ').' : 'Envoi impossible : le bot n a pas accès au salon.', ephemeral: true });
+          await i.reply({ content: sent ? 'Embed envoyé dans <#' + interaction.channelId + '> (' + summary(draft) + ').' : 'Envoi impossible : le bot n’a pas accès au salon.', ephemeral: true });
           return;
         }
 
