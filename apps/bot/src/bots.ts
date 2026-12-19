@@ -559,9 +559,9 @@ export class BotRunner {
         }).catch(() => {});
       }
       try {
-        const all = [...(SLASH_JSON as unknown[]), ...modules.commandsJson()];
+        const all = [...modules.commandsJson(), ...(SLASH_JSON as unknown[])];
         const global = all.slice(0, 100);
-        const rest = all.slice(100);
+        const rest = all.slice(100, 200);
         await c.application.commands.set(global as never);
         for (const guild of c.guilds.cache.values()) {
           await guild.commands.set(rest as never).catch(() => {});
@@ -609,7 +609,7 @@ export class BotRunner {
         await onJoin(bot.id, bot.name, guild, publicUrl);
       } catch { /* base indisponible : le balayage reprendra */ }
       try {
-        await guild.commands.set([...(SLASH_JSON as unknown[]), ...(bot.modules?.commandsJson() ?? [])].slice(100) as never);
+        await guild.commands.set([...(bot.modules?.commandsJson() ?? []), ...(SLASH_JSON as unknown[])].slice(100, 200) as never);
       } catch { /* slash de serveur indisponibles */ }
     });
 
@@ -847,7 +847,7 @@ export class BotRunner {
     });
 
     client.on(Events.InteractionCreate, async (i) => {
-      if (i.isStringSelectMenu() && i.customId === 'aide:cat' && i.guild) {
+      if (i.isStringSelectMenu() && (i.customId === 'aide:cat' || i.customId === 'aide:sub') && i.guild) {
         const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null, i.values[0], 0).catch(() => null);
         if (payload) await i.update(payload).catch(() => {});
         return;
@@ -1359,8 +1359,10 @@ export class BotRunner {
     try {
       for (const m of await prisma.botModule.findMany({ where: { botId: bot.id } })) if (!m.enabled) off.add(m.name);
     } catch { /* base indisponible */ }
-    const CATEGORIES = ['Utilite', 'Moderation', 'Administration', 'Jeux', 'Owner'];
-    const enabled = new Set(CATEGORIES.filter((n) => !off.has(n)));
+    const enabled = new Set(CATEGORIES.map((c) => c.name));
+    if (off.has('tickets')) enabled.delete('Tickets');
+    if (off.has('niveaux')) enabled.delete('Activite');
+    if (off.has('accueil')) enabled.delete('Accueil');
     return buildHelp({ prefix, plan: bot.plan, licence: bot.licence, member, enabledCategories: enabled }, category, page);
   }
 

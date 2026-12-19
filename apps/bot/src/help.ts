@@ -7,8 +7,8 @@ import {
   StringSelectMenuOptionBuilder,
   type GuildMember,
 } from 'discord.js';
-import { COMMANDS, type Command } from './commands';
-import { CATEGORIES } from './registry';
+import type { Command } from './commands';
+import { CATEGORIES, REGISTRY } from './registry';
 
 export interface HelpContext {
   prefix: string;
@@ -504,13 +504,204 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "aide-formulaires"
       ]
     }
+  ],
+  "Membres": [
+    {
+      "id": "fiches",
+      "label": "Fiches et droits",
+      "emoji": "🪪",
+      "names": [
+        "utilisateur",
+        "ma-fiche",
+        "mesdroits",
+        "permissions"
+      ]
+    },
+    {
+      "id": "visuels",
+      "label": "Avatars et bannières",
+      "emoji": "🖼️",
+      "names": [
+        "avatar",
+        "banniere",
+        "monavatar"
+      ]
+    },
+    {
+      "id": "identite",
+      "label": "Identité et ancienneté",
+      "emoji": "🆔",
+      "names": [
+        "id",
+        "monid",
+        "joinedat",
+        "userage"
+      ]
+    }
+  ],
+  "Serveur": [
+    {
+      "id": "infos",
+      "label": "Infos générales",
+      "emoji": "🏠",
+      "names": [
+        "serveur",
+        "serveuricone",
+        "propriétaire",
+        "membres",
+        "boosts",
+        "version",
+        "statistiques"
+      ]
+    },
+    {
+      "id": "salons",
+      "label": "Salons et vocal",
+      "emoji": "💬",
+      "names": [
+        "salons",
+        "salonsvocaux",
+        "saloninfo",
+        "aide-vocal"
+      ]
+    },
+    {
+      "id": "roles",
+      "label": "Rôles et emojis",
+      "emoji": "🎭",
+      "names": [
+        "roles",
+        "roleinfo",
+        "liste-roles",
+        "emojis"
+      ]
+    }
+  ],
+  "Accueil": [
+    {
+      "id": "config",
+      "label": "Bienvenue et autorole",
+      "emoji": "👋",
+      "names": [
+        "autorole",
+        "bienvenue",
+        "bienvenue-test",
+        "guide-bienvenue"
+      ]
+    },
+    {
+      "id": "regles",
+      "label": "Règles et bonnes pratiques",
+      "emoji": "📜",
+      "names": [
+        "bonnes-pratiques",
+        "rappel-regles"
+      ]
+    }
+  ],
+  "Automod": [
+    {
+      "id": "reglages",
+      "label": "Réglages du filtre",
+      "emoji": "🤖",
+      "names": [
+        "automod",
+        "automod-etat",
+        "automod-liens",
+        "automod-invitations",
+        "automod-mentions",
+        "mot-interdit",
+        "mots-interdits"
+      ]
+    },
+    {
+      "id": "antiraid",
+      "label": "Anti-raid",
+      "emoji": "🛡️",
+      "names": [
+        "antiraid-etat",
+        "antiraid-activer",
+        "antiraid-seuil"
+      ]
+    },
+    {
+      "id": "aide",
+      "label": "Aide et règles",
+      "emoji": "📘",
+      "names": [
+        "regles-automod",
+        "regles-antiraid",
+        "aide-automod",
+        "aide-antiraid"
+      ]
+    }
+  ],
+  "Tirages": [
+    {
+      "id": "tirage",
+      "label": "Tirages au sort",
+      "emoji": "🎉",
+      "names": [
+        "giveaway"
+      ]
+    }
+  ],
+  "Activite": [
+    {
+      "id": "niveaux",
+      "label": "Niveaux et classement",
+      "emoji": "🏆",
+      "names": [
+        "niveau",
+        "topniveau",
+        "stats-messages"
+      ]
+    },
+    {
+      "id": "stats",
+      "label": "Statistiques",
+      "emoji": "📊",
+      "names": [
+        "stats",
+        "modstats"
+      ]
+    }
+  ],
+  "Owner": [
+    {
+      "id": "licence",
+      "label": "Licence et offre",
+      "emoji": "🔑",
+      "names": [
+        "licence",
+        "licence-info",
+        "licence-verifier",
+        "plan-changer",
+        "premium",
+        "permissions-recommandees",
+        "invitation-bot"
+      ]
+    },
+    {
+      "id": "gestion",
+      "label": "Gestion du bot",
+      "emoji": "🛠️",
+      "names": [
+        "maintenance",
+        "setup",
+        "sauvegarde",
+        "restaurer",
+        "connecteur",
+        "relancer-bot"
+      ]
+    }
   ]
 };
 
 const LIMIT = 3800;
 
 function visible(ctx: HelpContext): Command[] {
-  return COMMANDS.filter((c) => {
+  return REGISTRY.all().filter((c) => {
     if (!ctx.enabledCategories.has(c.category)) return false;
     if (c.permission && !(ctx.member?.permissions.has(c.permission) ?? false)) return false;
     return true;
@@ -582,17 +773,10 @@ function mainMenu(available: Array<{ value: string; label: string; description?:
 
 /** Menu : toutes les familles d abord, puis les sous-familles, dans la limite Discord de 25. */
 function entriesFor(allowed: Command[], cats: string[]) {
-  const base: Array<{ value: string; label: string; description?: string; emoji?: string }> = [];
-  const extra: Array<{ value: string; label: string; description?: string; emoji?: string }> = [];
-  for (const c of cats) {
+  return cats.map((c) => {
     const m = metaOf(c);
-    base.push({ value: c, label: (m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length, description: m?.description, emoji: m?.emoji });
-    for (const g of SUBGROUPS[c] ?? []) {
-      const n = allowed.filter((x) => g.names.includes(x.name)).length;
-      if (n) extra.push({ value: c + '~' + g.id, label: (m ? m.label : c) + ' · ' + g.label + ' (' + n + ')', emoji: g.emoji });
-    }
-  }
-  return [...base, ...extra].slice(0, 25);
+    return { value: c, label: (m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length, description: m?.description, emoji: m?.emoji };
+  }).slice(0, 25);
 }
 
 function homePayload(ctx: HelpContext) {
@@ -634,16 +818,16 @@ export function buildHelp(ctx: HelpContext, category?: string, _page = 0) {
     .setDescription(pack(ctx, list) || 'Aucune commande accessible ici.')
     .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · ' + allowed.length + ' commandes accessibles · plan ' + ctx.plan });
 
-  const rows: any[] = [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, raw))];
+  const rows: any[] = [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, chosen))];
   if (groups.length) {
     const subMenu = new StringSelectMenuBuilder()
-      .setCustomId('aide:cat')
+      .setCustomId('aide:sub')
       .setPlaceholder('🗂️ ' + (metaOf(chosen)?.label ?? chosen) + ' : affiner')
       .addOptions(
         new StringSelectMenuOptionBuilder().setLabel('Tout afficher · ' + allowed.filter((x) => x.category === chosen).length).setValue(chosen + '~all').setEmoji('📂').setDefault(!group),
         ...groups.map((g) => {
           const gn = allowed.filter((x) => g.names.includes(x.name)).length;
-          return new StringSelectMenuOptionBuilder().setLabel(g.emoji + ' ' + g.label + ' · ' + gn).setValue(chosen + '~' + g.id).setDefault(group?.id === g.id);
+          return new StringSelectMenuOptionBuilder().setLabel(g.label + ' · ' + gn).setEmoji(g.emoji).setValue(chosen + '~' + g.id).setDefault(group?.id === g.id);
         }),
       );
     rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(subMenu));
