@@ -252,6 +252,9 @@ export function startServer(opts: ServerOptions) {
           byCat.set(cat, (byCat.get(cat) ?? 0) + 1);
         }
         const emptyCats = Array.from(byCat.entries()).filter(([, n]) => n === 0).map(([k]) => k);
+        const SANS_ACCENT = /\b(regles|role|roles|duree|verifie|moderation|creation|cree|defi|proprietaire|categorie|caractere|separe|resume|numerique)\b/i;
+        const fautifs = COMMANDS.filter((c) => SANS_ACCENT.test(c.description ?? '')).map((c) => c.name);
+        checks.push({ name: 'textes accentues', ok: fautifs.length === 0, detail: fautifs.length ? fautifs.slice(0, 6).join(', ') + (fautifs.length > 6 ? ' et ' + (fautifs.length - 6) + ' autres' : '') : 'aucun mot fautif detecte' });
         checks.push({ name: 'categories alimentees', ok: byCat.size >= 10 && emptyCats.length === 0, detail: byCat.size + ' categories' });
         try {
           await prisma.$queryRaw`SELECT 1`;

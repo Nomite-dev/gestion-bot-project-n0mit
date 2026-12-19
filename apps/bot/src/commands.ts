@@ -56,7 +56,7 @@ export interface Command {
 
 export const CAT = {
   util: 'Utilite',
-  mod: 'Modération',
+  mod: 'Moderation',
   admin: 'Administration',
   owner: 'Owner',
   fun: 'Jeux',
@@ -162,7 +162,7 @@ export const COMMANDS: Command[] = [
   {
     name: 'role',
     category: CAT.mod,
-    description: 'Ajoute un rôle a un membre.',
+    description: 'Ajoute un rôle à un membre.',
     permission: PermissionFlagsBits.ManageRoles,
     options: [
       { name: 'membre', description: 'Membre cible', type: 'member', required: true },
@@ -627,7 +627,7 @@ export const COMMANDS: Command[] = [
     name: 'roleadd',
     alias: ['addrole'],
     category: CAT.admin,
-    description: 'Ajoute un rôle a un membre.',
+    description: 'Ajoute un rôle à un membre.',
     permission: PermissionFlagsBits.ManageRoles,
     options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'Rôle a ajouter', type: 'role', required: true }],
     run: async (ctx, target) => {
@@ -643,7 +643,7 @@ export const COMMANDS: Command[] = [
     name: 'roledel',
     alias: ['delrole'],
     category: CAT.admin,
-    description: 'Retire un rôle a un membre.',
+    description: 'Retire un rôle à un membre.',
     permission: PermissionFlagsBits.ManageRoles,
     options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'Rôle a retirer', type: 'role', required: true }],
     run: async (ctx, target) => {
@@ -959,7 +959,7 @@ export const COMMANDS: Command[] = [
     category: CAT.mod,
     description: 'Ouvre le panneau de sanctions rapides.',
     permission: PermissionFlagsBits.ModerateMembers,
-    run: async (ctx) => ({ title: 'Modération', description: 'Utilise le panneau interactif : /modpanel ou !modpanel.', footer: ctx.botName }),
+    run: async (ctx) => ({ title: 'Moderation', description: 'Utilise le panneau interactif : /modpanel ou !modpanel.', footer: ctx.botName }),
   },
 
   {

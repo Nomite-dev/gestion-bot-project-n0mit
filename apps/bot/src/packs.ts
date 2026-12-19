@@ -4,7 +4,7 @@ import type { Command } from './commands';
 const U = 'Utilite';
 const F = 'Jeux';
 const A = 'Administration';
-const M = 'Modération';
+const M = 'Moderation';
 
 export const PACKS: Command[] = [];
 
@@ -116,7 +116,7 @@ const FUNS: Array<{ n: string; d: string; f: () => string; opt?: string }> = [
   { n: 'piece', d: 'Lance une piece.', f: () => pick(['Pile', 'Face']) },
   { n: 'de20', d: 'Lance un de a 20 faces.', f: () => String(Math.floor(Math.random() * 20) + 1) },
   { n: 'de100', d: 'Lance un de a 100 faces.', f: () => String(Math.floor(Math.random() * 100) + 1) },
-  { n: 'equipe', d: 'Separe des noms en deux équipes.', f: () => 'Donne des noms separes par des virgules.', opt: 'texte' },
+  { n: 'equipe', d: 'Sépare des noms en deux équipes.', f: () => 'Donne des noms separes par des virgules.', opt: 'texte' },
   { n: 'amour', d: 'Calcule une compatibilite amoureuse imaginaire.', f: () => String(Math.floor(Math.random() * 101)) + ' %' },
   { n: 'quote', d: 'Affiche une citation courte.', f: () => pick(['Fais simple, fais juste.', 'Le temps est le seul luxe.', 'On apprend en faisant.', 'Rien ne remplace la pratique.']) },
   { n: 'signe-zodiaque', d: 'Donne un signe du zodiaque au hasard.', f: () => pick(['Belier', 'Taureau', 'Gemaux', 'Cancer', 'Lion', 'Vierge', 'Balance', 'Scorpion', 'Sagittaire', 'Capricorne', 'Verseau', 'Poissons']) },
@@ -385,7 +385,7 @@ PACKS.push(
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const rows = await prisma.sanction.groupBy({ by: ['type'], where: { botId: ctx.botId, guildId: ctx.guild.id }, _count: { type: true } }).catch(() => []);
       if (!rows.length) return { title: 'Aucune sanction', description: 'Rien a afficher.' };
-      return { title: 'Modération', description: rows.map((r: any) => r.type + ' : ' + r._count.type).join(' | ') };
+      return { title: 'Moderation', description: rows.map((r: any) => r.type + ' : ' + r._count.type).join(' | ') };
     },
   },
 );
