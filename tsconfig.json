@@ -9,7 +9,20 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": [
+      "node",
+      "react"
+    ],
+    "jsx": "preserve",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ]
   },
-  "include": ["apps/*/src", "packages/*/src", "modules/*/src"]
+  "include": [
+    "apps/*/src",
+    "packages/*/src",
+    "modules/*/src"
+  ]
 }
