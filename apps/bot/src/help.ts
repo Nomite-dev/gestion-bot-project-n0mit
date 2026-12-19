@@ -82,9 +82,15 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
     new ButtonBuilder().setCustomId('aide:nav:' + chosen + ':' + (index + 1)).setLabel('Suivant').setStyle(ButtonStyle.Primary).setDisabled(index >= pages - 1),
   );
 
+  const actions = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId('aide:home').setLabel('Accueil').setEmoji('🏠').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('aide:search').setLabel('Rechercher').setEmoji('🔎').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('aide:close').setLabel('Fermer').setEmoji('✖️').setStyle(ButtonStyle.Danger),
+  );
+
   return {
     embeds: [embed],
-    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu), nav],
+    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu), nav, actions],
   };
 }
 
