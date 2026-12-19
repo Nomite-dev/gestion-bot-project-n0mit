@@ -11,6 +11,7 @@ import { prisma } from '@nomite/database';
 import { PACKS } from './packs';
 import { CommandRegistry } from './registry';
 import { loadExtensions } from './extensions';
+import { EXTRA_PACKS } from './packs3';
 import { addTempRole } from './temproles';
 
 export interface EmbedSpec {
@@ -1092,6 +1093,10 @@ export const COMMANDS: Command[] = [
     run: async () => ({ title: 'Menu de roles', description: 'Utilise /rolemenu pour publier le menu dans ce salon.' }),
   },
 ];
+
+for (const extra of EXTRA_PACKS) {
+  if (!COMMANDS.some((c) => c.name === extra.name || (c.alias ?? []).includes(extra.name))) COMMANDS.push(extra);
+}
 
 export const REGISTRY = new CommandRegistry().register(COMMANDS);
 const PAYLOADS = REGISTRY.slashPayloads();
