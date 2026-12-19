@@ -11,6 +11,7 @@ import { prisma } from '@nomite/database';
 import { PACKS } from './packs';
 import { CommandRegistry } from './registry';
 import { loadExtensions } from './extensions';
+import { addTempRole } from './temproles';
 
 export interface EmbedSpec {
   title: string;
@@ -1059,6 +1060,44 @@ export const COMMANDS: Command[] = [
       } catch {
         return { title: 'Impossible', description: 'Le bot doit avoir Gerer les pseudonymes et un role superieur.' };
       }
+    },
+  },
+  {
+    name: 'temprole',
+    alias: ['roletemp', 'roletemporaire'],
+    category: CAT.admin,
+    permission: PermissionFlagsBits.ManageRoles,
+    description: 'Donne un role pour une duree limitee, retire automatiquement.',
+    options: [
+      { name: 'membre', description: 'Membre vise', type: 'member', required: true },
+      { name: 'role', description: 'Role a donner', type: 'role', required: true },
+      { name: 'minutes', description: 'Duree en minutes', type: 'integer', required: true },
+      { name: 'raison', description: 'Raison', type: 'string' },
+    ],
+    run: async (ctx, target) => {
+      const m = target?.member;
+      if (!m || !ctx.guild) return { title: 'Membre introuvable' };
+      const rawRole: any = target?.role ?? ctx.args[1] ?? '';
+      const needle = String(typeof rawRole === 'object' && rawRole ? rawRole.id : rawRole).trim();
+      const role = ctx.guild.roles.cache.find((r) => r.id === needle || r.name.toLowerCase() === needle.toLowerCase());
+      if (!role) return { title: 'Role introuvable', description: 'Donne le nom exact ou la mention du role.' };
+      const minutes = Math.min(Math.max(Number(target?.number ?? ctx.args[2] ?? 60) || 60, 1), 525600);
+      const raison = (target?.value || ctx.args.slice(3).join(' ')) || 'Role temporaire';
+      try {
+        await m.roles.add(role, raison);
+      } catch {
+        return { title: 'Impossible', description: 'Le role du bot doit etre au-dessus de ' + role.name + '.' };
+      }
+      const expiresAt = Date.now() + minutes * 60000;
+      await addTempRole(ctx.botId, { guildId: ctx.guild.id, userId: m.id, roleId: role.id, expiresAt, reason: raison }).catch(() => 0);
+      return {
+        title: 'Role temporaire attribue',
+        description: role.name + ' pour ' + m.user.tag + '.',
+        fields: [
+          { name: 'Duree', value: minutes + ' minutes' },
+          { name: 'Fin', value: '<t:' + Math.floor(expiresAt / 1000) + ':F>' },
+        ],
+      };
     },
   },
   {
