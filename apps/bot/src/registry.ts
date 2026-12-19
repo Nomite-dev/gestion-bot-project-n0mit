@@ -57,31 +57,96 @@ export interface RegistryStats {
   total: number;
   byCategory: Array<{ name: string; label: string; count: number }>;
   duplicates: string[];
+  invalid: string[];
   overSlashLimit: number;
+}
+
+export interface RegistryOptions {
+  /** Journal des erreurs d'exécution ou de contrat (par défaut : console.error structuré). */
+  onError?: (info: { command: string; message: string; error?: unknown }) => void;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function validCommandShape(c: unknown): c is Command {
+  if (!isRecord(c)) return false;
+  if (typeof c.name !== 'string' || !c.name.trim() || c.name.length > 64) return false;
+  if (typeof c.description !== 'string') return false;
+  if (typeof c.run !== 'function') return false;
+  if (c.alias !== undefined && (!Array.isArray(c.alias) || c.alias.some((a) => typeof a !== 'string' || !a.trim()))) return false;
+  if (c.permission !== undefined && typeof c.permission !== 'bigint') return false;
+  return true;
 }
 
 /**
  * Registre central : une seule source de verite pour le prefixe, le slash,
  * l aide et le panneau. Index par nom pour un acces constant quelle que soit
- * la taille du catalogue.
+ * la taille du catalogue. Une commande mal formée est ignorée et journalisée ;
+ * une exception à l'exécution est journalisée et renvoie une réponse d'erreur
+ * sans remonter jusqu'au bot.
  */
 export class CommandRegistry {
   private byName = new Map<string, Command>();
   private byAlias = new Map<string, Command>();
   private list: Command[] = [];
+  private onError: (info: { command: string; message: string; error?: unknown }) => void;
   readonly duplicates: string[] = [];
+  readonly invalid: string[] = [];
+  readonly failures: string[] = [];
+
+  constructor(options: RegistryOptions = {}) {
+    this.onError =
+      options.onError ??
+      ((info) => {
+        console.error(JSON.stringify({ level: 'error', scope: 'registry', ...info }));
+      });
+  }
+
+  private report(command: string, message: string, error?: unknown) {
+    try {
+      this.onError({ command, message, ...(error !== undefined ? { error: error instanceof Error ? (error.stack ?? error.message) : String(error) } : {}) });
+    } catch {
+      /* le journal ne doit jamais casser le registre */
+    }
+  }
 
   register(commands: Command[]): this {
-    for (const c of commands) {
-      if (this.byName.has(c.name)) {
-        this.duplicates.push(c.name);
+    for (const raw of commands) {
+      const c: unknown = raw;
+      if (!validCommandShape(c)) {
+        const label = isRecord(c) && typeof c.name === 'string' && c.name ? c.name : '(sans nom)';
+        this.invalid.push(label);
+        this.report(label, 'Commande ignorée : contrat invalide');
         continue;
       }
-      const cat = CATEGORY_OF[c.name] ?? CATEGORY_ALIAS[c.category] ?? c.category;
-      const cmd = cat === c.category ? c : { ...c, category: cat };
-      this.byName.set(cmd.name, cmd);
-      for (const a of cmd.alias ?? []) if (!this.byName.has(a) && !this.byAlias.has(a)) this.byAlias.set(a, cmd);
-      this.list.push(cmd);
+      const cmd = c as Command;
+      if (this.byName.has(cmd.name)) {
+        this.duplicates.push(cmd.name);
+        this.report(cmd.name, 'Commande ignorée : nom déjà enregistré');
+        continue;
+      }
+      const cat = CATEGORY_OF[cmd.name] ?? CATEGORY_ALIAS[cmd.category] ?? cmd.category;
+      const original = cmd.run;
+      const base: Command = cat === cmd.category ? cmd : { ...cmd, category: cat };
+      const wrapped: Command = {
+        ...base,
+        run: async (ctx, target) => {
+          try {
+            return await original.call(base, ctx, target);
+          } catch (err) {
+            this.failures.push(base.name);
+            this.report(base.name, 'Erreur d’exécution de la commande', err);
+            return { title: 'Erreur interne', description: 'La commande a rencontré une erreur interne. Elle a été journalisée.' };
+          }
+        },
+      };
+      this.byName.set(wrapped.name, wrapped);
+      for (const a of wrapped.alias ?? []) {
+        if (a !== wrapped.name && !this.byName.has(a) && !this.byAlias.has(a)) this.byAlias.set(a, wrapped);
+      }
+      this.list.push(wrapped);
     }
     return this;
   }
@@ -116,6 +181,7 @@ export class CommandRegistry {
       total: this.list.length,
       byCategory: this.categories().map((c) => ({ name: c.name, label: c.label, count: this.byCategory(c.name).length })),
       duplicates: this.duplicates,
+      invalid: this.invalid,
       overSlashLimit: Math.max(0, this.list.length - 100),
     };
   }
