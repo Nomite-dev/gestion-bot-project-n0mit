@@ -52,6 +52,7 @@ async function main() {
           ? Math.round(legacy.client.ws.ping)
           : managed.reduce((best, b) => Math.max(best, b.ready ? b.pingMs : 0), 0),
         modules: legacy ? legacy.manager.list() : await moduleHealth(runner),
+        prefixe: managed.every((b) => b.prefixEnabled !== false),
       };
     },
   });

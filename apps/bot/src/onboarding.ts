@@ -9,7 +9,7 @@ import { prisma } from '@nomite/database';
 export const SETUP_VERSION = 2;
 export const PREFIX_STEP = 'prefix';
 export const OPTIONAL_STEPS = ['accueil', 'journal'] as const;
-export const SETUP_EXEMPT = new Set(['aide', 'help', 'prefixe', 'config', 'setup', 'langue', 'licence']);
+export const SETUP_EXEMPT = new Set(['aide', 'help', 'prefixe', 'config', 'setup', 'langue', 'licence', 'responsable', 'owner', 'version']);
 
 const pending = new Set<string>();
 const key = (botId: string, guildId: string) => botId + ':' + guildId;

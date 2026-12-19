@@ -954,6 +954,27 @@ export const COMMANDS: Command[] = [
   },
 
   {
+    name: 'responsable',
+    alias: ['owner'],
+    category: CAT.admin,
+    description: 'Affiche qui doit valider la configuration du serveur.',
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'Serveur uniquement', description: 'Cette commande ne fonctionne que dans un serveur.' };
+      const owner = await ctx.guild.members.fetch(ctx.guild.ownerId).catch(() => null);
+      const nom = owner ? '<@' + owner.id + '> (' + owner.user.tag + ')' : '<@' + ctx.guild.ownerId + '>';
+      const toi = ctx.member?.id === ctx.guild.ownerId;
+      return {
+        title: 'Responsable de la configuration',
+        description: nom + '\n\n' + (toi ? 'C’est toi : tu peux valider la configuration avec ' + ctx.prefix + 'config ou /config.' : 'Cette personne est la seule à pouvoir terminer la configuration initiale. Si elle a changé, transfère la propriété du serveur dans Discord, le bot suivra automatiquement.'),
+        fields: [
+          { name: 'Comment c’est déterminé', value: 'Le bot utilise le propriétaire officiel du serveur, pas un réglage interne : rien à déclarer à la main.', inline: false },
+        ],
+        footer: ctx.botName,
+      };
+    },
+  },
+
+  {
     name: 'modpanel',
     alias: ['sanctions', 'modération'],
     category: CAT.mod,

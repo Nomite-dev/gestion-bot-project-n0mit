@@ -775,6 +775,10 @@ export class BotRunner {
         if (cmd.name === 'prefixe') {
           const p = (args[0] ?? '').trim();
           if (p && p.length <= 3 && msg.member?.permissions.has(cmd.permission ?? 0n)) {
+            if (isPending(bot.id, msg.guild.id) && msg.guild.ownerId !== msg.author.id) {
+              await msg.reply('Seul le propriétaire du serveur peut terminer la configuration. Demande-lui de taper ' + prefix + 'prefixe ' + p).catch(() => {});
+              return;
+            }
             await prisma.guildConfig.upsert({
               where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } },
               update: { prefix: p, onboarded: true },
@@ -1275,6 +1279,10 @@ export class BotRunner {
         if (cmd.name === 'prefixe' && target.value) {
           const p = target.value.trim().slice(0, 3);
           if (p) {
+            if (isPending(bot.id, i.guild.id) && i.guild.ownerId !== i.user.id) {
+              await i.reply({ content: 'Seul le propriétaire du serveur peut terminer la configuration.', ephemeral: true }).catch(() => {});
+              return;
+            }
             await prisma.guildConfig.upsert({
               where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } },
               update: { prefix: p, onboarded: true },
@@ -1514,10 +1522,44 @@ export class BotRunner {
     const bot: RunningBot = { id, name, client: result.client, startedAt: Date.now(), prefixEnabled, licence, plan };
     this.running.set(id, bot);
     this.attach(bot);
+    if (!prefixEnabled) await this.warnIntents(bot).catch(() => {});
     await this.loadModules(id);
     await loadPending(id).catch(() => {});
     this.logger.info('Bot connecte', { id, tag: result.info.tag, guilds: result.info.guilds, prefix: prefixEnabled });
     return result.info;
+  }
+
+  /** Previent une seule fois le proprietaire quand l intent Message Content manque. */
+  private async warnIntents(bot: RunningBot) {
+    const moduleId = bot.id + ':intents';
+    const row = await (prisma as any).moduleSettings
+      .findUnique({ where: { guildId_moduleId: { guildId: 'global', moduleId } } })
+      .catch(() => null);
+    if (Boolean((row?.settings as Record<string, unknown> | undefined)?.notified)) return;
+    let sent = 0;
+    for (const g of bot.client.guilds.cache.values()) {
+      const owner = await g.members.fetch(g.ownerId).catch(() => null);
+      if (!owner) continue;
+      const embed = new EmbedBuilder()
+        .setColor(0xe0a800)
+        .setTitle('Un réglage Discord manque')
+        .setDescription('Les commandes avec préfixe ne fonctionnent pas encore sur **' + g.name + '**, parce que l’intent « Message Content » n’est pas activé sur l’application du bot.')
+        .addFields(
+          { name: 'À faire, une seule fois', value: 'Portail développeur Discord → ton application → Bot → active **Message Content Intent**, puis enregistre.' },
+          { name: 'En attendant', value: 'Les commandes slash fonctionnent normalement : /aide, /config, /prefixe.' },
+        )
+        .setFooter({ text: 'Ce message n’est envoyé qu’une fois.' });
+      const ok = await owner.send({ embeds: [embed] }).then(() => true).catch(() => false);
+      if (ok) sent += 1;
+    }
+    if (sent > 0) {
+      await (prisma as any).moduleSettings.upsert({
+        where: { guildId_moduleId: { guildId: 'global', moduleId } },
+        update: { settings: { notified: true } },
+        create: { guildId: 'global', moduleId, settings: { notified: true } },
+      }).catch(() => {});
+      this.logger.info('Proprietaires prevenus : intent Message Content manquant', { id: bot.id, sent });
+    }
   }
 
   async stop(id: string) {
