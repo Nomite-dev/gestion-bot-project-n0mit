@@ -7,6 +7,7 @@ import { CATEGORIES } from './registry';
 import { buildConfig, type ConfigState } from './config-ui';
 import { readTempRoles, writeTempRoles } from './temproles';
 import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitingEmbed, SETUP_EXEMPT } from './onboarding';
+import { VERSION } from './changelog';
 
 interface RunningBot {
   id: string;
@@ -1458,6 +1459,8 @@ export class BotRunner {
       await prisma.bot.update({ where: { id }, data: { licenceKey: licence } }).catch(() => {});
     }
     const plan = row?.plan ?? 'free';
+    // La version affichee partout (panneau, /api/state, /health) suit la release reelle.
+    if (row && row.version !== VERSION) await prisma.bot.update({ where: { id }, data: { version: VERSION } }).catch(() => {});
 
     let prefixEnabled = true;
     let result: { client: Client; info: { tag: string; guilds: number } };

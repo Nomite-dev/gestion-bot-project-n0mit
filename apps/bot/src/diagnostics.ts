@@ -1,5 +1,6 @@
 import { prisma } from '@nomite/database';
 import type { BotRunner } from './bots';
+import { VERSION } from './changelog';
 
 /** Modules charges par un bot managed : doit rester aligne sur MODULES dans bots.ts. */
 export const RUNTIME_MODULES = ['accueil', 'journal', 'niveaux', 'tickets'] as const;
@@ -18,7 +19,7 @@ export async function moduleHealth(bots: BotRunner): Promise<ModuleHealth[]> {
   const live = bots.list().filter((b) => b.ready);
   if (!live.length) return [];
   const ids = live.map((b) => b.id);
-  let version = '0.1.0';
+  let version = VERSION;
   try {
     const rows = await prisma.bot.findMany({ where: { id: { in: ids } } });
     if (rows[0]?.version) version = rows[0].version;
