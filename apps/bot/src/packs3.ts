@@ -487,7 +487,7 @@ add('automod-invitations', AUTO, 'Autorise ou bloque les invitations Discord.', 
   const g = guild(ctx); const on = (ctx.args[0] || '').toLowerCase() !== 'off';
   const key = { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } };
   const row = await prisma.moduleSettings.findUnique({ where: key }).catch(() => null);
-  const s = { invites: true, mentions: 6, words: [], exemptRoles: [], ...((row?.settings ?? {}) as any), invites: on };
+  const s = { mentions: 6, words: [], exemptRoles: [], ...((row?.settings ?? {}) as any), invites: on };
   await prisma.moduleSettings.upsert({ where: key, update: { settings: s }, create: { guildId: g.id, moduleId: ctx.botId + ':automod', enabled: true, settings: s } }).catch(() => {});
   return { title: 'Automod', description: 'Invitations ' + (on ? 'bloquees' : 'autorisees') + '.' };
 }, { permission: perm.ManageGuild });
@@ -495,7 +495,7 @@ add('automod-mentions', AUTO, 'Fixe le seuil de mentions par message.', async (c
   const g = guild(ctx); const n = Math.min(25, Math.max(0, num(ctx) || 6));
   const key = { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } };
   const row = await prisma.moduleSettings.findUnique({ where: key }).catch(() => null);
-  const s = { invites: true, mentions: 6, words: [], exemptRoles: [], ...((row?.settings ?? {}) as any), mentions: n };
+  const s = { invites: true, words: [], exemptRoles: [], ...((row?.settings ?? {}) as any), mentions: n };
   await prisma.moduleSettings.upsert({ where: key, update: { settings: s }, create: { guildId: g.id, moduleId: ctx.botId + ':automod', enabled: true, settings: s } }).catch(() => {});
   return { title: 'Automod', description: 'Seuil de mentions : ' + n + '.' };
 }, { permission: perm.ManageGuild });
@@ -533,7 +533,7 @@ add('antiraid-seuil', AUTO, 'Fixe le seuil d arrivees par minute.', async (ctx) 
   const g = guild(ctx); const n = Math.min(50, Math.max(3, num(ctx) || 8));
   const key = { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':antiraid' } };
   const row = await prisma.moduleSettings.findUnique({ where: key }).catch(() => null);
-  const s = { joinsPerMinute: 8, ...((row?.settings ?? {}) as any), joinsPerMinute: n };
+  const s = { ...((row?.settings ?? {}) as any), joinsPerMinute: n };
   await prisma.moduleSettings.upsert({ where: key, update: { settings: s }, create: { guildId: g.id, moduleId: ctx.botId + ':antiraid', enabled: true, settings: s } }).catch(() => {});
   return { title: 'Antiraid', description: 'Seuil : ' + n + ' arrivees par minute.' };
 }, { permission: perm.ManageGuild });
