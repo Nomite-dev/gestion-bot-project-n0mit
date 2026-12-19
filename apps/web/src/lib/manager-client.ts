@@ -29,10 +29,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function parseManagerHealth(status: number, body: unknown): ManagerHealthResponse {
   if (status !== 200) return { ok: false, state: 'unreachable', statusCode: status, error: `manager HTTP ${status}` };
-  if (!isRecord(body) || typeof body.ok !== 'boolean') {
-    return { ok: false, state: 'invalid', statusCode: status, error: 'réponse health du manager invalide' };
-  }
-  const payload = managerHealthPayload(body as unknown as ManagerHealthInput);
+  if (!isRecord(body)) return { ok: false, state: 'invalid', statusCode: status, error: 'réponse health du manager invalide' };
+  const hasConnected = typeof body.connected === 'boolean';
+  const hasOk = typeof body.ok === 'boolean';
+  if (!hasConnected && !hasOk) return { ok: false, state: 'invalid', statusCode: status, error: 'réponse health du manager invalide' };
+  const input: ManagerHealthInput = {
+    connected: hasConnected ? (body.connected as boolean) : (body.ok as boolean),
+    guilds: typeof body.guilds === 'number' ? body.guilds : 0,
+    pingMs: typeof body.pingMs === 'number' ? body.pingMs : 0,
+  };
+  if (typeof body.attempts === 'number') input.attempts = body.attempts;
+  if (typeof body.tokenRevoked === 'boolean') input.tokenRevoked = body.tokenRevoked;
+  if (typeof body.cutModules === 'number') input.cutModules = body.cutModules;
+  if (typeof body.lastHeartbeatAt === 'string' || body.lastHeartbeatAt === null) input.lastHeartbeatAt = body.lastHeartbeatAt as string | null;
+  const payload = managerHealthPayload(input);
   return {
     ...payload,
     statusCode: status,
