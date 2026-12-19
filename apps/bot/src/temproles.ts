@@ -8,15 +8,16 @@ export interface TempRole {
   reason?: string;
 }
 
-function key(botId: string) {
+const GLOBAL = 'global';
+function moduleKey(botId: string) {
   return botId + ':temproles';
 }
 
 export async function readTempRoles(botId: string): Promise<TempRole[]> {
   try {
-    const row = await (prisma as any).moduleSettings.findFirst({ where: { moduleId: key(botId) } });
+    const row = await (prisma as any).moduleSettings.findFirst({ where: { moduleId: moduleKey(botId) } });
     const raw = row?.settings as any;
-    const items = raw&&.Array.isArray(raw.items) ? raw.items : [];
+    const items = raw && Array.isArray(raw.items) ? raw.items : [];
     return items
       .filter((it: any) => it && typeof it.guildId === 'string' && typeof it.userId === 'string' && typeof it.roleId === 'string' && typeof it.expiresAt === 'number')
       .map((it: any) => ({ guildId: it.guildId, userId: it.userId, roleId: it.roleId, expiresAt: it.expiresAt, reason: typeof it.reason === 'string' ? it.reason : undefined }))
@@ -29,9 +30,9 @@ export async function readTempRoles(botId: string): Promise<TempRole[]> {
 export async function writeTempRoles(botId: string, items: TempRole[]): Promise<void> {
   const clean = items.slice(0, 2000);
   await (prisma as any).moduleSettings.upsert({
-    where: { guildI_moduleId: { guildId: items[0]?.guildId ?? 'global', moduleId: key(botId) } },
+    where: { guildId_moduleId: { guildId: GLOBAL, moduleId: moduleKey(botId) } },
     update: { settings: { items: clean } as any },
-    create: { guildId: items[0]?.guildId ?? 'global', moduleId: key(botId), enabled: true, settings: { items: clean } as any },
+    create: { guildId: GLOBAL, moduleId: moduleKey(botId), enabled: true, settings: { items: clean } as any },
   });
 }
 
