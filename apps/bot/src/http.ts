@@ -237,6 +237,30 @@ export function startServer(opts: ServerOptions) {
       }
       if (path === '/api/state') return send(res, 200, await state());
 
+      if (path === '/api/selfcheck') {
+        const [guilds, modules, sanctions, tickets, levels, giveaways] = await Promise.all([
+          prisma.guildConfig.findMany().catch(() => []),
+          prisma.moduleSettings.findMany().catch(() => []),
+          prisma.sanction.count().catch(() => 0),
+          prisma.ticket.count().catch(() => 0),
+          prisma.level.count().catch(() => 0),
+          prisma.giveaway.count().catch(() => 0),
+        ]);
+        return send(res, 200, {
+          commandes: COMMANDS.length,
+          categories: Array.from(new Set(COMMANDS.map((c) => CATEGORY_OF[c.name] ?? CATEGORY_ALIAS[c.category] ?? c.category))).sort(),
+          botsEnLigne: bots.list().length,
+          serveursConfigures: guilds.length,
+          serveursSansJournal: guilds.filter((g) => !g.logChannelId).length,
+          serveursSansAccueil: guilds.filter((g) => !g.welcomeChannelId).length,
+          modulesRegles: modules.length,
+          sanctions,
+          tickets,
+          profilsNiveaux: levels,
+          tirages: giveaways,
+        });
+      }
+
       if (path === '/api/overview') {
         const rows = await prisma.bot.findMany({ orderBy: { createdAt: 'asc' } });
         let cfgs: Array<{ botId: string; guildId: string; prefix: string; onboarded: boolean; welcomeChannelId: string | null; logChannelId: string | null }> = [];
