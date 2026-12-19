@@ -511,6 +511,11 @@ export class BotRunner {
         await msg.reply(self.modPanelPayload()).catch(() => {});
         return;
       }
+      if (cmd.name === 'rolemenu' && msg.guild) {
+        const menu = self.roleMenuPayload(msg.guild);
+        if (menu) await msg.channel.send(menu).catch(() => {});
+        return;
+      }
       if (cmd.name === 'aide' || cmd.name === 'help') {
         const payload = await self.helpPayload(bot, msg.guild, msg.member ?? null, args[0], Number(args[1] ?? 0)).catch(() => null);
         if (payload) await msg.reply(payload).catch(() => {});
@@ -644,6 +649,25 @@ export class BotRunner {
         await i.reply({ content: 'Ticket ferme. Le salon sera conserve 24 heures puis archive.', ephemeral: false }).catch(() => {});
         const ch = i.channel;
         if (ch && 'setName' in ch) await (ch as any).setName('ferme-' + (ch as any).name.replace(/^ferme-/, '').slice(0, 80)).catch(() => {});
+        return;
+      }
+      if (i.isStringSelectMenu() && i.customId === 'rr:pick' && i.guild && i.member) {
+        const member = i.member as GuildMember;
+        const added: string[] = [];
+        const removed: string[] = [];
+        for (const id of i.values.slice(0, 5)) {
+          const role = i.guild.roles.cache.get(id);
+          if (!role || role.position >= i.guild.members.me!.roles.highest.position) continue;
+          if (member.roles.cache.has(id)) {
+            await member.roles.remove(role).then(() => removed.push(role.name)).catch(() => {});
+          } else {
+            await member.roles.add(role).then(() => added.push(role.name)).catch(() => {});
+          }
+        }
+        const parts: string[] = [];
+        if (added.length) parts.push('ajoute : ' + added.join(', '));
+        if (removed.length) parts.push('retire : ' + removed.join(', '));
+        await i.reply({ content: parts.length ? parts.join(' - ') : 'Aucun changement possible.', ephemeral: true }).catch(() => {});
         return;
       }
       if (i.isUserSelectMenu() && i.customId === 'mod:target' && i.guild && i.member) {
@@ -915,6 +939,12 @@ export class BotRunner {
         await i.reply(self.modPanelPayload()).catch(() => {});
         return;
       }
+      if (cmd.name === 'rolemenu' && i.guild) {
+        const menu = self.roleMenuPayload(i.guild);
+        if (menu && i.channel && 'send' in i.channel) await (i.channel as any).send(menu).catch(() => {});
+        await i.reply({ content: 'Menu de roles publie.', ephemeral: true }).catch(() => {});
+        return;
+      }
       if (cmd.name === 'aide' || cmd.name === 'help') {
         const p = i.options.data.filter((o) => o.type === 3).map((o) => String(o.value));
         const payload = await self.helpPayload(bot, i.guild, i.member as GuildMember | null, p[0], Number(p[1] ?? 0)).catch(() => null);
@@ -969,6 +999,24 @@ export class BotRunner {
       components: [new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(
         new UserSelectMenuBuilder().setCustomId('mod:target').setPlaceholder('Choisir un membre').setMinValues(1).setMaxValues(1),
       )],
+    };
+  }
+
+  private roleMenuPayload(guild: Guild) {
+    const roles = guild.roles.cache
+      .filter((r) => r.id !== guild.id && !r.managed && r.name !== '@everyone')
+      .sort((a, b) => b.position - a.position)
+      .first(25);
+    if (!roles.length) return null;
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId('rr:pick')
+      .setPlaceholder('Choisir un role')
+      .setMinValues(1)
+      .setMaxValues(Math.min(roles.length, 5))
+      .addOptions(roles.map((r) => ({ label: r.name.slice(0, 100), value: r.id })));
+    return {
+      embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Roles').setDescription('Choisis un ou plusieurs roles pour les recevoir, ou pour les retirer.')],
+      components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
     };
   }
 
