@@ -30,22 +30,22 @@ function add(name: string, category: string, description: string, run: Command['
 
 /* ---------------- conversions ---------------- */
 const CONV: Array<[string, string, string, number, string]> = [
-  ['celsius-fahrenheit', 'C vers F', 'Convertit des degres Celsius en Fahrenheit.', 9 / 5, ' F'],
-  ['fahrenheit-celsius', 'F vers C', 'Convertit des degres Fahrenheit en Celsius.', 5 / 9, ' C'],
-  ['km-miles', 'km vers miles', 'Convertit des kilometres en miles.', 0.621371, ' miles'],
-  ['miles-km', 'miles vers km', 'Convertit des miles en kilometres.', 1.609344, ' km'],
+  ['celsius-fahrenheit', 'C vers F', 'Convertit des degrés Celsius en Fahrenheit.', 9 / 5, ' F'],
+  ['fahrenheit-celsius', 'F vers C', 'Convertit des degrés Fahrenheit en Celsius.', 5 / 9, ' C'],
+  ['km-miles', 'km vers miles', 'Convertit des kilomètrès en miles.', 0.621371, ' miles'],
+  ['miles-km', 'miles vers km', 'Convertit des miles en kilomètrès.', 1.609344, ' km'],
   ['kg-livres', 'kg vers livres', 'Convertit des kilos en livres.', 2.204623, ' lb'],
   ['livres-kg', 'livres vers kg', 'Convertit des livres en kilos.', 0.453592, ' kg'],
   ['cm-pouces', 'cm vers pouces', 'Convertit des centimetres en pouces.', 0.393701, ' in'],
   ['pouces-cm', 'pouces vers cm', 'Convertit des pouces en centimetres.', 2.54, ' cm'],
-  ['metres-pieds', 'm vers pieds', 'Convertit des metres en pieds.', 3.28084, ' ft'],
-  ['pieds-metres', 'pieds vers m', 'Convertit des pieds en metres.', 0.3048, ' m'],
+  ['mètrès-pieds', 'm vers pieds', 'Convertit des mètrès en pieds.', 3.28084, ' ft'],
+  ['pieds-mètrès', 'pieds vers m', 'Convertit des pieds en mètrès.', 0.3048, ' m'],
   ['litres-gallons', 'L vers gal', 'Convertit des litres en gallons US.', 0.264172, ' gal'],
   ['gallons-litres', 'gal vers L', 'Convertit des gallons US en litres.', 3.785412, ' L'],
   ['kmh-mph', 'km/h vers mph', 'Convertit des km/h en miles par heure.', 0.621371, ' mph'],
   ['mph-kmh', 'mph vers km/h', 'Convertit des miles par heure en km/h.', 1.609344, ' km/h'],
-  ['m2-pieds2', 'm2 vers ft2', 'Convertit des metres carres en pieds carres.', 10.7639, ' ft2'],
-  ['pieds2-m2', 'ft2 vers m2', 'Convertit des pieds carres en metres carres.', 0.092903, ' m2'],
+  ['m2-pieds2', 'm2 vers ft2', 'Convertit des mètrès carres en pieds carres.', 10.7639, ' ft2'],
+  ['pieds2-m2', 'ft2 vers m2', 'Convertit des pieds carres en mètrès carres.', 0.092903, ' m2'],
   ['hectares-acres', 'ha vers acres', 'Convertit des hectares en acres.', 2.471054, ' acres'],
   ['acres-hectares', 'acres vers ha', 'Convertit des acres en hectares.', 0.404686, ' ha'],
   ['grammes-onces', 'g vers oz', 'Convertit des grammes en onces.', 0.035274, ' oz'],
@@ -55,7 +55,7 @@ const CONV: Array<[string, string, string, number, string]> = [
   ['jours-heures', 'j vers h', 'Convertit des jours en heures.', 24, ' h'],
   ['semaines-jours', 'sem vers j', 'Convertit des semaines en jours.', 7, ' j'],
   ['mois-jours', 'mois vers j', 'Convertit des mois moyens en jours.', 30.4375, ' j'],
-  ['ans-jours', 'ans vers j', 'Convertit des annees en jours.', 365.25, ' j'],
+  ['ans-jours', 'ans vers j', 'Convertit des années en jours.', 365.25, ' j'],
   ['noeuds-kmh', 'noeuds vers km/h', 'Convertit des noeuds en km/h.', 1.852, ' km/h'],
   ['octets-ko', 'o vers Ko', 'Convertit des octets en kilooctets.', 1 / 1024, ' Ko'],
   ['ko-mo', 'Ko vers Mo', 'Convertit des kilooctets en megaoctets.', 1 / 1024, ' Mo'],
@@ -76,7 +76,7 @@ const TXT: Array<[string, string, (s: string) => string]> = [
   ['retourne', 'Ecirt un texte a l envers.', (s) => Array.from(s).reverse().join('')],
   ['maj-initiale', 'Met une majuscule a chaque mot.', (s) => s.replace(/\S+/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase())],
   ['url-slug', 'Transforme un titre en lien propre.', (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')],
-  ['compte-mots', 'Compte les mots et caracteres.', (s) => (s.trim().match(/\S+/g) || []).length + ' mots, ' + s.length + ' caracteres'],
+  ['compte-mots', 'Compte les mots et caractères.', (s) => (s.trim().match(/\S+/g) || []).length + ' mots, ' + s.length + ' caractères'],
   ['compte-voyelles', 'Compte les voyelles.', (s) => (s.match(/[aeiouyàâéêëîïôöùûü]/gi) || []).length + ' voyelles'],
   ['palindrome', 'Verifie si le texte se lit dans les deux sens.', (s) => { const c = s.toLowerCase().replace(/[^a-z0-9]/g, ''); return c === Array.from(c).reverse().join('') ? 'Oui, palindrome.' : 'Non, pas un palindrome.'; }],
   ['lettres-triees', 'Trie les lettres.', (s) => Array.from(s).sort().join('')],
@@ -104,13 +104,13 @@ const TXT: Array<[string, string, (s: string) => string]> = [
 for (const [name, desc, f] of TXT) {
   add(name, U, desc, async (ctx) => {
     const v = text(ctx);
-    if (!v) return { title: 'Texte manquant', description: 'Ecris un texte apres la commande.' };
+    if (!v) return { title: 'Texte manquant', description: 'Ecris un texte après la commande.' };
     try { return { title: name, description: cut(f(v)) }; }
     catch { return { title: 'Texte non traite', description: 'Essaie avec un texte plus simple.' }; }
   }, { options: [{ name: 'texte', description: 'Texte a traiter', type: 'string', required: true }] });
 }
 
-/* ---------------- aleatoire et jeux ---------------- */
+/* ---------------- aléatoire et jeux ---------------- */
 const rnd = (n: number) => Math.floor(Math.random() * n);
 add('de', J, 'Lance un de a six faces.', async () => ({ title: 'De', description: 'Tu obtiens ' + (1 + rnd(6)) + '.' }));
 add('de20', J, 'Lance un de a vingt faces.', async () => ({ title: 'De 20', description: 'Tu obtiens ' + (1 + rnd(20)) + '.' }));
@@ -125,13 +125,13 @@ add('choix', J, 'Choisit une option au hasard.', async (ctx) => {
   if (o.length < 2) return { title: 'Deux options minimum', description: 'Separe les options par une barre : !choix pizza | sushi' };
   return { title: 'Choix', description: o[rnd(o.length)] };
 });
-add('melange', J, 'Melange une liste.', async (ctx) => {
+add('mélange', J, 'Melange une liste.', async (ctx) => {
   const o = text(ctx).split(/[|;]/).map((x) => x.trim()).filter(Boolean);
   if (o.length < 2) return { title: 'Liste trop courte', description: 'Separe les elements par une barre.' };
   for (let i = o.length - 1; i > 0; i--) { const j = rnd(i + 1); [o[i], o[j]] = [o[j]!, o[i]!]; }
   return { title: 'Liste melangee', description: o.join(' - ') };
 });
-add('equipe', J, 'Separe une liste en deux equipes.', async (ctx) => {
+add('équipe', J, 'Separe une liste en deux équipes.', async (ctx) => {
   const o = text(ctx).split(/[|;]/).map((x) => x.trim()).filter(Boolean);
   if (o.length < 2) return { title: 'Liste trop courte', description: 'Separe les joueurs par une barre.' };
   for (let i = o.length - 1; i > 0; i--) { const j = rnd(i + 1); [o[i], o[j]] = [o[j]!, o[i]!]; }
@@ -160,7 +160,7 @@ add('roue', J, 'Tourne une roue de couleurs.', async () => ({ title: 'Roue', des
 add('devine', J, 'Le bot devine un nombre entre 1 et 10.', async () => ({ title: 'Devine', description: 'Je pense a ' + (1 + rnd(10)) + '.' }));
 add('citation', J, 'Affiche une citation.', async () => ({ title: 'Citation', description: ['Le succes est la somme de petits efforts repetes.', 'Ce qui compte ne peut pas toujours etre compte.', 'La simplicite est la sophistication supreme.', 'Un long voyage commence par un premier pas.'][rnd(4)] }));
 add('horoscope', J, 'Horoscope du jour, pour rire.', async () => ({ title: 'Horoscope', description: 'Les astres disent : ' + ['journee productive', 'attention aux details', 'bonne nouvelle en vue', 'prends ton temps', 'excellente humeur'][rnd(5)] + '.' }));
-add('blague', J, 'Raconte une blague courte.', async () => ({ title: 'Blague', description: ['Pourquoi les plongeurs plongent-ils en arriere ? Sinon ils tombent dans le bateau.', 'Que dit un ordinateur qui a froid ? J ai ferme mes fenetres.', 'Un mur et une porte discutent : la porte trouve le mur tres ferme.'][rnd(3)] }));
+add('blague', J, 'Raconte une blague courte.', async () => ({ title: 'Blague', description: ['Pourquoi les plongeurs plongent-ils en arriere ? Sinon ils tombent dans le bateau.', 'Que dit un ordinateur qui a froid ? J ai ferme mes fenetres.', 'Un mur et une porte discutent : la porte trouve le mur très ferme.'][rnd(3)] }));
 add('8ball', J, 'Repond a une question fermee.', async (ctx) => {
   if (!text(ctx)) return { title: 'Pose une question', description: 'Exemple : !8ball vais-je gagner ?' };
   return { title: 'Reponse', description: ['Oui.', 'Non.', 'Peut-etre.', 'Sans aucun doute.', 'Je ne pense pas.', 'Demande plus tard.'][rnd(6)] };
@@ -180,7 +180,7 @@ add('serveurinfo', S, 'Fiche complete du serveur.', async (ctx) => {
 });
 add('membres', S, 'Nombre de membres du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Membres', description: g.memberCount + ' membres sur ' + g.name } : { title: 'Serveur uniquement', description: '-' }; });
 add('boosts', S, 'Etat des boosts du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Boosts', description: g.premiumSubscriptionCount + ' boosts, niveau ' + g.premiumTier } : { title: 'Serveur uniquement', description: '-' }; });
-add('proprietaire', S, 'Donne le proprietaire du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Proprietaire', description: '<@' + g.ownerId + '>' } : { title: 'Serveur uniquement', description: '-' }; });
+add('propriétaire', S, 'Donne le propriétaire du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Proprietaire', description: '<@' + g.ownerId + '>' } : { title: 'Serveur uniquement', description: '-' }; });
 add('salons', S, 'Liste les salons textuels.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const c = [...g.channels.cache.values()].filter((x: any) => x.type === 0).slice(0, 40).map((x: any) => '<#' + x.id + '>');
@@ -218,7 +218,20 @@ add('botinfo', S, 'Etat du bot qui te repond.', async (ctx) => ({ title: ctx.bot
 ] }));
 add('uptime', S, 'Depuis combien de temps le bot tourne.', async (ctx) => ({ title: 'Uptime', description: Math.round(ctx.uptimeSec / 60) + ' minutes.' }));
 add('latence', S, 'Latence actuelle du bot.', async (ctx) => ({ title: 'Latence', description: ctx.pingMs + ' ms.' }));
-add('version', S, 'Version du bot.', async () => ({ title: 'Version', description: 'Nomite 1.0 - socle de gestion.' }));
+add('version', S, 'Version du bot et notes de version.', async (ctx) => {
+  const { VERSION, CHANGELOG } = await import('./changelog');
+  const notes = CHANGELOG[0]!;
+  return {
+    title: 'Nomite ' + VERSION + ' · ' + notes.titre,
+    description: notes.points.map((p) => '• ' + p).join('\n'),
+    fields: [
+      { name: 'Etat', value: ctx.guildCount + ' serveur(s) · ' + ctx.pingMs + ' ms · ' + Math.round(ctx.uptimeSec / 60) + ' min', inline: true },
+      { name: 'Licence', value: ctx.licence + ' (' + ctx.plan + ')', inline: true },
+      { name: 'Historique', value: CHANGELOG.slice(1, 4).map((r) => r.version + ' · ' + r.titre).join('\n') || 'premiere version', inline: false },
+    ],
+    footer: 'Notes de version · ' + notes.date,
+  };
+}, { alias: ['changelog', 'nouveautes'], options: [] });
 add('heure', U, 'Heure du serveur.', async () => ({ title: 'Heure', description: new Date().toLocaleTimeString('fr-FR') }));
 add('date', U, 'Date du jour.', async () => ({ title: 'Date', description: new Date().toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }));
 add('timestamp', U, 'Convertit une date en timestamp Discord.', async (ctx) => {
@@ -573,7 +586,7 @@ add('salon-temporaire', AD, 'Cree un salon vocal temporaire.', async (ctx) => {
 add('stats-messages', AC, 'Classement des membres les plus actifs.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const rows = await prisma.level.findMany({ where: { botId: ctx.botId, guildId: g.id }, orderBy: { messages: 'desc' }, take: 10 }).catch(() => []);
-  return { title: 'Membres les plus actifs', description: rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - ' + r.messages + ' messages').join('\n') || 'Pas encore de donnees.' };
+  return { title: 'Membres les plus actifs', description: rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - ' + r.messages + ' messages').join('\n') || 'Pas encore de données.' };
 });
 add('niveau', AC, 'Affiche ton niveau.', async (ctx) => {
   const g = guild(ctx); if (!g || !ctx.member) return { title: 'Serveur uniquement', description: '-' };
@@ -584,7 +597,7 @@ add('niveau', AC, 'Affiche ton niveau.', async (ctx) => {
 add('classement', AC, 'Classement XP du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const rows = await prisma.level.findMany({ where: { botId: ctx.botId, guildId: g.id }, orderBy: { xp: 'desc' }, take: 10 }).catch(() => []);
-  return { title: 'Classement', description: rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - ' + r.xp + ' XP').join('\n') || 'Pas encore de donnees.' };
+  return { title: 'Classement', description: rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - ' + r.xp + ' XP').join('\n') || 'Pas encore de données.' };
 });
 add('bienvenue-test', 'Accueil', 'Teste le message de bienvenue sur toi.', async (ctx) => {
   const g = guild(ctx); const m = member(ctx);
@@ -600,11 +613,11 @@ add('licence-info', 'Owner', 'Affiche la licence et le plan du bot.', async (ctx
 
 export const EXTRA_PACKS: Command[] = OUT;
 
-/* ---------------- deuxieme vague : conversions et outils ---------------- */
+/* ---------------- deuxième vague : conversions et outils ---------------- */
 const CONV2: Array<[string, string, number, string]> = [
-  ['toises-metres', 'toises en metres', 1.949, ' m'], ['lieues-km', 'lieues en km', 4.828, ' km'],
+  ['toises-mètrès', 'toises en mètrès', 1.949, ' m'], ['lieues-km', 'lieues en km', 4.828, ' km'],
   ['pieds-pouces', 'pieds en pouces', 12, ' in'], ['pouces-pieds', 'pouces en pieds', 1 / 12, ' ft'],
-  ['yards-metres', 'yards en metres', 0.9144, ' m'], ['metres-yards', 'metres en yards', 1.09361, ' yd'],
+  ['yards-mètrès', 'yards en mètrès', 0.9144, ' m'], ['mètrès-yards', 'mètrès en yards', 1.09361, ' yd'],
   ['milles-marins-km', 'milles marins en km', 1.852, ' km'], ['km-milles-marins', 'km en milles marins', 0.539957, ' nmi'],
   ['stones-kg', 'stones en kg', 6.35029, ' kg'], ['kg-stones', 'kg en stones', 0.157473, ' st'],
   ['tonnes-kg', 'tonnes en kg', 1000, ' kg'], ['quintaux-kg', 'quintaux en kg', 100, ' kg'],
@@ -613,10 +626,10 @@ const CONV2: Array<[string, string, number, string]> = [
   ['tasses-ml', 'tasses US en ml', 236.588, ' ml'], ['cuilleres-ml', 'cuilleres a soupe en ml', 14.7868, ' ml'],
   ['secondes-minutes', 'secondes en minutes', 1 / 60, ' min'], ['secondes-heures', 'secondes en heures', 1 / 3600, ' h'],
   ['millisecondes-secondes', 'ms en secondes', 1 / 1000, ' s'], ['jours-semaines', 'jours en semaines', 1 / 7, ' sem'],
-  ['jours-mois', 'jours en mois', 1 / 30.4375, ' mois'], ['jours-ans', 'jours en annees', 1 / 365.25, ' ans'],
+  ['jours-mois', 'jours en mois', 1 / 30.4375, ' mois'], ['jours-ans', 'jours en années', 1 / 365.25, ' ans'],
   ['bits-octets', 'bits en octets', 1 / 8, ' o'], ['ko-o', 'Ko en octets', 1024, ' o'],
   ['go-to', 'Go en To', 1 / 1024, ' To'], ['to-go', 'To en Go', 1024, ' Go'],
-  ['radians-degres', 'radians en degres', 57.2958, ' deg'], ['degres-radians', 'degres en radians', 0.0174533, ' rad'],
+  ['radians-degrés', 'radians en degrés', 57.2958, ' deg'], ['degrés-radians', 'degrés en radians', 0.0174533, ' rad'],
   ['bars-psi', 'bars en psi', 14.5038, ' psi'], ['psi-bars', 'psi en bars', 0.0689476, ' bar'],
   ['chevaux-kw', 'chevaux en kW', 0.735499, ' kW'], ['kw-chevaux', 'kW en chevaux', 1.35962, ' ch'],
   ['calories-joules', 'calories en joules', 4.184, ' J'], ['kwh-mj', 'kWh en MJ', 3.6, ' MJ'],
@@ -643,7 +656,7 @@ const DOCS: Array<[string, string, string, string]> = [
   ['premium', 'Owner', 'Ce que contient l offre premium.', 'Modules avances, sauvegardes, connecteurs, priorite de support.'],
   ['invitation-bot', 'Owner', 'Comment inviter le bot.', 'Utilise le lien d invitation de la fiche bot du panneau, avec les permissions recommandees.'],
   ['permissions-recommandees', 'Owner', 'Permissions a donner au bot.', 'Gerer les roles, les salons, les messages, expulser et bannir, mode lent, gerer le serveur.'],
-  ['securite-compte', 'Outils', 'Proteger son compte Discord.', 'Active la double authentification, ne partage jamais ton token, mefie-toi des liens de cadeau.'],
+  ['sécurité-compte', 'Outils', 'Proteger son compte Discord.', 'Active la double authentification, ne partage jamais ton token, mefie-toi des liens de cadeau.'],
   ['regles-automod', 'Automod', 'Comment fonctionne l automod.', 'Invitations et liens bloques selon la configuration, seuil de mentions, mots interdits, roles exemptes.'],
   ['regles-antiraid', 'Automod', 'Comment fonctionne l antiraid.', 'Au-dela du seuil d arrivees par minute, les nouveaux comptes sont signales dans le salon de journal.'],
   ['guide-roles', 'Administration', 'Conseils pour organiser les roles.', 'Un role par niveau hierarchique, des couleurs lisibles, jamais de role d administration cumule sans raison.'],
@@ -660,16 +673,16 @@ const FUN2: Array<[string, string, () => string]> = [
   ['citation2', 'Autre citation.', () => ['La discipline pese grammes, le regret pese tonnes.', 'Fais simple, fais juste, fais-le maintenant.'][rnd(2)]],
   ['defi', 'Un defi pour le serveur.', () => 'Defi du jour : ecris un message sans faute dans le salon general.'],
   ['punition', 'Une punition ludique.', () => 'Punition : changer de pseudo pendant une heure.'],
-  ['couleur', 'Couleur aleatoire.', () => '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0')],
-  ['emoji', 'Emoji aleatoire.', () => ['🔥', '🎉', '🚀', '🌊', '🍀', '⚡'][rnd(6)]!],
+  ['couleur', 'Couleur aléatoire.', () => '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0')],
+  ['emoji', 'Emoji aléatoire.', () => ['🔥', '🎉', '🚀', '🌊', '🍀', '⚡'][rnd(6)]!],
   ['animal', 'Animal totem.', () => ['loup', 'renard', 'aigle', 'dauphin', 'panda', 'tigre'][rnd(6)]!],
-  ['prenom', 'Prenom aleatoire.', () => ['Alex', 'Sam', 'Noa', 'Charlie', 'Lou', 'Camille'][rnd(6)]!],
+  ['prenom', 'Prenom aléatoire.', () => ['Alex', 'Sam', 'Noa', 'Charlie', 'Lou', 'Camille'][rnd(6)]!],
   ['pays', 'Pays au hasard.', () => ['Japon', 'Bresil', 'Norvege', 'Maroc', 'Canada', 'Italie'][rnd(6)]!],
   ['film', 'Film au hasard.', () => ['Inception', 'Le Prestige', 'Interstellar', 'Whiplash', 'Parasite'][rnd(5)]!],
   ['livre', 'Livre au hasard.', () => ['Dune', 'Sapiens', 'Le Petit Prince', '1984'][rnd(4)]!],
   ['musique', 'Style musical au hasard.', () => ['jazz', 'rock', 'electro', 'classique', 'rap'][rnd(5)]!],
-  ['nom-de-code', 'Nom de code aleatoire.', () => ['Faucon 12', 'Echo 7', 'Onyx 3', 'Vega 9'][rnd(4)]!],
-  ['equipe-nom', 'Nom d equipe aleatoire.', () => ['Les Faucons', 'Les Titans', 'Les Renards', 'Les Cometes'][rnd(4)]!],
+  ['nom-de-code', 'Nom de code aléatoire.', () => ['Faucon 12', 'Echo 7', 'Onyx 3', 'Vega 9'][rnd(4)]!],
+  ['équipe-nom', 'Nom d équipe aléatoire.', () => ['Les Faucons', 'Les Titans', 'Les Renards', 'Les Cometes'][rnd(4)]!],
   ['dé', 'Alias de de.', () => 'De lance : ' + (1 + rnd(6))],
   ['double-de', 'Deux des.', () => { const a = 1 + rnd(6), b = 1 + rnd(6); return a + ' et ' + b; }],
   ['triple-de', 'Trois des.', () => { const a = 1 + rnd(6), b = 1 + rnd(6), c = 1 + rnd(6); return a + ', ' + b + ', ' + c; }],
@@ -677,8 +690,8 @@ const FUN2: Array<[string, string, () => string]> = [
   ['carte-rouge', 'Carte de jeu rouge.', () => 'Dame de coeur'],
   ['lancer', 'Lance un objet virtuel.', () => 'Tu lances un de et obtiens ' + (1 + rnd(6)) + '.'],
   ['pari', 'Pari virtuel sans argent reel.', () => 'Pari simule : ' + (rnd(2) ? 'gagne' : 'perdu') + '.'],
-  ['note', 'Note aleatoire sur 20.', () => (Math.round(Math.random() * 200) / 10) + '/20'],
-  ['avis', 'Avis aleatoire.', () => ['Excellent', 'Tres bien', 'Bien', 'Moyen', 'A revoir'][rnd(5)]!],
+  ['note', 'Note aléatoire sur 20.', () => (Math.round(Math.random() * 200) / 10) + '/20'],
+  ['avis', 'Avis aléatoire.', () => ['Excellent', 'Tres bien', 'Bien', 'Moyen', 'A revoir'][rnd(5)]!],
   ['humeur', 'Humeur du bot.', () => ['de bonne humeur', 'concentre', 'fatigue', 'pret a aider'][rnd(4)]!],
   ['boost-idee', 'Idee de boost serveur.', () => 'Organise une soiree jeux dans un salon vocal.'],
   ['conseil', 'Conseil du jour.', () => 'Reponds aux nouveaux membres dans les 24 h, la retention grimpe.'],
@@ -696,7 +709,7 @@ add('hash', U, 'Calcule une empreinte SHA-256.', async (ctx) => {
   const { createHash } = await import('node:crypto');
   return { title: 'SHA-256', description: createHash('sha256').update(v).digest('hex') };
 });
-add('aleatoire', U, 'Nombre aleatoire entre deux bornes.', async (ctx) => {
+add('aléatoire', U, 'Nombre aléatoire entre deux bornes.', async (ctx) => {
   const a = num(ctx, 0) || 1, b = num(ctx, 1) || 100;
   return { title: 'Nombre', description: String(Math.min(a, b) + rnd(Math.abs(b - a) + 1)) };
 });
@@ -744,9 +757,9 @@ const QUICK: Array<[string, string, string, string]> = [
   ['roles-reaction', 'Administration', 'Comment fonctionnent les roles a reaction.', 'Publication d un menu de roles, un clic ajoute ou retire le role, un role par menu.'],
   ['rolemenu-aide', 'Administration', 'Aide sur les menus de roles.', 'Publie le menu dans le salon dedie, verifie que le bot peut gerer les roles.'],
   ['licence-verifier', 'Owner', 'Comment verifier une licence.', 'Onglet Licences du panneau puis Etat du bot, la cle et le plan sont affiches.'],
-  ['plan-changer', 'Owner', 'Comment changer de plan.', 'Onglet Licences, bouton de changement de plan, confirmation par le proprietaire.'],
+  ['plan-changer', 'Owner', 'Comment changer de plan.', 'Onglet Licences, bouton de changement de plan, confirmation par le propriétaire.'],
   ['sauvegarde', 'Owner', 'Comment sauvegarder la configuration.', 'Onglet Deploiement, export JSON de la configuration du serveur.'],
-  ['restaurer', 'Owner', 'Comment restaurer une sauvegarde.', 'Import du fichier JSON depuis l onglet Deploiement, verification apres import.'],
+  ['restaurer', 'Owner', 'Comment restaurer une sauvegarde.', 'Import du fichier JSON depuis l onglet Deploiement, verification après import.'],
   ['connecteur', 'Owner', 'A quoi servent les connecteurs.', 'Relier le bot a un service externe pour les annonces et les statistiques.'],
   ['statistiques', 'Serveur', 'Quelles statistiques sont suivies.', 'Membres, messages, tickets, sanctions, activite sur 24 h.'],
   ['etat-modules', 'Administration', 'Quels modules sont actifs.', 'Onglet Modules du panneau, chaque module peut etre coupe independamment.'],
@@ -761,7 +774,7 @@ const QUICK: Array<[string, string, string, string]> = [
   ['aide-roles-temp', 'Administration', 'Aide sur les roles temporaires.', 'Role, duree en minutes, retrait automatique a l echeance.'],
   ['aide-vocal', 'Serveur', 'Aide sur les salons vocaux.', 'Salons temporaires crees a la demande, suppression quand le salon se vide.'],
   ['aide-economie', 'Jeux', 'Aide sur l economie virtuelle.', 'Monnaie virtuelle, boutique, transferts entre membres, sans argent reel.'],
-  ['aide-giveaway', 'Jeux', 'Aide sur les tirages.', 'Creation d un tirage avec duree et gagnants, tirage aleatoire verifiable.'],
+  ['aide-giveaway', 'Jeux', 'Aide sur les tirages.', 'Creation d un tirage avec duree et gagnants, tirage aléatoire verifiable.'],
   ['aide-sondages', 'Jeux', 'Aide sur les sondages.', 'Question, options, duree, resultat affiche a la fin.'],
   ['aide-annonces', 'Administration', 'Aide sur les annonces.', 'Texte, salon cible, mention optionnelle, confirmation avant envoi.'],
   ['aide-modmail', 'Tickets', 'Aide sur le modmail.', 'Les messages prives des membres arrivent dans un fil dedie au staff.'],

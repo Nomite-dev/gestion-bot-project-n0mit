@@ -191,7 +191,7 @@ export const COMMANDS: Command[] = [
     options: [{ name: 'prefixe', description: 'Nouveau prefixe, par exemple ! ou .', type: 'string', required: true }],
     run: async (ctx, t) => {
       const p = String(t?.value ?? ctx.args[0] ?? '').trim();
-      if (!p || p.length > 3) return { title: 'Prefixe', description: 'Choisis un prefixe de 1 a 3 caracteres.' };
+      if (!p || p.length > 3) return { title: 'Prefixe', description: 'Choisis un prefixe de 1 a 3 caractères.' };
       return { title: 'Prefixe', description: 'Nouveau prefixe : ' + p, fields: [{ name: 'astuce', value: 'Les commandes slash restent disponibles.' }] };
     },
   },
@@ -946,7 +946,7 @@ export const COMMANDS: Command[] = [
 
   {
     name: 'config',
-    alias: ['parametres', 'settings', 'reglages'],
+    alias: ['paramètres', 'settings', 'réglages'],
     category: CAT.admin,
     description: 'Ouvre le menu de configuration du serveur.',
     permission: PermissionFlagsBits.ManageGuild,
