@@ -17,6 +17,7 @@ interface RunningBot {
   plan: string;
 }
 
+let giveawayTimer: ReturnType<typeof setInterval> | null = null;
 const prefixCache = new Map<string, string>();
 const automodCache = new Map<string, { automod: boolean; at: number }>();
 const moduleCache = new Map<string, { on: boolean; at: number }>();
@@ -430,6 +431,11 @@ export class BotRunner {
     };
     void sweepTempRoles();
     setInterval(() => { void sweepTempRoles(); }, 120000);
+
+    if (!giveawayTimer) {
+      giveawayTimer = setInterval(() => { void this.endGiveaways().catch(() => {}); }, 60000);
+      void this.endGiveaways().catch(() => {});
+    }
 
     client.on(Events.GuildCreate, async (guild: Guild) => {
       try {
