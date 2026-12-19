@@ -55,10 +55,10 @@ export interface Command {
 }
 
 export const CAT = {
-  util: 'Utilité',
-  mod: 'Modération',
+  util: 'Utilite',
+  mod: 'Moderation',
   admin: 'Administration',
-  owner: 'Propriétaire',
+  owner: 'Owner',
   fun: 'Jeux',
 };
 
@@ -256,7 +256,7 @@ export const COMMANDS: Command[] = [
     description: 'Bannit un membre du serveur.',
     permission: PermissionFlagsBits.BanMembers,
     options: [
-      { name: 'membre', description: 'Membre a bannir', type: 'member', required: true },
+      { name: 'membre', description: 'Membre à bannir', type: 'member', required: true },
       { name: 'raison', description: 'Raison du bannissement', type: 'string' },
     ],
     run: async (ctx, target) => {
@@ -319,7 +319,7 @@ export const COMMANDS: Command[] = [
     description: 'Ajoute un avertissement à un membre.',
     permission: PermissionFlagsBits.ModerateMembers,
     options: [
-      { name: 'membre', description: 'Membre a avertir', type: 'member', required: true },
+      { name: 'membre', description: 'Membre à avertir', type: 'member', required: true },
       { name: 'raison', description: 'Raison de l’avertissement', type: 'string' },
     ],
     run: async (ctx, target) => {
@@ -1203,8 +1203,11 @@ export function polishFr(text: string): string {
 
 /** Met une majuscule initiale à un titre ou un nom de champ, sans toucher aux sigles. */
 export function capFirst(text: string): string {
-  const t = polishFr(text).replace(/:$/, '');
-  return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  let t = polishFr(text).replace(/:$/, '');
+  if (!t) return t;
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  for (const [re, rep] of FR_WORDS) t = t.replace(re, (m) => (m.charAt(0) === m.charAt(0).toUpperCase() && m.charAt(0) !== m.charAt(0).toLowerCase() ? rep.charAt(0).toUpperCase() + rep.slice(1) : rep));
+  return t;
 }
 
 export function toEmbed(spec: EmbedSpec, color = 0x2f62f0): EmbedBuilder {
