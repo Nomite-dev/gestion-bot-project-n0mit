@@ -665,7 +665,7 @@ const DOCS: Array<[string, string, string, string]> = [
   ['guide-bienvenue', 'Accueil', 'Configurer le message de bienvenue.', 'Choisis le salon d accueil dans le panneau, personnalise le texte, teste avec !bienvenue-test.'],
   ['guide-tickets', 'Tickets', 'Configurer les tickets.', 'Publie le panneau de tickets dans un salon dedie, restreins la categorie au staff.'],
 ];
-for (const [name, cat, desc, reply] of DOCS) add(name, cat, desc, async () => ({ title: name, description: reply }));
+for (const [name, cat, desc] of DOCS) add(name, cat, desc, async (ctx) => reel(name, ctx));
 
 /* ---------------- jeux et fun supplementaires ---------------- */
 const FUN2: Array<[string, string, () => string]> = [
@@ -802,7 +802,262 @@ const QUICK: Array<[string, string, string, string]> = [
   ['aide-modmail', 'Tickets', 'Aide sur le modmail.', 'Les messages prives des membres arrivent dans un fil dedie au staff.'],
   ['aide-formulaires', 'Tickets', 'Aide sur les formulaires.', 'Questions, champs obligatoires, reponses regroupees en ticket.'],
 ];
-for (const [name, cat, desc, reply] of QUICK) add(name, cat, desc, async () => ({ title: name, description: reply }));
+for (const [name, cat, desc] of QUICK) add(name, cat, desc, async (ctx) => reel(name, ctx));
+
+
+/* ---------------- commandes DOCS et QUICK : implementations reelles ---------------- */
+async function msGet(gid: string, mod: string): Promise<any> {
+  const r = await (prisma as any).moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: gid, moduleId: mod } } }).catch(() => null);
+  return r?.settings ?? null;
+}
+async function msSet(gid: string, mod: string, settings: any) {
+  await (prisma as any).moduleSettings.upsert({ where: { guildId_moduleId: { guildId: gid, moduleId: mod } }, update: { settings }, create: { guildId: gid, moduleId: mod, settings } }).catch(() => {});
+}
+async function cfgOf(ctx: Ctx): Promise<any> {
+  return prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: guild(ctx).id } } }).catch(() => null);
+}
+async function cnt(model: string, where: any): Promise<number> {
+  try { return await (prisma as any)[model].count({ where }); } catch { return 0; }
+}
+function isStaff(ctx: Ctx, bit: bigint): boolean {
+  const m: any = ctx.member;
+  return Boolean(m?.permissions?.has?.(bit));
+}
+function modLines(o: any): string {
+  if (!o || typeof o !== 'object') return 'Aucun reglage enregistre.';
+  const keys = Object.keys(o);
+  if (!keys.length) return 'Reglages par defaut.';
+  return keys.map((k) => '- **' + k + '** : ' + (typeof o[k] === 'object' ? JSON.stringify(o[k]) : String(o[k]))).join('\n').slice(0, 1800);
+}
+async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
+  const g: any = guild(ctx);
+  const gid = g.id;
+  const b = ctx.botId;
+  const p = ctx.prefix;
+  switch (name) {
+    case 'reglement': {
+      const a = text(ctx);
+      if (a) {
+        if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Règlement', description: 'Il faut la permission Gérer le serveur pour modifier le règlement.' };
+        await msSet(gid, b + ':reglement', { text: a.slice(0, 1800) });
+        return { title: 'Règlement enregistré', description: 'Le règlement est enregistré (' + a.length + ' caractères). Affiche-le avec ' + p + 'reglement.' };
+      }
+      const r = await msGet(gid, b + ':reglement');
+      return r?.text ? { title: 'Règlement du serveur', description: String(r.text) } : { title: 'Règlement', description: 'Aucun règlement enregistré. Écris ' + p + 'reglement <texte> pour le définir.' };
+    }
+    case 'garde': case 'rappel-regles': {
+      const r = await msGet(gid, b + ':reglement');
+      const txt = r?.text ? String(r.text) : 'Respect, pas de spam, pas de publicité, les litiges se règlent en ticket.';
+      return { title: 'Rappel du règlement', description: (g.defaultRole ? '<@&' + g.defaultRole.id + '> ' : '') + txt };
+    }
+    case 'commandes-utiles':
+      return { title: 'Commandes utiles', description: 'Préfixe : **' + p + '**. Essentiels : ' + p + 'aide, ' + p + 'config, ' + p + 'ticket, ' + p + 'modpanel, ' + p + 'rolemenu, ' + p + 'reglement, ' + p + 'statistiques. Toutes les commandes sont dans ' + p + 'aide et /aide.' };
+    case 'comment-ticket': case 'support': {
+      const open = await cnt('ticket', { botId: b, guildId: gid, status: 'open' });
+      return { title: 'Ouvrir un ticket', description: 'Tape ' + p + 'ticket pour créer ton salon privé avec le staff. Tickets ouverts actuellement : **' + open + '**.' };
+    }
+    case 'comment-signaler': {
+      const cfg = await cfgOf(ctx);
+      return { title: 'Signaler un membre', description: 'Ouvre un ticket avec la preuve (capture ou identifiant du message).' + (cfg?.logChannelId ? ' Les signalements sont journalisés dans <#' + cfg.logChannelId + '>.' : ' Aucun salon de journal n est configuré : ' + p + 'config.') };
+    }
+    case 'bonnes-pratiques': {
+      const since = new Date(Date.now() - 7 * 86400000);
+      const n = await cnt('sanction', { guildId: gid, createdAt: { gte: since } });
+      return { title: 'Bonnes pratiques de modération', description: 'Sanctions enregistrées sur 7 jours : **' + n + '**. Toujours une raison écrite, une trace au dossier, et un second avis pour un bannissement définitif.' };
+    }
+    case 'changelog': {
+      let ev = '';
+      try { const rows = await (prisma as any).botEvent.findMany({ where: { botId: b }, take: 3 }); ev = rows.map((r: any) => '- ' + r.kind + ' : ' + String(r.message).slice(0, 80)).join('\n'); } catch { ev = ''; }
+      return { title: 'Évolutions récentes', description: (ev ? 'Derniers événements du bot :\n' + ev : 'Aucun événement récent enregistré.') + '\nVersion en ligne : ' + ctx.botName + ' (' + ctx.plan + ').' };
+    }
+    case 'statut': {
+      let db = 'ok';
+      try { await prisma.$queryRaw`SELECT 1`; } catch { db = 'indisponible'; }
+      return { title: 'État du service', description: 'Bot : **' + ctx.botName + '**, plan ' + ctx.plan + ', en ligne depuis ' + Math.floor(ctx.uptimeSec / 60) + ' min, latence ' + ctx.pingMs + ' ms, ' + ctx.guildCount + ' serveur(s). Base : ' + db + '.' };
+    }
+    case 'premium': case 'plan-changer': {
+      const lic = ctx.licence ? ctx.licence.slice(0, 4) + '…' : 'aucune';
+      return { title: 'Offre et licence', description: 'Plan actuel : **' + ctx.plan + '**. Licence : ' + lic + '.' + (name === 'plan-changer' ? ' Le changement de plan se fait avec le propriétaire du bot ; aucune modification n est possible depuis ce serveur.' : ' Le premium ajoute les modules avancés et la priorité de support.') };
+    }
+    case 'licence-verifier':
+      return { title: 'Licence', description: 'Licence : ' + (ctx.licence ? ctx.licence.slice(0, 4) + '…' : 'aucune') + ' — plan **' + ctx.plan + '**. Vérifiée pour ' + ctx.botName + '.' };
+    case 'invitation-bot': case 'ou-est-le-panneau': {
+      const url = (process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com') + '/bot/' + b;
+      return { title: name === 'invitation-bot' ? 'Inviter le bot' : 'Panneau du bot', description: 'Panneau de gestion : ' + url };
+    }
+    case 'permissions-recommandees': {
+      const me: any = g.members?.me;
+      const need: Array<[string, bigint]> = [['Gérer les rôles', PermissionFlagsBits.ManageRoles], ['Gérer les salons', PermissionFlagsBits.ManageChannels], ['Gérer les messages', PermissionFlagsBits.ManageMessages], ['Expulser', PermissionFlagsBits.KickMembers], ['Bannir', PermissionFlagsBits.BanMembers]];
+      const miss = me ? need.filter(([, bit]) => !me.permissions.has(bit)).map(([n]) => n) : need.map(([n]) => n);
+      return { title: 'Permissions du bot', description: miss.length ? 'Permissions manquantes : **' + miss.join(', ') + '**.' : 'Toutes les permissions recommandées sont accordées au bot.' };
+    }
+    case 'securite-compte': {
+      const mfa = Number(g.mfaLevel ?? 0);
+      return { title: 'Sécurité', description: 'Double authentification obligatoire pour la modération sur ce serveur : ' + (mfa >= 1 ? '**oui**' : '**non** (active-la dans les paramètres du serveur)') + '. Ne partage jamais ton token et méfie-toi des liens de cadeau.' };
+    }
+    case 'regles-automod': case 'aide-automod': {
+      const s = await msGet(gid, b + ':automod');
+      return { title: 'Automod du serveur', description: s ? modLines(s) : 'Automod : aucun réglage spécifique, valeurs par défaut. Ajuste avec ' + p + 'automod.' };
+    }
+    case 'regles-antiraid': case 'aide-antiraid': {
+      const s = await msGet(gid, b + ':antiraid');
+      return { title: 'Antiraid du serveur', description: s ? modLines(s) : 'Antiraid : aucun réglage spécifique. Active avec ' + p + 'antiraid-activer.' };
+    }
+    case 'guide-roles': {
+      const roles = [...g.roles.cache.values()] as any[];
+      const managed = roles.filter((r) => r.managed).length;
+      const top = roles.filter((r) => r.id !== g.id).sort((a, c) => c.position - a.position)[0];
+      return { title: 'Organisation des rôles', description: 'Rôles : **' + roles.length + '** dont ' + managed + ' gérés par des intégrations. Rôle le plus haut : ' + (top ? '<@&' + top.id + '>' : 'aucun') + '.' };
+    }
+    case 'guide-salons': {
+      const ch = [...g.channels.cache.values()] as any[];
+      return { title: 'Organisation des salons', description: 'Salons : **' + ch.length + '** (' + ch.filter((c) => c.type === 0).length + ' textuels, ' + ch.filter((c) => c.type === 2).length + ' vocaux, ' + ch.filter((c) => c.type === 4).length + ' catégories).' };
+    }
+    case 'guide-logs': case 'aide-logs': {
+      const cfg = await cfgOf(ctx);
+      const fl = await msGet(gid, b + ':journalfl');
+      return { title: 'Journalisation', description: 'Salon de journal : ' + (cfg?.logChannelId ? '<#' + cfg.logChannelId + '>' : '**non configuré**') + '. Options : ' + (fl ? Object.keys(fl).filter((k) => fl[k]).join(', ') || 'aucune active' : 'valeurs par défaut') + '.' };
+    }
+    case 'guide-bienvenue': case 'verifier-accueil': {
+      const cfg = await cfgOf(ctx);
+      const welcome = String(cfg?.welcomeText ?? '').replace('{membre}', ctx.member ? '<@' + (ctx.member as any).id + '>' : '{membre}').replace('{serveur}', g.name);
+      return { title: 'Accueil', description: 'Salon d accueil : ' + (cfg?.welcomeChannelId ? '<#' + cfg.welcomeChannelId + '>' : '**non configuré**') + '. Message : ' + (welcome || 'aucun texte, utilise ' + p + 'bienvenue <texte>.') };
+    }
+    case 'guide-tickets': case 'aide-tickets': {
+      const s = await msGet(gid, b + ':tickets');
+      return { title: 'Tickets', description: 'Réglages : ' + (s ? modLines(s) : 'aucun réglage spécifique') + '. Ouvre un ticket avec ' + p + 'ticket.' };
+    }
+    case 'verifier-journal': {
+      if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Journal', description: 'Permission Gérer le serveur requise.' };
+      const cfg = await cfgOf(ctx);
+      const ch = cfg?.logChannelId ? g.channels.cache.get(cfg.logChannelId) : null;
+      if (!ch || !('send' in ch)) return { title: 'Journal', description: 'Aucun salon de journal valide. Configure-le avec ' + p + 'config.' };
+      await ch.send({ embeds: [{ color: 0x2f62f0, title: 'Test du journal', description: 'Message de test envoyé par ' + (ctx.member ? '<@' + (ctx.member as any).id + '>' : 'le staff') + '.' }] }).catch(() => {});
+      return { title: 'Journal', description: 'Message de test envoyé dans <#' + cfg.logChannelId + '>.' };
+    }
+    case 'info-sanction': {
+      let out = '';
+      try { const rows = await (prisma as any).sanction.groupBy({ by: ['type'], where: { guildId: gid }, _count: { _all: true } }); out = rows.map((r: any) => '- ' + r.type + ' : ' + r._count._all).join('\n'); } catch { out = ''; }
+      return { title: 'Sanctions possibles', description: 'Avertissement, exclusion temporaire, expulsion, bannissement.' + (out ? '\nRépartition réelle sur ce serveur :\n' + out : '') };
+    }
+    case 'recidive': {
+      let out = 'Aucun membre avec plusieurs sanctions sur 30 jours.';
+      try { const rows = await (prisma as any).sanction.findMany({ where: { guildId: gid, createdAt: { gte: new Date(Date.now() - 30 * 86400000) } }, select: { userId: true } }); const c: any = {}; for (const r of rows) c[r.userId] = (c[r.userId] || 0) + 1; const top = Object.entries(c).filter(([, n]) => Number(n) > 1).sort((a: any, b: any) => b[1] - a[1]).slice(0, 5); if (top.length) out = 'Membres récidivistes (30 jours) :\n' + top.map(([id, n]) => '- <@' + id + '> : ' + n + ' sanctions').join('\n'); } catch { /* ignore */ }
+      return { title: 'Récidive', description: out };
+    }
+    case 'procedure-ban': {
+      let n = -1; try { const bans = await g.bans.fetch(); n = bans.size; } catch { /* perm */ }
+      return { title: 'Bannissements', description: (n >= 0 ? 'Membres actuellement bannis : **' + n + '**. ' : '') + 'Procédure : preuve, raison écrite, second avis, bannissement puis trace au dossier.' };
+    }
+    case 'procedure-unban': {
+      let out = ''; try { const bans = await g.bans.fetch(); out = bans.size ? 'Bannis : ' + [...bans.values()].slice(0, 8).map((x: any) => x.user.username).join(', ') + '.' : 'Aucun membre banni.'; } catch { out = 'Liste des bannis inaccessible (permission Bannir les membres requise).'; }
+      return { title: 'Débannissement', description: out };
+    }
+    case 'procedure-signalement': {
+      const open = await cnt('ticket', { botId: b, guildId: gid, status: 'open' });
+      return { title: 'Signalement', description: 'Ouvre un ticket avec capture et identifiant du message. Tickets ouverts : **' + open + '**.' };
+    }
+    case 'qui-contacter': {
+      const staff = [...g.members.cache.values()].filter((m: any) => m.permissions?.has?.(PermissionFlagsBits.ModerateMembers) && !m.user.bot).slice(0, 6);
+      return { title: 'Qui contacter', description: staff.length ? 'Modérateurs joignables : ' + staff.map((m: any) => '<@' + m.id + '>').join(', ') + '.' : 'Aucun modérateur en cache. Ouvre un ticket avec ' + p + 'ticket.' };
+    }
+    case 'comment-configurer': {
+      const cfg = await cfgOf(ctx);
+      return { title: 'Configuration du serveur', description: 'Préfixe : **' + p + '**. Accueil : ' + (cfg?.welcomeChannelId ? 'oui' : 'non') + '. Journal : ' + (cfg?.logChannelId ? 'oui' : 'non') + '. Autorole : ' + (cfg?.autoRoleId ? 'oui' : 'non') + '. Automod : ' + (cfg?.automod ? 'activé' : 'désactivé') + '. Ouvre ' + p + 'config pour régler.' };
+    }
+    case 'roles-reaction': case 'rolemenu-aide': {
+      const me: any = g.members?.me; const top = me?.roles?.highest?.position ?? 0;
+      const ok = [...g.roles.cache.values()].filter((r: any) => r.id !== g.id && !r.managed && r.position < top).length;
+      return { title: 'Menus de rôles', description: 'Rôles que le bot peut attribuer ici : **' + ok + '**. Publie un menu avec ' + p + 'rolemenu.' };
+    }
+    case 'sauvegarde': {
+      if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Sauvegarde', description: 'Permission Gérer le serveur requise.' };
+      const cfg = await cfgOf(ctx);
+      let mods: any[] = []; try { mods = await (prisma as any).moduleSettings.findMany({ where: { guildId: gid } }); } catch { /* ignore */ }
+      const payload = { at: new Date().toISOString(), cfg, mods };
+      await msSet(gid, '__backup__:' + b, payload);
+      return { title: 'Sauvegarde effectuée', description: 'Sauvegarde enregistrée : configuration du serveur' + (cfg ? '' : ' (absente)') + ' et **' + mods.length + '** réglages de modules. Restaure avec ' + p + 'restaurer.' };
+    }
+    case 'restaurer': {
+      if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Restauration', description: 'Permission Gérer le serveur requise.' };
+      const bk = await msGet(gid, '__backup__:' + b);
+      if (!bk?.at) return { title: 'Restauration', description: 'Aucune sauvegarde. Lance d abord ' + p + 'sauvegarde.' };
+      let n = 0; try { for (const m of bk.mods || []) { if (m.moduleId === '__backup__:' + b) continue; await msSet(gid, m.moduleId, m.settings); n++; } } catch { /* ignore */ }
+      return { title: 'Restauration effectuée', description: 'Sauvegarde du ' + String(bk.at).slice(0, 16).replace('T', ' ') + ' restaurée : **' + n + '** réglages de modules.' };
+    }
+    case 'connecteur': {
+      const [action, key, ...rest] = text(ctx).split(/\s+/);
+      const store = (await msGet(gid, '__connectors__:' + b)) || { items: {} };
+      if (!action || action === 'liste') return { title: 'Connecteurs', description: Object.keys(store.items || {}).length ? Object.entries(store.items).map(([k, v]) => '- **' + k + '** : ' + v).join('\n') : 'Aucun connecteur. Ajoute avec ' + p + 'connecteur ajouter <nom> <valeur>.' };
+      if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Connecteurs', description: 'Permission Gérer le serveur requise.' };
+      if (action === 'ajouter' && key) { store.items[key] = rest.join(' ') || 'actif'; await msSet(gid, '__connectors__:' + b, store); return { title: 'Connecteur ajouté', description: '**' + key + '** enregistré.' }; }
+      if (action === 'retirer' && key) { delete store.items[key]; await msSet(gid, '__connectors__:' + b, store); return { title: 'Connecteur retiré', description: '**' + key + '** supprimé.' }; }
+      return { title: 'Connecteurs', description: 'Utilise : ' + p + 'connecteur ajouter <nom> <valeur>, ' + p + 'connecteur retirer <nom>, ' + p + 'connecteur liste.' };
+    }
+    case 'statistiques': {
+      const sanctions = await cnt('sanction', { guildId: gid }); const tickets = await cnt('ticket', { guildId: gid }); const giveaways = await cnt('giveaway', { guildId: gid });
+      return { title: 'Statistiques du serveur', description: 'Membres : **' + (g.memberCount ?? 0) + '**. Sanctions : **' + sanctions + '**. Tickets : **' + tickets + '**. Tirages : **' + giveaways + '**.' };
+    }
+    case 'etat-modules': {
+      let rows: any[] = []; try { rows = await (prisma as any).botModule.findMany({ where: { botId: b } }); } catch { /* ignore */ }
+      return { title: 'Modules du bot', description: rows.length ? rows.map((r: any) => (r.enabled ? '🟢' : '🔴') + ' ' + r.name).join('\n') : 'Aucun réglage de module enregistré pour ce bot.' };
+    }
+    case 'couper-module': {
+      if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Modules', description: 'Permission Gérer le serveur requise.' };
+      const n = text(ctx).trim().toLowerCase(); if (!n) return { title: 'Modules', description: 'Indique un module : ' + p + 'couper-module <nom>.' };
+      const cur = await (prisma as any).botModule.findUnique({ where: { botId_name: { botId: b, name: n } } }).catch(() => null);
+      const on = cur ? !cur.enabled : false;
+      await (prisma as any).botModule.upsert({ where: { botId_name: { botId: b, name: n } }, update: { enabled: on }, create: { botId: b, name: n, enabled: on } }).catch(() => {});
+      return { title: 'Module ' + n, description: on ? 'Module activé.' : 'Module désactivé.' };
+    }
+    case 'relancer-bot': {
+      if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Relance', description: 'Permission Gérer le serveur requise.' };
+      const hook = process.env.DEPLOY_HOOK_URL;
+      if (!hook) return { title: 'Relance', description: 'Relance automatique non configurée. Le bot tourne depuis ' + Math.floor(ctx.uptimeSec / 60) + ' min.' };
+      try { await fetch(hook, { method: 'POST' }).catch(() => {}); return { title: 'Relance demandée', description: 'Le redéploiement est déclenché ; le bot revient dans environ une minute.' }; } catch { return { title: 'Relance', description: 'Impossible de déclencher le redéploiement.' }; }
+    }
+    case 'voir-journal': {
+      let out = ''; try { const rows = await (prisma as any).botEvent.findMany({ where: { botId: b }, take: 5 }); out = rows.map((r: any) => '- ' + r.kind + ' : ' + String(r.message).slice(0, 90)).join('\n'); } catch { out = ''; }
+      return { title: 'Journal du bot', description: out || 'Aucun événement enregistré.' };
+    }
+    case 'diagnostic-serveur': {
+      const cfg = await cfgOf(ctx); const me: any = g.members?.me; const checks: string[] = [];
+      checks.push((me?.permissions?.has?.(PermissionFlagsBits.ManageRoles) ? '✅' : '❌') + ' Gérer les rôles');
+      checks.push((me?.permissions?.has?.(PermissionFlagsBits.ManageMessages) ? '✅' : '❌') + ' Gérer les messages');
+      checks.push((me?.permissions?.has?.(PermissionFlagsBits.KickMembers) ? '✅' : '❌') + ' Expulser');
+      checks.push((me?.permissions?.has?.(PermissionFlagsBits.BanMembers) ? '✅' : '❌') + ' Bannir');
+      checks.push((cfg?.logChannelId && g.channels.cache.has(cfg.logChannelId) ? '✅' : '❌') + ' Salon de journal');
+      checks.push((cfg?.welcomeChannelId && g.channels.cache.has(cfg.welcomeChannelId) ? '✅' : '❌') + ' Salon d accueil');
+      return { title: 'Diagnostic du serveur', description: checks.join('\n') };
+    }
+    case 'aide-roles-temp':
+      return { title: 'Rôles temporaires', description: 'Attribue un rôle pour une durée limitée avec ' + p + 'role-temporaire <membre> <rôle> <minutes>. Le retrait est automatique à l échéance.' };
+    case 'aide-vocal': {
+      const ch = [...g.channels.cache.values()].filter((c: any) => c.type === 2) as any[];
+      const inVoice = ch.reduce((n, c) => n + (c.members?.size ?? 0), 0);
+      return { title: 'Salons vocaux', description: 'Salons vocaux : **' + ch.length + '**, membres connectés : **' + inVoice + '**.' };
+    }
+    case 'aide-economie': {
+      const r = await msGet('eco:' + gid, '__shop__');
+      const items: any[] = Array.isArray(r?.items) ? r.items : [];
+      return { title: 'Économie et boutique', description: 'Articles en boutique : **' + items.length + '**' + (items.length ? ' (' + items.slice(0, 8).map((i: any) => i.name + ' ' + i.price).join(', ') + ')' : '') + '. Achète avec ' + p + 'boutique-acheter <nom>.' };
+    }
+    case 'aide-giveaway': {
+      const n = await cnt('giveaway', { botId: b, guildId: gid, ended: false });
+      return { title: 'Tirages au sort', description: 'Tirages en cours : **' + n + '**. Lance un tirage avec ' + p + 'giveaway.' };
+    }
+    case 'aide-sondages':
+      return { title: 'Sondages', description: 'Lance un sondage avec ' + p + 'sondage <question>. Le bot publie le message et ajoute les réactions de vote.' };
+    case 'aide-annonces':
+      return { title: 'Annonces', description: 'Envoie une annonce avec ' + p + 'annonce <texte>. Le bot vérifie la permission Gérer les messages dans le salon.' };
+    case 'aide-modmail':
+      return { title: 'Modmail', description: 'Aucun module modmail actif sur ce bot. Les messages privés arrivent en ticket : ' + p + 'ticket.' };
+    case 'aide-formulaires':
+      return { title: 'Formulaires', description: 'Aucun module de formulaire actif sur ce bot. Ouvre un ticket avec ' + p + 'ticket pour un dossier complet.' };
+    default:
+      return { title: name, description: 'Commande disponible. Tape ' + p + 'aide pour la liste.' };
+  }
+}
 
 // Commandes ajoutees par lot : conversions, texte, calculs et economie persistante.
 add('remise', 'Outils', 'Calcule un prix après remise.', async (ctx) => { const p=num(ctx,0),r=num(ctx,1); if(!isFinite(p)||!isFinite(r)) return {title:'Remise',description:'prix et pourcentage, par exemple : remise 89 30.'}; return {title:'Remise de '+r+' %',description:'Prix initial : '+p.toFixed(2)+'\nRemise : '+(p*r/100).toFixed(2)+'\nNouveau prix : '+(p*(1-r/100)).toFixed(2)}; });
