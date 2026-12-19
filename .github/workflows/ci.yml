@@ -1,0 +1,70 @@
+name: Vérifications
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: nomite
+          POSTGRES_PASSWORD: nomite
+          POSTGRES_DB: nomite
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U nomite"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://nomite:nomite@localhost:5432/nomite
+      ADMIN_TOKEN: ci-admin-token-0123456789abcdef
+      BOT_ENCRYPTION_KEY: ci-encryption-key-0123456789abcdef
+      HEALTH_PORT: '3100'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Installer les dépendances
+        run: npm install --no-audit --no-fund
+
+      - name: Générer le client Prisma
+        run: npm run db:generate
+
+      - name: Typecheck (détecte les erreurs de syntaxe et de types)
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm test
+
+      - name: Migrations sur une base vide
+        run: npm run db:deploy
+
+      - name: Démarrage à blanc du bot
+        run: |
+          npm start > boot.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3100/health > /dev/null 2>&1; then
+              echo "Le bot a démarré (tentative $i)"
+              kill $PID 2>/dev/null || true
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Le bot n'a pas démarré en 60 s. Journal :"
+          cat boot.log
+          kill $PID 2>/dev/null || true
+          exit 1

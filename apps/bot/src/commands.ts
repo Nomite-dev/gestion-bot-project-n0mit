@@ -391,7 +391,7 @@ export const COMMANDS: Command[] = [
       const min = Math.min(Math.max(Number(target?.number ?? ctx.args[1] ?? 10) || 10, 1), 40320);
       const raison = (target?.value || ctx.args.slice(2).join(' ')) || 'Aucune raison';
       await m.timeout(min * 60000, raison);
-      await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild?.id ?? '', type: 'mute', targetId: m.id, moderator: ctx.member?.id ?? '', reason: raison, duration: min } }).catch(() => {});
+      await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild?.id ?? '', type: 'mute', userId: m.id, moderatorId: ctx.member?.id ?? '', reason: raison + ' (' + min + ' min)' } }).catch(() => {});
       return { title: 'Membre rendu muet', description: m.user.tag + ' pendant ' + min + ' minutes.', fields: [{ name: 'Raison', value: raison }] };
     },
   },

@@ -22,13 +22,13 @@ describe('resolveLoadOrder', () => {
     expect(order.map((m) => m.id)).toEqual(['logs', 'moderation']);
   });
   it('écarte un module à dépendance manquante sans bloquer les autres', () => {
-    const { order, rejected } = resolveLoadOrder([mod('a', ['absent']), mod('b')]);
-    expect(order.map((m) => m.id)).toEqual(['b']);
-    expect(rejected[0]?.id).toBe('a');
+    const { order, rejected } = resolveLoadOrder([mod('aa', ['absent']), mod('bb')]);
+    expect(order.map((m) => m.id)).toEqual(['bb']);
+    expect(rejected[0]?.id).toBe('aa');
   });
   it('détecte les cycles', () => {
-    const { order, rejected } = resolveLoadOrder([mod('a', ['b']), mod('b', ['a']), mod('c')]);
-    expect(order.map((m) => m.id)).toEqual(['c']);
-    expect(rejected.map((r) => r.id).sort()).toEqual(['a', 'b']);
+    const { order, rejected } = resolveLoadOrder([mod('aa', ['bb']), mod('bb', ['aa']), mod('cc')]);
+    expect(order.map((m) => m.id)).toEqual(['cc']);
+    expect(rejected.map((r) => r.id).sort()).toEqual(['aa', 'bb']);
   });
 });

@@ -235,7 +235,7 @@ export function startServer(opts: ServerOptions) {
       const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() || 'inconnu';
       if (blocked(ip)) return send(res, 429, { error: 'trop de tentatives, reessayez dans 15 minutes' });
       const body = await readJson(req).catch(() => ({}));
-      const token = String(body.token ?? '');
+      const token = String((body as Record<string, unknown>).token ?? '');
       if (!opts.adminToken || !sameSecret(token, opts.adminToken)) { noteFail(ip); return send(res, 401, { error: 'cle invalide' }); }
       attempts.delete(ip);
       log('info', 'connexion au tableau de bord');
@@ -324,7 +324,7 @@ export function startServer(opts: ServerOptions) {
         for (const b of bots.list()) {
           try {
             const d = await diagnostics(bots, b.id);
-            out.push({ bot: b.name, ...d });
+            out.push({ ...d, bot: b.name });
           } catch (err) {
             out.push({ bot: b.name, error: String(err instanceof Error ? err.message : err), checks: [] });
           }
@@ -478,9 +478,9 @@ export function startServer(opts: ServerOptions) {
           return send(res, 200, { owner: null });
         }
         const body = await readJson(req).catch(() => ({}));
-        const raw = String(body.discordId ?? url.searchParams.get('discordId') ?? '').replace(/[^0-9]/g, '');
+        const raw = String((body as Record<string, unknown>).discordId ?? url.searchParams.get('discordId') ?? '').replace(/[^0-9]/g, '');
         if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 à 20 chiffres de la personne' });
-        const tag = String(body.tag ?? url.searchParams.get('tag') ?? '').trim().slice(0, 64) || null;
+        const tag = String((body as Record<string, unknown>).tag ?? url.searchParams.get('tag') ?? '').trim().slice(0, 64) || null;
         const owner = { discordId: raw, tag, at: Date.now() };
         await prisma.moduleSettings.upsert({
           where: { guildId_moduleId: { guildId: OWNER_SCOPE, moduleId: id } },

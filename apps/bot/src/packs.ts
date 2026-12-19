@@ -1,5 +1,6 @@
 import { PermissionFlagsBits } from 'discord.js';
 import type { Command } from './commands';
+import { prisma } from '@nomite/database';
 
 const U = 'Utilite';
 const F = 'Jeux';
@@ -372,7 +373,7 @@ PACKS.push(
     run: async (ctx, target) => {
       const m = (target?.member as any) ?? null;
       if (!m || !ctx.guild) return { title: 'Membre introuvable' };
-      const r = await prisma.sanction.deleteMany({ where: { botId: ctx.botId, guildId: ctx.guild.id, targetId: m.id, type: 'warn' } }).catch(() => ({ count: 0 }));
+      const r = await prisma.sanction.deleteMany({ where: { botId: ctx.botId, guildId: ctx.guild.id, userId: m.id, type: 'warn' } }).catch(() => ({ count: 0 }));
       return { title: 'Avertissements effaces', description: r.count + ' avertissement(s) supprime(s) pour ' + m.user.tag + '.' };
     },
   },

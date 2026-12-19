@@ -628,7 +628,7 @@ export class BotRunner {
       void journal(ch.guild, 'Salon cree', '<#' + ch.id + '> (' + ch.name + ')');
     });
     client.on(Events.ChannelDelete, (ch) => {
-      if (!ch.guild) return;
+      if (!('guild' in ch) || !ch.guild) return;
       void journal(ch.guild, 'Salon supprime', ch.name);
     });
     client.on(Events.GuildRoleCreate, (role) => {
@@ -727,7 +727,7 @@ export class BotRunner {
             : spam ? 'Merci de ralentir, tu ecris trop vite.' : '';
           if (!exempt && reason) {
             await msg.delete().catch(() => {});
-            const warn = await msg.channel.send({ embeds: [toEmbed({ title: 'Message supprime', description: reason })] }).catch(() => null);
+            const warn = await (msg.channel as any).send({ embeds: [toEmbed({ title: 'Message supprime', description: reason })] }).catch(() => null);
             if (warn) setTimeout(() => { void warn.delete().catch(() => {}); }, 4000);
             void (prisma as any).botEvent.create({ data: { botId: bot.id, kind: 'automod', message: reason + ' (' + msg.author.tag + ')' } }).catch(() => {});
             return;
@@ -775,7 +775,7 @@ export class BotRunner {
       }
       if (cmd.name === 'rolemenu' && msg.guild) {
         const menu = self.roleMenuPayload(msg.guild);
-        if (menu) await msg.channel.send(menu).catch(() => {});
+        if (menu) await (msg.channel as any).send(menu).catch(() => {});
         return;
       }
       if (cmd.name === 'aide' || cmd.name === 'help') {
@@ -903,7 +903,7 @@ export class BotRunner {
         return;
       }
       if (i.isButton() && i.customId === 'ticket:claim' && i.guild && i.member) {
-        await i.reply({ content: 'Ticket pris en charge par <@' + i.member.id + '>.', ephemeral: false }).catch(() => {});
+        await i.reply({ content: 'Ticket pris en charge par <@' + (i.member as any).id + '>.', ephemeral: false }).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId === 'ticket:close' && i.guild && i.member) {
@@ -966,19 +966,19 @@ export class BotRunner {
         const reason = 'Panneau de moderation';
         let done = '';
         try {
-          const member = await i.guild.members.fetch(userId);
+          const member = await i.guild.members.fetch(String(userId));
           if (action === 'ban') { await member.ban({ reason }); done = 'banni'; }
           else if (action === 'kick') { await member.kick(reason); done = 'expulse'; }
           else if (action === 'timeout') { await member.timeout(600000, reason); done = 'en timeout 10 minutes'; }
           else if (action === 'warn') { done = 'averti'; }
           if (action === 'warn' || action === 'ban' || action === 'kick' || action === 'timeout') {
-            await (prisma as any).sanction.create({ data: { botId: bot.id, guildId: i.guild.id, userId, moderatorId: i.member.id, type: action, reason } }).catch(() => {});
+            await (prisma as any).sanction.create({ data: { botId: bot.id, guildId: i.guild.id, userId, moderatorId: (i.member as any).id, type: action, reason } }).catch(() => {});
             try {
               const cfg2 = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } });
               if (cfg2?.logChannelId && (await journalOn(bot.id, i.guild.id, 'moderation'))) {
                 const lch = i.guild.channels.cache.get(cfg2.logChannelId);
                 if (lch && lch.isTextBased()) {
-                  await (lch as any).send({ embeds: [toEmbed({ title: 'Sanction', description: '<@' + userId + '> ' + done + ' par <@' + i.member.id + '> (' + action + ')', footer: 'Journal moderation' })] }).catch(() => {});
+                  await (lch as any).send({ embeds: [toEmbed({ title: 'Sanction', description: '<@' + userId + '> ' + done + ' par <@' + (i.member as any).id + '> (' + action + ')', footer: 'Journal moderation' })] }).catch(() => {});
                 }
               }
             } catch { /* journal indisponible */ }
@@ -1073,7 +1073,7 @@ export class BotRunner {
         const next = i.customId === 'cfg:nv:min_modal' ? { ...lv, min: n } : { ...lv, max: n };
         await saveLevelsConfig(bot.id, i.guild.id, next).catch(() => {});
         const payload = await self.cfgPayload(bot, i.guild, 'niveaux').catch(() => null);
-        if (payload) await i.update(payload).catch(() => {});
+        if (payload) await (i as any).update(payload).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId.startsWith('cfg:lg:') && i.guild) {

@@ -218,7 +218,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
       CONFIG_RUBRICS.map((r) => {
         const marque = r.id === 'apercu' ? (faits === checks.length ? '✅' : '⚠️') : '';
         return new StringSelectMenuOptionBuilder()
-          .setLabel((marque ? marque + ' ' : '') + r.emoji + ' ' + r.label).slice(0, 100)
+          .setLabel(((marque ? marque + ' ' : '') + r.emoji + ' ' + r.label).slice(0, 100))
           .setValue(r.id)
           .setDescription(r.description.slice(0, 100))
           .setDefault(r.id === chosen.id);
