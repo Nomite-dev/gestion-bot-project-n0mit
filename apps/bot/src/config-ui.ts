@@ -22,6 +22,7 @@ export interface ConfigState {
   tickets: number;
   giveaways: number;
   levels: number;
+  modules: Record<string, boolean>;
 }
 
 export const CONFIG_RUBRICS = [
@@ -29,6 +30,7 @@ export const CONFIG_RUBRICS = [
   { id: 'accueil', label: 'Bienvenue et departs', emoji: '👋', description: 'Salon, texte d accueil, autorole' },
   { id: 'logs', label: 'Journal', emoji: '📋', description: 'Salon qui recoit les actions du bot' },
   { id: 'automod', label: 'Automod', emoji: '🤖', description: 'Invitations et spam supprimes' },
+  { id: 'modules', label: 'Modules', emoji: '🧩', description: 'Activer ou couper accueil, journal, niveaux, tickets' },
   { id: 'tickets', label: 'Tickets', emoji: '🎫', description: 'Assistance et fermeture' },
   { id: 'tirages', label: 'Tirages', emoji: '🎉', description: 'Giveaways et gagnants' },
   { id: 'niveaux', label: 'Niveaux', emoji: '📊', description: 'XP par message et classement' },
@@ -66,6 +68,17 @@ export function buildConfig(state: ConfigState, rubric = 'prefixe') {
     lines.push('Automod : ' + (state.automod ? '**actif**' : '**coupe**'));
     lines.push('Supprime les invitations Discord et le spam (5 messages en 3 secondes).');
     components.push(row(new ButtonBuilder().setCustomId('cfg:toggle:automod').setLabel(state.automod ? 'Couper l automod' : 'Activer l automod').setStyle(state.automod ? ButtonStyle.Danger : ButtonStyle.Success)));
+  } else if (chosen.id === 'modules') {
+    const list: Array<[string, string]> = [['accueil', 'Accueil et departs'], ['journal', 'Journal'], ['niveaux', 'Niveaux'], ['tickets', 'Tickets']];
+    lines.push('Chaque module se coupe et se rallume immediatement, sans redemarrage.');
+    lines.push('');
+    for (const [key, label] of list) lines.push((state.modules[key] === false ? '🔴' : '🟢') + '  ' + label);
+    components.push(row(...list.map(([key, label]) =>
+      new ButtonBuilder().setCustomId('cfg:mod:' + key).setLabel((state.modules[key] === false ? 'Activer ' : 'Couper ') + label).setStyle(state.modules[key] === false ? ButtonStyle.Success : ButtonStyle.Secondary),
+    ).slice(0, 1)));
+    components.push(row(...list.slice(1).map(([key, label]) =>
+      new ButtonBuilder().setCustomId('cfg:mod:' + key).setLabel((state.modules[key] === false ? 'Activer ' : 'Couper ') + label).setStyle(state.modules[key] === false ? ButtonStyle.Success : ButtonStyle.Secondary),
+    )));
   } else if (chosen.id === 'tickets') {
     lines.push('Tickets ouverts : **' + state.tickets + '**');
     lines.push('Ouverture : /ticket. Fermeture : /close, avec transcription dans le journal.');
