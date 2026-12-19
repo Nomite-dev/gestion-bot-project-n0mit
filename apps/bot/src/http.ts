@@ -237,6 +237,31 @@ export function startServer(opts: ServerOptions) {
       }
       if (path === '/api/state') return send(res, 200, await state());
 
+
+      if (path === '/api/selftest') {
+        const checks: Array<{ name: string; ok: boolean; detail: string }> = [];
+        const names = COMMANDS.map((c) => c.name);
+        const dupes = names.filter((n, i) => names.indexOf(n) !== i);
+        checks.push({ name: 'commandes uniques', ok: dupes.length === 0, detail: dupes.length ? dupes.slice(0, 5).join(', ') : names.length + ' commandes' });
+        const byCat = new Map<string, number>();
+        for (const c of COMMANDS) {
+          const cat = CATEGORY_OF[c.name] ?? CATEGORY_ALIAS[c.category] ?? c.category;
+          byCat.set(cat, (byCat.get(cat) ?? 0) + 1);
+        }
+        const emptyCats = Array.from(byCat.entries()).filter(([, n]) => n === 0).map(([k]) => k);
+        checks.push({ name: 'categories alimentees', ok: byCat.size >= 10 && emptyCats.length === 0, detail: byCat.size + ' categories' });
+        try {
+          await prisma.$queryRaw`SELECT 1`;
+          checks.push({ name: 'base de donnees', ok: true, detail: 'requete simple acceptee' });
+        } catch (err) {
+          checks.push({ name: 'base de donnees', ok: false, detail: String(err).slice(0, 120) });
+        }
+        checks.push({ name: 'assets du panneau', ok: APP_JS.length > 1000 && APP_CSS.length > 1000, detail: 'css ' + APP_CSS.length + ' o, js ' + APP_JS.length + ' o' });
+        const online = bots.list();
+        checks.push({ name: 'bots connectes', ok: online.every((b) => b.ready), detail: online.length + ' bot(s), ' + online.filter((b) => b.ready).length + ' pret(s)' });
+        const ok = checks.every((c) => c.ok);
+        return send(res, ok ? 200 : 500, { ok, checks, at: new Date().toISOString() });
+      }
       if (path === '/api/selfcheck') {
         const [guilds, modules, sanctions, tickets, levels, giveaways] = await Promise.all([
           prisma.guildConfig.findMany().catch(() => []),
