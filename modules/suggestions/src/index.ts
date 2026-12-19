@@ -74,7 +74,7 @@ const command = {
         return;
       }
       const selected = interaction.options.getChannel('salon', true);
-      if (!selected.isTextBased() || !('send' in selected)) {
+      if (!('send' in selected) || typeof selected.send !== 'function') {
         await interaction.reply({ content: 'Le salon des suggestions doit être un salon textuel.', ephemeral: true });
         return;
       }
