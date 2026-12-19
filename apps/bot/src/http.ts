@@ -41,11 +41,18 @@ function inviteUrl(token: string): string | null {
 }
 
 const MODULES = [
-  { name: 'Utilite', label: 'Utilitaire', desc: 'aide, ping, infos, serveur, avatar, roles, niveau, tags, uptime' },
-  { name: 'Moderation', label: 'Moderation', desc: 'ban, kick, mute, avertir, purge, lock, unban, banlist' },
-  { name: 'Administration', label: 'Administration', desc: 'prefixe, annonce, autorole, bienvenue, automod, ticket, giveaway, sondage' },
-  { name: 'Jeux', label: 'Jeux', desc: 'pileouface, de, 8ball, blague, citation, choix, chifoumi' },
-  { name: 'Owner', label: 'Owner', desc: 'licence et commandes du proprietaire' },
+  { name: 'Moderation', label: 'Moderation', desc: 'sanctions, purges, verrouillages, mode lent' },
+  { name: 'Administration', label: 'Administration', desc: 'roles, salons, permissions, prefixe' },
+  { name: 'Membres', label: 'Membres', desc: 'profils, avatars, roles des membres' },
+  { name: 'Serveur', label: 'Serveur', desc: 'statistiques et details du serveur' },
+  { name: 'Accueil', label: 'Bienvenue et departs', desc: 'message d accueil, autorole, journal' },
+  { name: 'Automod', label: 'Automod', desc: 'invitations et spam' },
+  { name: 'Tickets', label: 'Tickets', desc: 'assistance et formulaires' },
+  { name: 'Tirages', label: 'Tirages', desc: 'giveaways' },
+  { name: 'Activite', label: 'Activite', desc: 'niveaux et classements' },
+  { name: 'Outils', label: 'Outils', desc: 'texte, calculs, conversions' },
+  { name: 'Jeux', label: 'Jeux', desc: 'des, blagues, citations' },
+  { name: 'Owner', label: 'Proprietaire', desc: 'licence et plan' },
 ];
 
 const attempts = new Map<string, { n: number; until: number }>();
