@@ -40,6 +40,7 @@ export interface ConfigState {
   automodRules: AutomodRulesView;
   antiraid: AntiraidView;
   logFlags: { messages: boolean; members: boolean; salons: boolean; moderation: boolean };
+  xp: { min: number; max: number };
 }
 
 export const CONFIG_RUBRICS = [
@@ -144,8 +145,14 @@ export function buildConfig(state: ConfigState, rubric = 'prefixe') {
     lines.push('Creation : /giveaway duree prix gagnants. Cloture automatique a l echeance.');
   } else if (chosen.id === 'niveaux') {
     lines.push('Membres suivis : **' + state.levels + '**');
-    lines.push('XP gagnee a chaque message, /niveau pour son rang, /topniveau pour le classement.');
-    lines.push('Le gain est fixe a 15 a 25 XP par message, antispam de 60 secondes.');
+    lines.push('XP par message : **' + state.xp.min + ' a ' + state.xp.max + '**');
+    lines.push('Antispam : un gain par 60 secondes et par membre.');
+    lines.push('/niveau pour son rang, /topniveau pour le classement.');
+    components.push(row(
+      new ButtonBuilder().setCustomId('cfg:nv:min').setLabel('Gain minimum').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('cfg:nv:max').setLabel('Gain maximum').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('cfg:mod:niveaux').setLabel(state.modules.niveaux ? 'Couper les niveaux' : 'Activer les niveaux').setStyle(state.modules.niveaux ? ButtonStyle.Danger : ButtonStyle.Success),
+    ));
   } else {
     lines.push('Licence : **' + state.licence + '**');
     lines.push('Plan : **' + state.plan + '**');
