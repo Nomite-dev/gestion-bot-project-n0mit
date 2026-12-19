@@ -56,5 +56,19 @@ Les commandes de l'extension suivent exactement le meme chemin que les commandes
 
 ## Panneau
 `GET /` sert le panneau, protege par `ADMIN_TOKEN`. Pages : Bots, Serveurs, Communaute,
-Licences, Journal, Deploiement, Reglages. API : `/api/state`, `/api/metrics`,
-`/api/bots/:id/community`, `/api/bots/:id/channels`, `/api/bots/:id/settings`.
+Licences, Journal, Deploiement, Reglages.
+
+Depuis la page Serveurs : Configurer (prefixe, salons, arrivee), Roles (liste, attribution et
+retrait a un membre), Annonce (publication dans un salon), Quitter.
+
+API : `/api/state`, `/api/selfcheck` (compte des commandes, categories, modules, base),
+`/api/metrics`, `/api/overview`, `/api/bots/:id/community`, `/api/bots/:id/channels`,
+`/api/bots/:id/settings`, `/api/bots/:id/guilds/:gid/roles`,
+`POST /api/bots/:id/guilds/:gid/role` (`userId`, `roleId`, `action` add|remove),
+`POST /api/bots/:id/guilds/:gid/announce` (`channelId`, `text`), `POST /api/update`.
+
+## Reglages Discord
+Tout se regle dans Discord, sans passer par le panneau : `!config` (prefixe, accueil, journal
+et filtres par categorie, automod, antiraid, modules, tickets, tirages, licence), `!aide`
+(menu deroulant par categorie, recherche, pagination), `!modpanel` (sanctions rapides),
+`!rolemenu` (menu de roles a selection).
