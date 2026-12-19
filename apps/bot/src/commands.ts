@@ -1023,23 +1023,6 @@ export const COMMANDS: Command[] = [
     },
   },
   {
-    name: 'permissions',
-    alias: ['perms'],
-    category: CAT.util,
-    description: 'Liste les permissions d un membre.',
-    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
-    run: async (ctx, target) => {
-      const m = target?.member ?? ctx.member;
-      if (!m) return { title: 'Membre introuvable' };
-      const list = m.permissions.toArray();
-      return {
-        title: 'Permissions de ' + m.user.tag,
-        description: list.length ? list.slice(0, 40).join(', ') : 'Aucune permission notable.',
-        footer: list.length + ' permission(s)',
-      };
-    },
-  },
-  {
     name: 'renommer',
     alias: ['nick', 'surnom'],
     category: CAT.util,
