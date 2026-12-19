@@ -5,6 +5,7 @@ import {
   actionFailureReason,
   activationMessage,
   describeStep,
+  discordFailureReason,
   escalationMessage,
   findByShortId,
   formatMinutes,
@@ -156,6 +157,20 @@ describe('raisons d’échec et messages de retour', () => {
     expect(escalationMessage(step, { applied: true, recorded: false })).toContain('non inscrite au dossier');
     expect(escalationMessage(step, { applied: false, why: 'membre absent du serveur' })).toContain('Non appliquée (membre absent du serveur)');
     expect(escalationMessage(step, { applied: false })).toContain('raison inconnue');
+  });
+  it('transforme un refus Discord en échec explicite, jamais en succès', () => {
+    const step = { warns: 7, action: 'ban' as const };
+    const why = discordFailureReason('ban', { code: 50013, message: 'Missing Permissions' });
+    expect(why).toContain('Bannir des membres');
+    expect(why).toContain('hiérarchie');
+    const msg = escalationMessage(step, { applied: false, why });
+    expect(msg).toContain('Non appliquée');
+    expect(msg).not.toContain('appliquée et inscrite');
+  });
+  it('classe également membre absent, accès manquant et erreur inconnue', () => {
+    expect(discordFailureReason('kick', { code: 10007 })).toBe('membre absent du serveur');
+    expect(discordFailureReason('timeout', new Error('Missing Access'))).toContain('Exclure temporairement');
+    expect(discordFailureReason('kick', new Error('boom'))).toContain('refus de Discord');
   });
   it('annonce les permissions manquantes à l’activation', () => {
     const perms = new Set<StepPermission>(['ModerateMembers', 'KickMembers']);

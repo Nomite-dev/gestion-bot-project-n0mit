@@ -13,6 +13,7 @@ import {
   PERMISSION_LABEL,
   actionFailureReason,
   activationMessage,
+  discordFailureReason,
   describeStep,
   escalationMessage,
   findByShortId,
@@ -121,9 +122,12 @@ async function escalate(ctx: ModuleContext, row: SanctionRow) {
   let recorded = false;
   let why = '';
 
+  const me = guild.members.me;
   const permission = requiredPermission(step.action);
-  const botHasPermission = Boolean(guild.members.me?.permissions.has(PermissionFlagsBits[permission]));
-  if (!botHasPermission) {
+  const botHasPermission = Boolean(me?.permissions.has(PermissionFlagsBits[permission]));
+  if (!me) {
+    why = 'impossible de vérifier les permissions du bot (membre du bot absent du cache)';
+  } else if (!botHasPermission) {
     why = actionFailureReason(step.action, { botHasPermission: false });
   } else {
     try {
@@ -151,8 +155,8 @@ async function escalate(ctx: ModuleContext, row: SanctionRow) {
         why = actionFailureReason(step.action, { memberFound: true, botHasPermission: true, hierarchyOk: false });
       }
     } catch (err) {
-      why = 'erreur Discord';
-      ctx.logger.warn('Palier non appliqué', { user: row.userId, step: describeStep(step), error: String(err) });
+      why = discordFailureReason(step.action, err);
+      ctx.logger.warn('Palier non appliqué', { user: row.userId, step: describeStep(step), reason: why, error: String(err) });
     }
   }
 
@@ -361,7 +365,7 @@ const escalade = {
 export default defineModule({
   id: 'sanctions',
   name: 'Sanctions et dossiers',
-  version: '1.1.0',
+  version: '1.1.1',
   settingsSchema,
   permissions: ['sanctions.manage'],
   commands: [dossiers, escalade],

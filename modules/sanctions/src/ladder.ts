@@ -121,6 +121,18 @@ export function actionFailureReason(
   return 'hiérarchie ou permissions insuffisantes';
 }
 
+/** Traduit un refus Discord en raison lisible, sans jamais laisser croire à un succès. */
+export function discordFailureReason(action: StepAction, error: unknown): string {
+  const rawCode = (error as { code?: unknown } | null)?.code;
+  const code = typeof rawCode === 'number' ? rawCode : null;
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  if (code === 10007 || /unknown member|member not found/i.test(message)) return actionFailureReason(action, { memberFound: false });
+  if (code === 50001 || code === 50013 || /missing permissions|missing access/i.test(message)) {
+    return `refus de Discord : permission « ${PERMISSION_LABEL[requiredPermission(action)]} » insuffisante ou rôle du bot trop bas dans la hiérarchie`;
+  }
+  return 'refus de Discord : hiérarchie ou permissions insuffisantes';
+}
+
 /** Message de retour unique après une tentative d'escalade. */
 export function escalationMessage(
   step: Step,
