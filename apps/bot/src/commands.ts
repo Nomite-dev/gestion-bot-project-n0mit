@@ -70,7 +70,7 @@ export const COMMANDS: Command[] = [
     name: 'aide',
     alias: ['help', 'h', 'commandes'],
     category: CAT.util,
-    description: 'Liste les commandes disponibles, par catÃ©gorie.',
+    description: 'Liste les commandes disponibles, par catégorie.',
     run: async (ctx) => {
       const allowed = COMMANDS.filter((cmd) => !cmd.permission || (ctx.member?.permissions.has(cmd.permission) ?? false));
       const byCat = new Map<string, string[]>();
@@ -81,7 +81,7 @@ export const COMMANDS: Command[] = [
       }
       return {
         title: 'Aide de ' + ctx.botName,
-        description: ctx.prefix + ' devant chaque nom, ou /commande en slash. En slash, /aide ouvre le menu par catÃ©gorie.',
+        description: ctx.prefix + ' devant chaque nom, ou /commande en slash. En slash, /aide ouvre le menu par catégorie.',
         fields: [...byCat.entries()].map(([cat, list]) => ({ name: cat + ' (' + list.length + ')', value: list.join(' ') })),
         footer: allowed.length + ' commandes accessibles pour toi',
       };
@@ -91,7 +91,7 @@ export const COMMANDS: Command[] = [
     name: 'ping',
     alias: ['latence'],
     category: CAT.util,
-    description: 'VÃ©rifie que le bot rÃ©pond et affiche la latence.',
+    description: 'Vérifie que le bot répond et affiche la latence.',
     run: async (ctx) => ({ title: 'Pong', description: 'Latence : ' + ctx.pingMs + ' ms' }),
   },
   {
@@ -162,23 +162,23 @@ export const COMMANDS: Command[] = [
   {
     name: 'role',
     category: CAT.mod,
-    description: 'Ajoute un rÃ´le Ã  un membre.',
+    description: 'Ajoute un rôle à un membre.',
     permission: PermissionFlagsBits.ManageRoles,
     options: [
       { name: 'membre', description: 'Membre cible', type: 'member', required: true },
-      { name: 'role', description: 'Nom du rÃ´le', type: 'role', required: true },
+      { name: 'role', description: 'Nom du rôle', type: 'role', required: true },
     ],
     run: async (ctx, t) => {
       const m = t?.member;
       const roleName = t?.role ?? ctx.args[1] ?? '';
-      if (!m) return { title: 'RÃ´le', description: 'Membre introuvable.' };
+      if (!m) return { title: 'Rôle', description: 'Membre introuvable.' };
       const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === String(roleName).toLowerCase().replace(/^@/, ''));
-      if (!role) return { title: 'RÃ´le', description: 'RÃ´le introuvable : ' + roleName };
+      if (!role) return { title: 'Rôle', description: 'Rôle introuvable : ' + roleName };
       try {
         await m.roles.add(role);
-        return { title: 'RÃ´le ajoute', description: role.name + ' ajoute a ' + m.user.tag };
+        return { title: 'Rôle ajoute', description: role.name + ' ajoute a ' + m.user.tag };
       } catch (err) {
-        return { title: 'RÃ´le', description: 'Impossible : ' + String(err).slice(0, 150) };
+        return { title: 'Rôle', description: 'Impossible : ' + String(err).slice(0, 150) };
       }
     },
   },
@@ -191,7 +191,7 @@ export const COMMANDS: Command[] = [
     options: [{ name: 'prefixe', description: 'Nouveau prefixe, par exemple ! ou .', type: 'string', required: true }],
     run: async (ctx, t) => {
       const p = String(t?.value ?? ctx.args[0] ?? '').trim();
-      if (!p || p.length > 3) return { title: 'Prefixe', description: 'Choisis un prefixe de 1 a 3 caractÃ¨res.' };
+      if (!p || p.length > 3) return { title: 'Prefixe', description: 'Choisis un prefixe de 1 a 3 caractères.' };
       return { title: 'Prefixe', description: 'Nouveau prefixe : ' + p, fields: [{ name: 'astuce', value: 'Les commandes slash restent disponibles.' }] };
     },
   },
@@ -260,7 +260,7 @@ export const COMMANDS: Command[] = [
     ],
     run: async (ctx, target) => {
       if (!target?.member) return { title: 'Membre introuvable', description: 'Mentionne le membre a bannir.' };
-      if (!target.member.bannable) return { title: 'Impossible', description: 'Ce membre a un rÃ´le superieur au mien.' };
+      if (!target.member.bannable) return { title: 'Impossible', description: 'Ce membre a un rôle superieur au mien.' };
       const reason = target.value || 'aucune raison';
       await target.member.ban({ reason });
       if (ctx.guild) {
@@ -281,7 +281,7 @@ export const COMMANDS: Command[] = [
     ],
     run: async (ctx, target) => {
       if (!target?.member) return { title: 'Membre introuvable', description: 'Mentionne le membre a expulser.' };
-      if (!target.member.kickable) return { title: 'Impossible', description: 'Ce membre a un rÃ´le superieur au mien.' };
+      if (!target.member.kickable) return { title: 'Impossible', description: 'Ce membre a un rôle superieur au mien.' };
       const reason = target.value || 'aucune raison';
       await target.member.kick(reason);
       if (ctx.guild) {
@@ -418,7 +418,7 @@ export const COMMANDS: Command[] = [
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const bans = await ctx.guild.bans.fetch().catch(() => null);
-      if (!bans) return { title: 'Liste indisponible', description: 'VÃ©rifie la permission Bannir des membres.' };
+      if (!bans) return { title: 'Liste indisponible', description: 'Vérifie la permission Bannir des membres.' };
       if (!bans.size) return { title: 'Aucun banni', description: 'La liste est vide.' };
       const lignes = [...bans.values()].slice(0, 25).map((b) => b.user.tag + ' - ' + (b.reason || 'sans raison'));
       return { title: bans.size + ' bannissement(s)', description: lignes.join('\n') + (bans.size > 25 ? '\n...' : '') };
@@ -479,43 +479,43 @@ export const COMMANDS: Command[] = [
     name: 'banniere',
     alias: ['banner'],
     category: CAT.util,
-    description: 'Affiche la banniÃ¨re de profil d un membre.',
+    description: 'Affiche la bannière de profil d un membre.',
     options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
     run: async (ctx, target) => {
       const m = target?.member ?? ctx.member;
       const url = m?.user.bannerURL({ size: 1024 });
-      return { title: 'Banniere de ' + (m?.user.tag ?? 'inconnu'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Ce membre n a pas de banniÃ¨re.' };
+      return { title: 'Banniere de ' + (m?.user.tag ?? 'inconnu'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Ce membre n a pas de bannière.' };
     },
   },
   {
     name: 'serveuricone',
     category: CAT.util,
-    description: 'Affiche l icÃ´ne du serveur.',
+    description: 'Affiche l icône du serveur.',
     run: async (ctx) => {
       const url = ctx.guild?.iconURL({ size: 1024 });
-      return { title: 'Icone de ' + (ctx.guild?.name ?? 'serveur'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Aucune icÃ´ne.' };
+      return { title: 'Icone de ' + (ctx.guild?.name ?? 'serveur'), description: url ? '[Ouvrir en grand](' + url + ')' : 'Aucune icône.' };
     },
   },
   {
     name: 'roles',
-    alias: ['liste-rÃ´les'],
+    alias: ['liste-rôles'],
     category: CAT.util,
-    description: 'Liste les rÃ´les du serveur.',
+    description: 'Liste les rôles du serveur.',
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const list = [...ctx.guild.roles.cache.values()].filter((r) => r.name !== '@everyone').sort((a, b) => b.position - a.position);
-      return { title: list.length + ' rÃ´les', description: list.slice(0, 40).map((r) => r.name + ' (' + r.members.size + ')').join(', ') };
+      return { title: list.length + ' rôles', description: list.slice(0, 40).map((r) => r.name + ' (' + r.members.size + ')').join(', ') };
     },
   },
   {
     name: 'roleinfo',
     category: CAT.util,
-    description: 'DÃ©tails d un rÃ´le par nom ou identifiant.',
-    options: [{ name: 'role', description: 'RÃ´le vise', type: 'role', required: true }],
+    description: 'Détails d un rôle par nom ou identifiant.',
+    options: [{ name: 'role', description: 'Rôle vise', type: 'role', required: true }],
     run: async (ctx, target) => {
       const key = (target?.role || ctx.args.join(' ')).toLowerCase();
       const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
-      if (!role) return { title: 'RÃ´le introuvable', description: 'VÃ©rifie le nom exact.' };
+      if (!role) return { title: 'Rôle introuvable', description: 'Vérifie le nom exact.' };
       return {
         title: role.name,
         fields: [
@@ -627,32 +627,32 @@ export const COMMANDS: Command[] = [
     name: 'roleadd',
     alias: ['addrole'],
     category: CAT.admin,
-    description: 'Ajoute un rÃ´le Ã  un membre.',
+    description: 'Ajoute un rôle à un membre.',
     permission: PermissionFlagsBits.ManageRoles,
-    options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'RÃ´le a ajouter', type: 'role', required: true }],
+    options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'Rôle a ajouter', type: 'role', required: true }],
     run: async (ctx, target) => {
       const m = target?.member;
       const key = (target?.role || ctx.args[1] || '').toLowerCase();
       const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
-      if (!m || !role) return { title: 'Cible introuvable', description: 'VÃ©rifie le membre et le rÃ´le.' };
+      if (!m || !role) return { title: 'Cible introuvable', description: 'Vérifie le membre et le rôle.' };
       await m.roles.add(role, 'Ajout par commande');
-      return { title: 'RÃ´le ajoute', description: role.name + ' ajoute a ' + m.user.tag + '.' };
+      return { title: 'Rôle ajoute', description: role.name + ' ajoute a ' + m.user.tag + '.' };
     },
   },
   {
     name: 'roledel',
     alias: ['delrole'],
     category: CAT.admin,
-    description: 'Retire un rÃ´le Ã  un membre.',
+    description: 'Retire un rôle à un membre.',
     permission: PermissionFlagsBits.ManageRoles,
-    options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'RÃ´le a retirer', type: 'role', required: true }],
+    options: [{ name: 'membre', description: 'Membre vise', type: 'member', required: true }, { name: 'role', description: 'Rôle a retirer', type: 'role', required: true }],
     run: async (ctx, target) => {
       const m = target?.member;
       const key = (target?.role || ctx.args[1] || '').toLowerCase();
       const role = ctx.guild?.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
-      if (!m || !role) return { title: 'Cible introuvable', description: 'VÃ©rifie le membre et le rÃ´le.' };
+      if (!m || !role) return { title: 'Cible introuvable', description: 'Vérifie le membre et le rôle.' };
       await m.roles.remove(role, 'Retrait par commande');
-      return { title: 'RÃ´le retire', description: role.name + ' retire a ' + m.user.tag + '.' };
+      return { title: 'Rôle retire', description: role.name + ' retire a ' + m.user.tag + '.' };
     },
   },
   {
@@ -695,7 +695,7 @@ export const COMMANDS: Command[] = [
       const channel = ctx.guild?.channels.cache.get(ctx.channelId);
       if (channel && 'send' in channel) {
         const msg = await (channel as { send: (o: unknown) => Promise<Message> }).send({ embeds: [toEmbed({ title: 'Sondage', description: q, footer: 'Vote avec les reactions' })] }).catch(() => null);
-        if (msg) { await msg.react('ð').catch(() => {}); await msg.react('ð').catch(() => {}); }
+        if (msg) { await msg.react('👍').catch(() => {}); await msg.react('👎').catch(() => {}); }
       }
       return { title: 'Sondage lance', description: q };
     },
@@ -703,7 +703,7 @@ export const COMMANDS: Command[] = [
   {
     name: '8ball',
     category: CAT.fun,
-    description: 'RÃ©pond a une question par oui ou non.',
+    description: 'Répond a une question par oui ou non.',
     options: [{ name: 'question', description: 'Ta question', type: 'string', required: true }],
     run: async (ctx, target) => {
       const q = target?.value || ctx.args.join(' ') || 'Question';
@@ -787,7 +787,7 @@ export const COMMANDS: Command[] = [
       });
       await prisma.ticket.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, channelId: channel.id, userId: ctx.member.id, subject: sujet } }).catch(() => {});
       if ('send' in channel) await (channel as { send: (o: unknown) => Promise<unknown> }).send({ embeds: [toEmbed({ title: 'Ticket ouvert', description: ctx.member.user.tag + ' a besoin d aide : ' + sujet, footer: 'Ferme avec /close' })] }).catch(() => {});
-      return { title: 'Ticket ouvert', description: 'Salon crÃ©e : <#' + channel.id + '>' };
+      return { title: 'Ticket ouvert', description: 'Salon crée : <#' + channel.id + '>' };
     },
   },
   {
@@ -809,7 +809,7 @@ export const COMMANDS: Command[] = [
     name: 'niveau',
     alias: ['level', 'rank'],
     category: CAT.util,
-    description: 'Affiche le niveau et l expÃ©rience d un membre.',
+    description: 'Affiche le niveau et l expérience d un membre.',
     options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
     run: async (ctx, target) => {
       const m = target?.member ?? ctx.member;
@@ -837,13 +837,13 @@ export const COMMANDS: Command[] = [
   {
     name: 'tag',
     category: CAT.util,
-    description: 'Affiche un tag, ou le crÃ©e si tu donnes un contenu.',
+    description: 'Affiche un tag, ou le crée si tu donnes un contenu.',
     options: [{ name: 'nom', description: 'Nom du tag', type: 'string', required: true }, { name: 'contenu', description: 'Contenu, pour creer le tag', type: 'string' }],
     run: async (ctx, target) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const name = (ctx.args[0] || target?.value || '').toLowerCase().slice(0, 40);
       const content = ctx.args.slice(1).join(' ');
-      if (!name) return { title: 'Nom manquant', description: 'Exemple : tag rÃ¨gles' };
+      if (!name) return { title: 'Nom manquant', description: 'Exemple : tag règles' };
       const existing = await prisma.tag.findUnique({ where: { botId_guildId_name: { botId: ctx.botId, guildId: ctx.guild.id, name } } }).catch(() => null);
       if (content && (!existing || ctx.member?.permissions.has(PermissionFlagsBits.ManageMessages))) {
         await prisma.tag.upsert({ where: { botId_guildId_name: { botId: ctx.botId, guildId: ctx.guild.id, name } }, update: { content }, create: { botId: ctx.botId, guildId: ctx.guild.id, name, content, authorId: ctx.member?.id ?? '' } }).catch(() => {});
@@ -861,7 +861,7 @@ export const COMMANDS: Command[] = [
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const rows = await prisma.tag.findMany({ where: { botId: ctx.botId, guildId: ctx.guild.id }, orderBy: { uses: 'desc' }, take: 30 }).catch(() => []);
-      if (!rows.length) return { title: 'Aucun tag', description: 'CrÃ©e le premier avec /tag nom contenu.' };
+      if (!rows.length) return { title: 'Aucun tag', description: 'Crée le premier avec /tag nom contenu.' };
       return { title: rows.length + ' tags', description: rows.map((r) => '#' + r.name + ' (' + r.uses + ')').join(', ') };
     },
   },
@@ -869,7 +869,7 @@ export const COMMANDS: Command[] = [
     name: 'giveaway',
     alias: ['tirage'],
     category: CAT.admin,
-    description: 'Lance un tirage au sort avec une durÃ©e.',
+    description: 'Lance un tirage au sort avec une durée.',
     permission: PermissionFlagsBits.ManageGuild,
     options: [{ name: 'duree', description: 'ex : 10m, 2h, 3j', type: 'string', required: true }, { name: 'prix', description: 'Ce qui est a gagner', type: 'string', required: true }, { name: 'gagnants', description: 'Nombre de gagnants', type: 'integer' }],
     run: async (ctx, target) => {
@@ -884,9 +884,9 @@ export const COMMANDS: Command[] = [
       const endsAt = new Date(Date.now() + Math.min(Math.max(ms, 30000), 30 * 86400000));
       const channel = ctx.guild.channels.cache.get(ctx.channelId);
       if (!channel || !('send' in channel)) return { title: 'Salon introuvable' };
-      const msg = await (channel as { send: (o: unknown) => Promise<Message> }).send({ embeds: [toEmbed({ title: 'Tirage au sort : ' + prix, description: 'Clique sur ð pour participer.\nFin : ' + endsAt.toLocaleString('fr-FR'), footer: gagnants + ' gagnant(s)' })] }).catch(() => null);
+      const msg = await (channel as { send: (o: unknown) => Promise<Message> }).send({ embeds: [toEmbed({ title: 'Tirage au sort : ' + prix, description: 'Clique sur 🎉 pour participer.\nFin : ' + endsAt.toLocaleString('fr-FR'), footer: gagnants + ' gagnant(s)' })] }).catch(() => null);
       if (!msg) return { title: 'Envoi impossible' };
-      await msg.react('ð').catch(() => {});
+      await msg.react('🎉').catch(() => {});
       await prisma.giveaway.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, channelId: ctx.channelId, messageId: msg.id, prize: prix, hostId: ctx.member?.id ?? '', winners: gagnants, endsAt } }).catch(() => {});
       return { title: 'Tirage lance', description: prix + ' se termine dans ' + Math.round((endsAt.getTime() - Date.now()) / 60000) + ' minutes.' };
     },
@@ -896,9 +896,9 @@ export const COMMANDS: Command[] = [
     name: 'autorole',
     alias: ['autoroles'],
     category: CAT.admin,
-    description: 'Attribue automatiquement un rÃ´le aux nouveaux membres.',
+    description: 'Attribue automatiquement un rôle aux nouveaux membres.',
     permission: PermissionFlagsBits.ManageGuild,
-    options: [{ name: 'role', description: 'RÃ´le automatique, ou aucun pour desactiver', type: 'role' }],
+    options: [{ name: 'role', description: 'Rôle automatique, ou aucun pour desactiver', type: 'role' }],
     run: async (ctx, target) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const key = (target?.role || ctx.args.join(' ') || '').toLowerCase();
@@ -907,7 +907,7 @@ export const COMMANDS: Command[] = [
         return { title: 'Autorole desactive' };
       }
       const role = ctx.guild.roles.cache.find((r) => r.name.toLowerCase() === key || r.id === key);
-      if (!role) return { title: 'RÃ´le introuvable', description: 'VÃ©rifie le nom exact du rÃ´le.' };
+      if (!role) return { title: 'Rôle introuvable', description: 'Vérifie le nom exact du rôle.' };
       await prisma.guildConfig.update({ where: { botId_guildId: { botId: ctx.botId, guildId: ctx.guild.id } }, data: { autoRoleId: role.id } }).catch(() => {});
       return { title: 'Autorole actif', description: 'Chaque nouveau membre recevra ' + role.name + '.' };
     },
@@ -930,7 +930,7 @@ export const COMMANDS: Command[] = [
     name: 'automod',
     alias: ['modauto'],
     category: CAT.admin,
-    description: 'Active ou coupe la modÃ©ration automatique : invitations et spam.',
+    description: 'Active ou coupe la modération automatique : invitations et spam.',
     permission: PermissionFlagsBits.ManageGuild,
     options: [{ name: 'etat', description: 'oui ou non', type: 'string', required: true }],
     run: async (ctx, target) => {
@@ -946,7 +946,7 @@ export const COMMANDS: Command[] = [
 
   {
     name: 'config',
-    alias: ['paramÃ¨tres', 'settings', 'rÃ©glages'],
+    alias: ['paramètres', 'settings', 'réglages'],
     category: CAT.admin,
     description: 'Ouvre le menu de configuration du serveur.',
     permission: PermissionFlagsBits.ManageGuild,
@@ -970,18 +970,18 @@ export const COMMANDS: Command[] = [
       const toiBot = Boolean(botOwnerId && ctx.member?.id === botOwnerId);
       const toiServeur = ctx.member?.id === guild.ownerId;
       const fields = [
-        { name: 'PropriÃ©taire du bot', value: nomBot ? nomBot + (toiBot ? ' â câest toi.' : ' â il gÃ¨re ce bot sur tous ses serveurs et peut attribuer le propriÃ©taire depuis le panneau.') : 'Aucun propriÃ©taire attribuÃ© pour lâinstant. Il se rÃ¨gle dans le panneau, fiche du bot, bouton Attribuer : colle lâidentifiant Discord de la personne.', inline: false },
-        { name: 'PropriÃ©taire du serveur', value: nomServeur + (toiServeur ? ' â câest toi.' : ''), inline: false },
-        { name: 'Qui peut configurer ici', value: toiBot || toiServeur ? 'Toi : ' + ctx.prefix + 'config ou /config.' : 'Le propriÃ©taire du bot et le propriÃ©taire du serveur. Les autres membres doivent avoir les permissions Discord correspondantes.', inline: false },
+        { name: 'Propriétaire du bot', value: nomBot ? nomBot + (toiBot ? ' — c’est toi.' : ' — il gère ce bot sur tous ses serveurs et peut attribuer le propriétaire depuis le panneau.') : 'Aucun propriétaire attribué pour l’instant. Il se règle dans le panneau, fiche du bot, bouton Attribuer : colle l’identifiant Discord de la personne.', inline: false },
+        { name: 'Propriétaire du serveur', value: nomServeur + (toiServeur ? ' — c’est toi.' : ''), inline: false },
+        { name: 'Qui peut configurer ici', value: toiBot || toiServeur ? 'Toi : ' + ctx.prefix + 'config ou /config.' : 'Le propriétaire du bot et le propriétaire du serveur. Les autres membres doivent avoir les permissions Discord correspondantes.', inline: false },
       ];
-      if (botOwnerId && botOwnerId !== guild.ownerId) fields.push({ name: 'Pourquoi deux personnes', value: 'Le propriÃ©taire du bot le gÃ¨re partout, sur tous les serveurs. Celui du serveur garde la main sur son propre serveur et sur les commandes qui exigent une permission Discord.', inline: false });
+      if (botOwnerId && botOwnerId !== guild.ownerId) fields.push({ name: 'Pourquoi deux personnes', value: 'Le propriétaire du bot le gère partout, sur tous les serveurs. Celui du serveur garde la main sur son propre serveur et sur les commandes qui exigent une permission Discord.', inline: false });
       return { title: 'Responsable de la configuration', description: nomBot || nomServeur, fields, footer: ctx.botName };
     },
   },
 
   {
     name: 'modpanel',
-    alias: ['sanctions', 'modÃ©ration'],
+    alias: ['sanctions', 'modération'],
     category: CAT.mod,
     description: 'Ouvre le panneau de sanctions rapides.',
     permission: PermissionFlagsBits.ModerateMembers,
@@ -1068,7 +1068,7 @@ export const COMMANDS: Command[] = [
         await m.setNickname(nom);
         return { title: 'Surnom change', description: m.user.tag + ' est maintenant ' + nom + '.' };
       } catch {
-        return { title: 'Impossible', description: 'Le bot doit avoir Gerer les pseudonymes et un rÃ´le superieur.' };
+        return { title: 'Impossible', description: 'Le bot doit avoir Gerer les pseudonymes et un rôle superieur.' };
       }
     },
   },
@@ -1077,10 +1077,10 @@ export const COMMANDS: Command[] = [
     alias: ['roletemp', 'roletemporaire'],
     category: CAT.admin,
     permission: PermissionFlagsBits.ManageRoles,
-    description: 'Donne un rÃ´le pour une durÃ©e limitee, retire automatiquement.',
+    description: 'Donne un rôle pour une durée limitee, retire automatiquement.',
     options: [
       { name: 'membre', description: 'Membre vise', type: 'member', required: true },
-      { name: 'role', description: 'RÃ´le a donner', type: 'role', required: true },
+      { name: 'role', description: 'Rôle a donner', type: 'role', required: true },
       { name: 'minutes', description: 'Duree en minutes', type: 'integer', required: true },
       { name: 'raison', description: 'Raison', type: 'string' },
     ],
@@ -1090,18 +1090,18 @@ export const COMMANDS: Command[] = [
       const rawRole: any = target?.role ?? ctx.args[1] ?? '';
       const needle = String(typeof rawRole === 'object' && rawRole ? rawRole.id : rawRole).trim();
       const role = ctx.guild.roles.cache.find((r) => r.id === needle || r.name.toLowerCase() === needle.toLowerCase());
-      if (!role) return { title: 'RÃ´le introuvable', description: 'Donne le nom exact ou la mention du rÃ´le.' };
+      if (!role) return { title: 'Rôle introuvable', description: 'Donne le nom exact ou la mention du rôle.' };
       const minutes = Math.min(Math.max(Number(target?.number ?? ctx.args[2] ?? 60) || 60, 1), 525600);
-      const raison = (target?.value || ctx.args.slice(3).join(' ')) || 'RÃ´le temporaire';
+      const raison = (target?.value || ctx.args.slice(3).join(' ')) || 'Rôle temporaire';
       try {
         await m.roles.add(role, raison);
       } catch {
-        return { title: 'Impossible', description: 'Le rÃ´le du bot doit etre au-dessus de ' + role.name + '.' };
+        return { title: 'Impossible', description: 'Le rôle du bot doit etre au-dessus de ' + role.name + '.' };
       }
       const expiresAt = Date.now() + minutes * 60000;
       await addTempRole(ctx.botId, { guildId: ctx.guild.id, userId: m.id, roleId: role.id, expiresAt, reason: raison }).catch(() => 0);
       return {
-        title: 'RÃ´le temporaire attribue',
+        title: 'Rôle temporaire attribue',
         description: role.name + ' pour ' + m.user.tag + '.',
         fields: [
           { name: 'Duree', value: minutes + ' minutes' },
@@ -1112,11 +1112,11 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'rolemenu',
-    alias: ['rolesmenu', 'menu-rÃ´le'],
+    alias: ['rolesmenu', 'menu-rôle'],
     category: CAT.admin,
-    description: 'Publie un menu de rÃ´les a reaction dans le salon.',
+    description: 'Publie un menu de rôles a reaction dans le salon.',
     permission: PermissionFlagsBits.ManageRoles,
-    run: async () => ({ title: 'Menu de rÃ´les', description: 'Utilise /rolemenu pour publier le menu dans ce salon.' }),
+    run: async () => ({ title: 'Menu de rôles', description: 'Utilise /rolemenu pour publier le menu dans ce salon.' }),
   },
 ];
 

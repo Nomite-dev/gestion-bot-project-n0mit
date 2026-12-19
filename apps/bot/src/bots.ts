@@ -24,7 +24,7 @@ const prefixCache = new Map<string, string>();
 const automodCache = new Map<string, { automod: boolean; at: number }>();
 const moduleCache = new Map<string, { on: boolean; at: number }>();
 const ownerCache = new Map<string, { id: string | null; at: number }>();
-/** PropriÃ©taire attribuÃ© au bot depuis le panneau (portÃ©e sentinelle, hors serveur). */
+/** Propriétaire attribué au bot depuis le panneau (portée sentinelle, hors serveur). */
 async function botOwner(botId: string): Promise<string | null> {
   const hit = ownerCache.get(botId);
   if (hit && Date.now() - hit.at < 15_000) return hit.id;
@@ -87,7 +87,7 @@ async function saveAutomodRules(botId: string, guildId: string, rules: AutomodRu
 
 const ticketCache = new Map<string, { categoryId: string | null; at: number }>();
 
-/** RÃ©glages du module tickets, stockÃ©s dans ModuleSettings pour Ã©viter une migration. */
+/** Réglages du module tickets, stockés dans ModuleSettings pour éviter une migration. */
 async function ticketSettings(botId: string, guildId: string): Promise<{ categoryId: string | null }> {
   const key = botId + ':' + guildId;
   const hit = ticketCache.get(key);
@@ -790,7 +790,7 @@ export class BotRunner {
           const p = (args[0] ?? '').trim();
           if (p && p.length <= 3 && msg.member?.permissions.has(cmd.permission ?? 0n)) {
             if (isPending(bot.id, msg.guild.id) && msg.guild.ownerId !== msg.author.id && msg.author.id !== authorOwner) {
-              await msg.reply('Seul le propriÃ©taire du bot ou du serveur peut terminer la configuration. Demande-lui de taper ' + prefix + 'prefixe ' + p).catch(() => {});
+              await msg.reply('Seul le propriétaire du bot ou du serveur peut terminer la configuration. Demande-lui de taper ' + prefix + 'prefixe ' + p).catch(() => {});
               return;
             }
             await prisma.guildConfig.upsert({
@@ -819,7 +819,7 @@ export class BotRunner {
       if (i.isButton() && i.customId === 'cfg:btn:ticketpanel' && i.guild && i.channel && 'send' in i.channel) {
         const panel = {
           embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Assistance').setDescription('Besoin d aide ? Ouvre un ticket prive.\nUn membre du staff te repondra dans le salon cree.')],
-          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('ticket:open').setLabel('Ouvrir un ticket').setEmoji('ð«').setStyle(ButtonStyle.Primary))],
+          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('ticket:open').setLabel('Ouvrir un ticket').setEmoji('🎫').setStyle(ButtonStyle.Primary))],
         };
         await (i.channel as any).send(panel).catch(() => {});
         await i.reply({ content: 'Panneau de tickets publie.', ephemeral: true }).catch(() => {});
@@ -1295,7 +1295,7 @@ export class BotRunner {
           const p = target.value.trim().slice(0, 3);
           if (p) {
             if (isPending(bot.id, i.guild.id) && i.guild.ownerId !== i.user.id && i.user.id !== userOwner) {
-              await i.reply({ content: 'Seul le propriÃ©taire du bot ou du serveur peut terminer la configuration.', ephemeral: true }).catch(() => {});
+              await i.reply({ content: 'Seul le propriétaire du bot ou du serveur peut terminer la configuration.', ephemeral: true }).catch(() => {});
               return;
             }
             await prisma.guildConfig.upsert({
@@ -1460,7 +1460,7 @@ export class BotRunner {
           continue;
         }
         const msg = await (channel as { messages: { fetch: (id: string) => Promise<Message> } }).messages.fetch(g.messageId).catch(() => null);
-        const reaction = msg?.reactions.cache.get('ð') ?? null;
+        const reaction = msg?.reactions.cache.get('🎉') ?? null;
         const users = reaction ? [...(await reaction.users.fetch()).values()].filter((u) => !u.bot) : [];
         const gagnants = users.sort(() => Math.random() - 0.5).slice(0, g.winners);
         const texte = gagnants.length ? 'Gagnant(s) : ' + gagnants.map((u) => '<@' + u.id + '>').join(', ') : 'Personne n a participe.';
@@ -1557,13 +1557,13 @@ export class BotRunner {
       if (!owner) continue;
       const embed = new EmbedBuilder()
         .setColor(0xe0a800)
-        .setTitle('Un rÃ©glage Discord manque')
-        .setDescription('Les commandes avec prÃ©fixe ne fonctionnent pas encore sur **' + g.name + '**, parce que lâintent Â« Message Content Â» nâest pas activÃ© sur lâapplication du bot.')
+        .setTitle('Un réglage Discord manque')
+        .setDescription('Les commandes avec préfixe ne fonctionnent pas encore sur **' + g.name + '**, parce que l’intent « Message Content » n’est pas activé sur l’application du bot.')
         .addFields(
-          { name: 'Ã faire, une seule fois', value: 'Portail dÃ©veloppeur Discord â ton application â Bot â active **Message Content Intent**, puis enregistre.' },
+          { name: 'À faire, une seule fois', value: 'Portail développeur Discord → ton application → Bot → active **Message Content Intent**, puis enregistre.' },
           { name: 'En attendant', value: 'Les commandes slash fonctionnent normalement : /aide, /config, /prefixe.' },
         )
-        .setFooter({ text: 'Ce message nâest envoyÃ© quâune fois.' });
+        .setFooter({ text: 'Ce message n’est envoyé qu’une fois.' });
       const ok = await owner.send({ embeds: [embed] }).then(() => true).catch(() => false);
       if (ok) sent += 1;
     }

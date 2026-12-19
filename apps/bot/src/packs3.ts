@@ -30,22 +30,22 @@ function add(name: string, category: string, description: string, run: Command['
 
 /* ---------------- conversions ---------------- */
 const CONV: Array<[string, string, string, number, string]> = [
-  ['celsius-fahrenheit', 'C vers F', 'Convertit des degrÃ©s Celsius en Fahrenheit.', 9 / 5, ' F'],
-  ['fahrenheit-celsius', 'F vers C', 'Convertit des degrÃ©s Fahrenheit en Celsius.', 5 / 9, ' C'],
-  ['km-miles', 'km vers miles', 'Convertit des kilomÃ¨trÃ¨s en miles.', 0.621371, ' miles'],
-  ['miles-km', 'miles vers km', 'Convertit des miles en kilomÃ¨trÃ¨s.', 1.609344, ' km'],
+  ['celsius-fahrenheit', 'C vers F', 'Convertit des degrés Celsius en Fahrenheit.', 9 / 5, ' F'],
+  ['fahrenheit-celsius', 'F vers C', 'Convertit des degrés Fahrenheit en Celsius.', 5 / 9, ' C'],
+  ['km-miles', 'km vers miles', 'Convertit des kilomètrès en miles.', 0.621371, ' miles'],
+  ['miles-km', 'miles vers km', 'Convertit des miles en kilomètrès.', 1.609344, ' km'],
   ['kg-livres', 'kg vers livres', 'Convertit des kilos en livres.', 2.204623, ' lb'],
   ['livres-kg', 'livres vers kg', 'Convertit des livres en kilos.', 0.453592, ' kg'],
   ['cm-pouces', 'cm vers pouces', 'Convertit des centimetres en pouces.', 0.393701, ' in'],
   ['pouces-cm', 'pouces vers cm', 'Convertit des pouces en centimetres.', 2.54, ' cm'],
-  ['mÃ¨trÃ¨s-pieds', 'm vers pieds', 'Convertit des mÃ¨trÃ¨s en pieds.', 3.28084, ' ft'],
-  ['pieds-mÃ¨trÃ¨s', 'pieds vers m', 'Convertit des pieds en mÃ¨trÃ¨s.', 0.3048, ' m'],
+  ['metres-pieds', 'm vers pieds', 'Convertit des mètrès en pieds.', 3.28084, ' ft'],
+  ['pieds-metres', 'pieds vers m', 'Convertit des pieds en mètrès.', 0.3048, ' m'],
   ['litres-gallons', 'L vers gal', 'Convertit des litres en gallons US.', 0.264172, ' gal'],
   ['gallons-litres', 'gal vers L', 'Convertit des gallons US en litres.', 3.785412, ' L'],
   ['kmh-mph', 'km/h vers mph', 'Convertit des km/h en miles par heure.', 0.621371, ' mph'],
   ['mph-kmh', 'mph vers km/h', 'Convertit des miles par heure en km/h.', 1.609344, ' km/h'],
-  ['m2-pieds2', 'm2 vers ft2', 'Convertit des mÃ¨trÃ¨s carres en pieds carres.', 10.7639, ' ft2'],
-  ['pieds2-m2', 'ft2 vers m2', 'Convertit des pieds carres en mÃ¨trÃ¨s carres.', 0.092903, ' m2'],
+  ['m2-pieds2', 'm2 vers ft2', 'Convertit des mètrès carres en pieds carres.', 10.7639, ' ft2'],
+  ['pieds2-m2', 'ft2 vers m2', 'Convertit des pieds carres en mètrès carres.', 0.092903, ' m2'],
   ['hectares-acres', 'ha vers acres', 'Convertit des hectares en acres.', 2.471054, ' acres'],
   ['acres-hectares', 'acres vers ha', 'Convertit des acres en hectares.', 0.404686, ' ha'],
   ['grammes-onces', 'g vers oz', 'Convertit des grammes en onces.', 0.035274, ' oz'],
@@ -55,7 +55,7 @@ const CONV: Array<[string, string, string, number, string]> = [
   ['jours-heures', 'j vers h', 'Convertit des jours en heures.', 24, ' h'],
   ['semaines-jours', 'sem vers j', 'Convertit des semaines en jours.', 7, ' j'],
   ['mois-jours', 'mois vers j', 'Convertit des mois moyens en jours.', 30.4375, ' j'],
-  ['ans-jours', 'ans vers j', 'Convertit des annÃ©es en jours.', 365.25, ' j'],
+  ['ans-jours', 'ans vers j', 'Convertit des années en jours.', 365.25, ' j'],
   ['noeuds-kmh', 'noeuds vers km/h', 'Convertit des noeuds en km/h.', 1.852, ' km/h'],
   ['octets-ko', 'o vers Ko', 'Convertit des octets en kilooctets.', 1 / 1024, ' Ko'],
   ['ko-mo', 'Ko vers Mo', 'Convertit des kilooctets en megaoctets.', 1 / 1024, ' Mo'],
@@ -76,12 +76,12 @@ const TXT: Array<[string, string, (s: string) => string]> = [
   ['retourne', 'Ecirt un texte a l envers.', (s) => Array.from(s).reverse().join('')],
   ['maj-initiale', 'Met une majuscule a chaque mot.', (s) => s.replace(/\S+/g, (w) => (w[0] ?? '').toUpperCase() + w.slice(1).toLowerCase())],
   ['url-slug', 'Transforme un titre en lien propre.', (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')],
-  ['compte-mots', 'Compte les mots et caractÃ¨res.', (s) => (s.trim().match(/\S+/g) || []).length + ' mots, ' + s.length + ' caractÃ¨res'],
-  ['compte-voyelles', 'Compte les voyelles.', (s) => (s.match(/[aeiouyÃ Ã¢Ã©ÃªÃ«Ã®Ã¯Ã´Ã¶Ã¹Ã»Ã¼]/gi) || []).length + ' voyelles'],
+  ['compte-mots', 'Compte les mots et caractères.', (s) => (s.trim().match(/\S+/g) || []).length + ' mots, ' + s.length + ' caractères'],
+  ['compte-voyelles', 'Compte les voyelles.', (s) => (s.match(/[aeiouyàâéêëîïôöùûü]/gi) || []).length + ' voyelles'],
   ['palindrome', 'Verifie si le texte se lit dans les deux sens.', (s) => { const c = s.toLowerCase().replace(/[^a-z0-9]/g, ''); return c === Array.from(c).reverse().join('') ? 'Oui, palindrome.' : 'Non, pas un palindrome.'; }],
   ['lettres-triees', 'Trie les lettres.', (s) => Array.from(s).sort().join('')],
   ['sans-doublons', 'Supprime les lettres repetees.', (s) => Array.from(new Set(Array.from(s))).join('')],
-  ['codes-ascii', 'Donne le code de chaque caractÃ¨re.', (s) => Array.from(s).map((c) => c.charCodeAt(0)).join(' ')],
+  ['codes-ascii', 'Donne le code de chaque caractère.', (s) => Array.from(s).map((c) => c.charCodeAt(0)).join(' ')],
   ['en-binaire', 'Convertit un texte en binaire.', (s) => Array.from(s).map((c) => c.charCodeAt(0).toString(2).padStart(8, '0')).join(' ')],
   ['en-hexa', 'Convertit un texte en hexadecimal.', (s) => Array.from(s).map((c) => c.charCodeAt(0).toString(16)).join(' ')],
   ['rot13', 'Chiffre un texte en ROT13.', (s) => s.replace(/[a-z]/gi, (c) => String.fromCharCode((c <= 'Z' ? 90 : 122) >= c.charCodeAt(0) + 13 ? c.charCodeAt(0) + 13 : c.charCodeAt(0) - 13))],
@@ -104,13 +104,13 @@ const TXT: Array<[string, string, (s: string) => string]> = [
 for (const [name, desc, f] of TXT) {
   add(name, U, desc, async (ctx) => {
     const v = text(ctx);
-    if (!v) return { title: 'Texte manquant', description: 'Ecris un texte aprÃ¨s la commande.' };
+    if (!v) return { title: 'Texte manquant', description: 'Ecris un texte après la commande.' };
     try { return { title: name, description: cut(f(v)) }; }
     catch { return { title: 'Texte non traite', description: 'Essaie avec un texte plus simple.' }; }
   }, { options: [{ name: 'texte', description: 'Texte a traiter', type: 'string', required: true }] });
 }
 
-/* ---------------- alÃ©atoire et jeux ---------------- */
+/* ---------------- aléatoire et jeux ---------------- */
 const rnd = (n: number) => Math.floor(Math.random() * n);
 add('de', J, 'Lance un de a six faces.', async () => ({ title: 'De', description: 'Tu obtiens ' + (1 + rnd(6)) + '.' }));
 add('de20', J, 'Lance un de a vingt faces.', async () => ({ title: 'De 20', description: 'Tu obtiens ' + (1 + rnd(20)) + '.' }));
@@ -125,13 +125,13 @@ add('choix', J, 'Choisit une option au hasard.', async (ctx) => {
   if (o.length < 2) return { title: 'Deux options minimum', description: 'Separe les options par une barre : !choix pizza | sushi' };
   return { title: 'Choix', description: o[rnd(o.length)] };
 });
-add('mÃ©lange', J, 'Melange une liste.', async (ctx) => {
+add('melange', J, 'Melange une liste.', async (ctx) => {
   const o = text(ctx).split(/[|;]/).map((x) => x.trim()).filter(Boolean);
   if (o.length < 2) return { title: 'Liste trop courte', description: 'Separe les elements par une barre.' };
   for (let i = o.length - 1; i > 0; i--) { const j = rnd(i + 1); [o[i], o[j]] = [o[j]!, o[i]!]; }
   return { title: 'Liste melangee', description: o.join(' - ') };
 });
-add('Ã©quipe', J, 'SÃ©pare une liste en deux Ã©quipes.', async (ctx) => {
+add('equipe', J, 'Sépare une liste en deux équipes.', async (ctx) => {
   const o = text(ctx).split(/[|;]/).map((x) => x.trim()).filter(Boolean);
   if (o.length < 2) return { title: 'Liste trop courte', description: 'Separe les joueurs par une barre.' };
   for (let i = o.length - 1; i > 0; i--) { const j = rnd(i + 1); [o[i], o[j]] = [o[j]!, o[i]!]; }
@@ -160,7 +160,7 @@ add('roue', J, 'Tourne une roue de couleurs.', async () => ({ title: 'Roue', des
 add('devine', J, 'Le bot devine un nombre entre 1 et 10.', async () => ({ title: 'Devine', description: 'Je pense a ' + (1 + rnd(10)) + '.' }));
 add('citation', J, 'Affiche une citation.', async () => ({ title: 'Citation', description: ['Le succes est la somme de petits efforts repetes.', 'Ce qui compte ne peut pas toujours etre compte.', 'La simplicite est la sophistication supreme.', 'Un long voyage commence par un premier pas.'][rnd(4)] }));
 add('horoscope', J, 'Horoscope du jour, pour rire.', async () => ({ title: 'Horoscope', description: 'Les astres disent : ' + ['journee productive', 'attention aux details', 'bonne nouvelle en vue', 'prends ton temps', 'excellente humeur'][rnd(5)] + '.' }));
-add('blague', J, 'Raconte une blague courte.', async () => ({ title: 'Blague', description: ['Pourquoi les plongeurs plongent-ils en arriere ? Sinon ils tombent dans le bateau.', 'Que dit un ordinateur qui a froid ? J ai ferme mes fenetres.', 'Un mur et une porte discutent : la porte trouve le mur trÃ¨s ferme.'][rnd(3)] }));
+add('blague', J, 'Raconte une blague courte.', async () => ({ title: 'Blague', description: ['Pourquoi les plongeurs plongent-ils en arriere ? Sinon ils tombent dans le bateau.', 'Que dit un ordinateur qui a froid ? J ai ferme mes fenetres.', 'Un mur et une porte discutent : la porte trouve le mur très ferme.'][rnd(3)] }));
 add('8ball', J, 'Repond a une question fermee.', async (ctx) => {
   if (!text(ctx)) return { title: 'Pose une question', description: 'Exemple : !8ball vais-je gagner ?' };
   return { title: 'Reponse', description: ['Oui.', 'Non.', 'Peut-etre.', 'Sans aucun doute.', 'Je ne pense pas.', 'Demande plus tard.'][rnd(6)] };
@@ -180,7 +180,7 @@ add('serveurinfo', S, 'Fiche complete du serveur.', async (ctx) => {
 });
 add('membres', S, 'Nombre de membres du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Membres', description: g.memberCount + ' membres sur ' + g.name } : { title: 'Serveur uniquement', description: '-' }; });
 add('boosts', S, 'Etat des boosts du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Boosts', description: g.premiumSubscriptionCount + ' boosts, niveau ' + g.premiumTier } : { title: 'Serveur uniquement', description: '-' }; });
-add('propriÃ©taire', S, 'Donne le propriÃ©taire du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Proprietaire', description: '<@' + g.ownerId + '>' } : { title: 'Serveur uniquement', description: '-' }; });
+add('proprietaire', S, 'Donne le propriétaire du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Proprietaire', description: '<@' + g.ownerId + '>' } : { title: 'Serveur uniquement', description: '-' }; });
 add('salons', S, 'Liste les salons textuels.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const c = [...g.channels.cache.values()].filter((x: any) => x.type === 0).slice(0, 40).map((x: any) => '<#' + x.id + '>');
@@ -191,7 +191,7 @@ add('salonsvocaux', S, 'Liste les salons vocaux.', async (ctx) => {
   const c = [...g.channels.cache.values()].filter((x: any) => x.type === 2).map((x: any) => x.name);
   return { title: 'Salons vocaux', description: cut(c.join(', ')) || 'Aucun salon vocal.' };
 });
-add('liste-roles', S, 'Liste les rÃ´les du serveur.', async (ctx) => {
+add('liste-roles', S, 'Liste les rôles du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const r = [...g.roles.cache.values()].filter((x: any) => x.name !== '@everyone').sort((a: any, b: any) => b.position - a.position).slice(0, 40).map((x: any) => x.name);
   return { title: 'Roles', description: cut(r.join(', ')) || 'Aucun role.' };
@@ -222,14 +222,14 @@ add('version', S, 'Version du bot et notes de version.', async (ctx) => {
   const { VERSION, CHANGELOG } = await import('./changelog');
   const notes = CHANGELOG[0]!;
   return {
-    title: 'Nomite ' + VERSION + ' Â· ' + notes.titre,
-    description: notes.points.map((p) => 'â¢ ' + p).join('\n'),
+    title: 'Nomite ' + VERSION + ' · ' + notes.titre,
+    description: notes.points.map((p) => '• ' + p).join('\n'),
     fields: [
-      { name: 'Etat', value: ctx.guildCount + ' serveur(s) Â· ' + ctx.pingMs + ' ms Â· ' + Math.round(ctx.uptimeSec / 60) + ' min', inline: true },
+      { name: 'Etat', value: ctx.guildCount + ' serveur(s) · ' + ctx.pingMs + ' ms · ' + Math.round(ctx.uptimeSec / 60) + ' min', inline: true },
       { name: 'Licence', value: ctx.licence + ' (' + ctx.plan + ')', inline: true },
-      { name: 'Historique', value: CHANGELOG.slice(1, 4).map((r) => r.version + ' Â· ' + r.titre).join('\n') || 'premiere version', inline: false },
+      { name: 'Historique', value: CHANGELOG.slice(1, 4).map((r) => r.version + ' · ' + r.titre).join('\n') || 'premiere version', inline: false },
     ],
-    footer: 'Notes de version Â· ' + notes.date,
+    footer: 'Notes de version · ' + notes.date,
   };
 }, { alias: ['nouveautes'], options: [] });
 add('heure', U, 'Heure du serveur.', async () => ({ title: 'Heure', description: new Date().toLocaleTimeString('fr-FR') }));
@@ -405,33 +405,33 @@ add('afficher', MO, 'Rend le salon visible.', async (ctx) => {
 }, { permission: perm.ManageChannels });
 
 /* ---------------- administration ---------------- */
-add('creer-role', AD, 'CrÃ©e un rÃ´le.', async (ctx) => {
+add('creer-role', AD, 'Crée un rôle.', async (ctx) => {
   const name = ctx.args.join(' ').trim(); if (!name) return { title: 'Nom manquant', description: 'Exemple : !creer-role Modere' };
   const r = await guild(ctx).roles.create({ name, reason: 'Creation depuis ' + ctx.botName }).catch(() => null);
   return r ? { title: 'Role cree', description: r.name + ' (' + r.id + ')' } : { title: 'Creation impossible', description: 'Verifie mes droits.' };
 }, { permission: perm.ManageRoles });
-add('supprimer-role', AD, 'Supprime un rÃ´le.', async (ctx) => {
+add('supprimer-role', AD, 'Supprime un rôle.', async (ctx) => {
   const name = ctx.args.join(' ').trim(); const g = guild(ctx);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === name.toLowerCase());
   if (!r) return { title: 'Role introuvable', description: 'Donne son nom exact.' };
   await r.delete().catch(() => {});
   return { title: 'Role supprime', description: name };
 }, { permission: perm.ManageRoles });
-add('couleur-role', AD, 'Change la couleur d\'un rÃ´le.', async (ctx) => {
+add('couleur-role', AD, 'Change la couleur d\'un rôle.', async (ctx) => {
   const name = ctx.args[0] || ''; const color = ctx.args[1] || '#2f62f0'; const g = guild(ctx);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === name.toLowerCase());
   if (!r) return { title: 'Role introuvable', description: 'Nom exact du role en premier.' };
   await r.setColor(color as any).catch(() => {});
   return { title: 'Couleur changee', description: r.name + ' en ' + color };
 }, { permission: perm.ManageRoles });
-add('renommer-role', AD, 'Renomme un rÃ´le.', async (ctx) => {
+add('renommer-role', AD, 'Renomme un rôle.', async (ctx) => {
   const old = ctx.args[0] || ''; const name = ctx.args.slice(1).join(' '); const g = guild(ctx);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === old.toLowerCase());
   if (!r || !name) return { title: 'Parametres manquants', description: 'Exemple : !renommer-role Ancien Nouveau' };
   await r.setName(name).catch(() => {});
   return { title: 'Role renomme', description: name };
 }, { permission: perm.ManageRoles });
-add('creer-salon', AD, 'CrÃ©e un salon textuel.', async (ctx) => {
+add('creer-salon', AD, 'Crée un salon textuel.', async (ctx) => {
   const name = ctx.args.join(' ').trim(); if (!name) return { title: 'Nom manquant', description: 'Exemple : !creer-salon annonces' };
   const c = await guild(ctx).channels.create({ name, type: 0 }).catch(() => null);
   return c ? { title: 'Salon cree', description: '<#' + c.id + '>' } : { title: 'Creation impossible', description: 'Verifie mes droits.' };
@@ -469,7 +469,7 @@ add('epingler', AD, 'Epingle un message par son identifiant.', async (ctx) => {
 }, { permission: perm.ManageMessages });
 
 /* ---------------- automod et antiraid ---------------- */
-add('automod-etat', AUTO, 'Affiche les rÃ¨gles automod du serveur.', async (ctx) => {
+add('automod-etat', AUTO, 'Affiche les règles automod du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } } }).catch(() => null);
   const r = (row?.settings ?? {}) as any;
@@ -569,7 +569,7 @@ add('ticket-fermer2', TI, 'Ferme le ticket courant et l archive.', async (ctx) =
   await c.delete().catch(() => {});
   return { title: 'Ticket ferme', description: 'Le salon a ete supprime.' };
 }, { permission: perm.ManageChannels });
-add('role-temporaire', AD, 'Attribue un rÃ´le pour une durÃ©e limitÃ©e.', async (ctx) => {
+add('role-temporaire', AD, 'Attribue un rôle pour une durée limitée.', async (ctx) => {
   const m = await targetMember(ctx); const min = Math.min(10080, Math.max(1, num(ctx, 1) || 60));
   const rn = ctx.args.slice(2).join(' '); const g = guild(ctx);
   if (!m || !g) return { title: 'Membre introuvable', description: 'Mentionne un membre, puis la duree, puis le role.' };
@@ -578,7 +578,7 @@ add('role-temporaire', AD, 'Attribue un rÃ´le pour une durÃ©e limitÃ©e.', 
   await m.roles.add(r).catch(() => {});
   return { title: 'Role temporaire', description: r.name + ' pour ' + m.user.tag + ' pendant ' + min + ' minutes (retrait automatique a programmer).' };
 }, { permission: perm.ManageRoles });
-add('salon-temporaire', AD, 'CrÃ©e un salon vocal temporaire.', async (ctx) => {
+add('salon-temporaire', AD, 'Crée un salon vocal temporaire.', async (ctx) => {
   const g = guild(ctx); const name = ctx.args.join(' ') || 'Salon temporaire';
   const c = await g?.channels.create({ name, type: 2 }).catch(() => null);
   return c ? { title: 'Salon vocal cree', description: c.name } : { title: 'Creation impossible', description: 'Verifie mes droits.' };
@@ -586,7 +586,7 @@ add('salon-temporaire', AD, 'CrÃ©e un salon vocal temporaire.', async (ctx) =>
 add('stats-messages', AC, 'Classement des membres les plus actifs.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const rows = await prisma.level.findMany({ where: { botId: ctx.botId, guildId: g.id }, orderBy: { messages: 'desc' }, take: 10 }).catch(() => []);
-  return { title: 'Membres les plus actifs', description: rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - ' + r.messages + ' messages').join('\n') || 'Pas encore de donnÃ©es.' };
+  return { title: 'Membres les plus actifs', description: rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - ' + r.messages + ' messages').join('\n') || 'Pas encore de données.' };
 });
 add('niveau', AC, 'Affiche ton niveau.', async (ctx) => {
   const g = guild(ctx); if (!g || !ctx.member) return { title: 'Serveur uniquement', description: '-' };
@@ -597,7 +597,7 @@ add('niveau', AC, 'Affiche ton niveau.', async (ctx) => {
 add('classement', AC, 'Classement XP du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const rows = await prisma.level.findMany({ where: { botId: ctx.botId, guildId: g.id }, orderBy: { xp: 'desc' }, take: 10 }).catch(() => []);
-  return { title: 'Classement', description: rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - ' + r.xp + ' XP').join('\n') || 'Pas encore de donnÃ©es.' };
+  return { title: 'Classement', description: rows.map((r, i) => (i + 1) + '. <@' + r.userId + '> - ' + r.xp + ' XP').join('\n') || 'Pas encore de données.' };
 });
 add('bienvenue-test', 'Accueil', 'Teste le message de bienvenue sur toi.', async (ctx) => {
   const g = guild(ctx); const m = member(ctx);
@@ -613,11 +613,11 @@ add('licence-info', 'Owner', 'Affiche la licence et le plan du bot.', async (ctx
 
 export const EXTRA_PACKS: Command[] = OUT;
 
-/* ---------------- deuxiÃ¨me vague : conversions et outils ---------------- */
+/* ---------------- deuxième vague : conversions et outils ---------------- */
 const CONV2: Array<[string, string, number, string]> = [
-  ['toises-mÃ¨trÃ¨s', 'toises en mÃ¨trÃ¨s', 1.949, ' m'], ['lieues-km', 'lieues en km', 4.828, ' km'],
+  ['toises-metres', 'toises en mètrès', 1.949, ' m'], ['lieues-km', 'lieues en km', 4.828, ' km'],
   ['pieds-pouces', 'pieds en pouces', 12, ' in'], ['pouces-pieds', 'pouces en pieds', 1 / 12, ' ft'],
-  ['yards-mÃ¨trÃ¨s', 'yards en mÃ¨trÃ¨s', 0.9144, ' m'], ['mÃ¨trÃ¨s-yards', 'mÃ¨trÃ¨s en yards', 1.09361, ' yd'],
+  ['yards-metres', 'yards en mètrès', 0.9144, ' m'], ['metres-yards', 'mètrès en yards', 1.09361, ' yd'],
   ['milles-marins-km', 'milles marins en km', 1.852, ' km'], ['km-milles-marins', 'km en milles marins', 0.539957, ' nmi'],
   ['stones-kg', 'stones en kg', 6.35029, ' kg'], ['kg-stones', 'kg en stones', 0.157473, ' st'],
   ['tonnes-kg', 'tonnes en kg', 1000, ' kg'], ['quintaux-kg', 'quintaux en kg', 100, ' kg'],
@@ -626,10 +626,10 @@ const CONV2: Array<[string, string, number, string]> = [
   ['tasses-ml', 'tasses US en ml', 236.588, ' ml'], ['cuilleres-ml', 'cuilleres a soupe en ml', 14.7868, ' ml'],
   ['secondes-minutes', 'secondes en minutes', 1 / 60, ' min'], ['secondes-heures', 'secondes en heures', 1 / 3600, ' h'],
   ['millisecondes-secondes', 'ms en secondes', 1 / 1000, ' s'], ['jours-semaines', 'jours en semaines', 1 / 7, ' sem'],
-  ['jours-mois', 'jours en mois', 1 / 30.4375, ' mois'], ['jours-ans', 'jours en annÃ©es', 1 / 365.25, ' ans'],
+  ['jours-mois', 'jours en mois', 1 / 30.4375, ' mois'], ['jours-ans', 'jours en années', 1 / 365.25, ' ans'],
   ['bits-octets', 'bits en octets', 1 / 8, ' o'], ['ko-o', 'Ko en octets', 1024, ' o'],
   ['go-to', 'Go en To', 1 / 1024, ' To'], ['to-go', 'To en Go', 1024, ' Go'],
-  ['radians-degrÃ©s', 'radians en degrÃ©s', 57.2958, ' deg'], ['degrÃ©s-radians', 'degrÃ©s en radians', 0.0174533, ' rad'],
+  ['radians-degres', 'radians en degrés', 57.2958, ' deg'], ['degres-radians', 'degrés en radians', 0.0174533, ' rad'],
   ['bars-psi', 'bars en psi', 14.5038, ' psi'], ['psi-bars', 'psi en bars', 0.0689476, ' bar'],
   ['chevaux-kw', 'chevaux en kW', 0.735499, ' kW'], ['kw-chevaux', 'kW en chevaux', 1.35962, ' ch'],
   ['calories-joules', 'calories en joules', 4.184, ' J'], ['kwh-mj', 'kWh en MJ', 3.6, ' MJ'],
@@ -649,17 +649,17 @@ const DOCS: Array<[string, string, string, string]> = [
   ['commandes-utiles', 'Outils', 'Rappelle les commandes de base.', 'aide, serveurinfo, mesdroits, config, ticket, rolemenu, modpanel, dossier.'],
   ['comment-ticket', 'Tickets', 'Explique comment ouvrir un ticket.', 'Utilise le bouton du panneau de tickets ou !ticket, decris ton probleme, le staff te repond dans le salon prive.'],
   ['comment-signaler', 'Moderation', 'Explique comment signaler un membre.', 'Ouvre un ticket avec la preuve (capture ou identifiant du message), le staff traite le dossier.'],
-  ['bonnes-pratiques', 'Accueil', 'Bonnes pratiques de modÃ©ration.', 'Toujours une raison, une trace au dossier, et un second avis pour un bannissement definitif.'],
+  ['bonnes-pratiques', 'Accueil', 'Bonnes pratiques de modération.', 'Toujours une raison, une trace au dossier, et un second avis pour un bannissement definitif.'],
   ['changelog', 'Outils', 'Dernieres evolutions du bot.', 'Panneau v2, diagnostic des salons, test du journal, nouveau catalogue de commandes.'],
   ['statut', 'Outils', 'Etat du service.', 'Le service est surveille en continu ; en cas de coupure, le bot revient seul ou un redeploiement est lance.'],
-  ['support', 'Tickets', 'Comment contacter le support.', 'Ouvre un ticket dans le serveur, le staff repond sous 24 h ouvrÃ©es.'],
+  ['support', 'Tickets', 'Comment contacter le support.', 'Ouvre un ticket dans le serveur, le staff repond sous 24 h ouvrées.'],
   ['premium', 'Owner', 'Ce que contient l offre premium.', 'Modules avances, sauvegardes, connecteurs, priorite de support.'],
   ['invitation-bot', 'Owner', 'Comment inviter le bot.', 'Utilise le lien d invitation de la fiche bot du panneau, avec les permissions recommandees.'],
   ['permissions-recommandees', 'Owner', 'Permissions a donner au bot.', 'Gerer les roles, les salons, les messages, expulser et bannir, mode lent, gerer le serveur.'],
-  ['sÃ©curitÃ©-compte', 'Outils', 'Proteger son compte Discord.', 'Active la double authentification, ne partage jamais ton token, mefie-toi des liens de cadeau.'],
+  ['securite-compte', 'Outils', 'Proteger son compte Discord.', 'Active la double authentification, ne partage jamais ton token, mefie-toi des liens de cadeau.'],
   ['regles-automod', 'Automod', 'Comment fonctionne l automod.', 'Invitations et liens bloques selon la configuration, seuil de mentions, mots interdits, roles exemptes.'],
   ['regles-antiraid', 'Automod', 'Comment fonctionne l antiraid.', 'Au-dela du seuil d arrivees par minute, les nouveaux comptes sont signales dans le salon de journal.'],
-  ['guide-roles', 'Administration', 'Conseils pour organiser les rÃ´les.', 'Un role par niveau hierarchique, des couleurs lisibles, jamais de role d administration cumule sans raison.'],
+  ['guide-roles', 'Administration', 'Conseils pour organiser les rôles.', 'Un role par niveau hierarchique, des couleurs lisibles, jamais de role d administration cumule sans raison.'],
   ['guide-salons', 'Administration', 'Conseils pour organiser les salons.', 'Une categorie par usage, des noms courts, les salons de journal en acces restreint.'],
   ['guide-logs', 'Administration', 'Quoi journaliser.', 'Arrivees et departs, messages supprimes et edites, creations de salons et roles, sanctions.'],
   ['guide-bienvenue', 'Accueil', 'Configurer le message de bienvenue.', 'Choisis le salon d accueil dans le panneau, personnalise le texte, teste avec !bienvenue-test.'],
@@ -671,27 +671,27 @@ for (const [name, cat, desc, reply] of DOCS) add(name, cat, desc, async () => ({
 const FUN2: Array<[string, string, () => string]> = [
   ['blague2', 'Deuxieme blague.', () => ['Le papier dit a la feuille : arrete de me suivre.', 'Un ordinateur entre dans un bar : je prends un cafe binaire.'][rnd(2)] ?? ''],
   ['citation2', 'Autre citation.', () => ['La discipline pese grammes, le regret pese tonnes.', 'Fais simple, fais juste, fais-le maintenant.'][rnd(2)] ?? ''],
-  ['defi', 'Un dÃ©fi pour le serveur.', () => 'Defi du jour : ecris un message sans faute dans le salon general.'],
+  ['defi', 'Un défi pour le serveur.', () => 'Defi du jour : ecris un message sans faute dans le salon general.'],
   ['punition', 'Une punition ludique.', () => 'Punition : changer de pseudo pendant une heure.'],
-  ['couleur', 'Couleur alÃ©atoire.', () => '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0')],
-  ['emoji', 'Emoji alÃ©atoire.', () => ['ð¥', 'ð', 'ð', 'ð', 'ð', 'â¡'][rnd(6)]!],
+  ['couleur', 'Couleur aléatoire.', () => '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0')],
+  ['emoji', 'Emoji aléatoire.', () => ['🔥', '🎉', '🚀', '🌊', '🍀', '⚡'][rnd(6)]!],
   ['animal', 'Animal totem.', () => ['loup', 'renard', 'aigle', 'dauphin', 'panda', 'tigre'][rnd(6)]!],
-  ['prenom', 'Prenom alÃ©atoire.', () => ['Alex', 'Sam', 'Noa', 'Charlie', 'Lou', 'Camille'][rnd(6)]!],
+  ['prenom', 'Prenom aléatoire.', () => ['Alex', 'Sam', 'Noa', 'Charlie', 'Lou', 'Camille'][rnd(6)]!],
   ['pays', 'Pays au hasard.', () => ['Japon', 'Bresil', 'Norvege', 'Maroc', 'Canada', 'Italie'][rnd(6)]!],
   ['film', 'Film au hasard.', () => ['Inception', 'Le Prestige', 'Interstellar', 'Whiplash', 'Parasite'][rnd(5)]!],
   ['livre', 'Livre au hasard.', () => ['Dune', 'Sapiens', 'Le Petit Prince', '1984'][rnd(4)]!],
   ['musique', 'Style musical au hasard.', () => ['jazz', 'rock', 'electro', 'classique', 'rap'][rnd(5)]!],
-  ['nom-de-code', 'Nom de code alÃ©atoire.', () => ['Faucon 12', 'Echo 7', 'Onyx 3', 'Vega 9'][rnd(4)]!],
-  ['Ã©quipe-nom', 'Nom d Ã©quipe alÃ©atoire.', () => ['Les Faucons', 'Les Titans', 'Les Renards', 'Les Cometes'][rnd(4)]!],
-  ['dÃ©', 'Alias de de.', () => 'De lance : ' + (1 + rnd(6))],
+  ['nom-de-code', 'Nom de code aléatoire.', () => ['Faucon 12', 'Echo 7', 'Onyx 3', 'Vega 9'][rnd(4)]!],
+  ['equipe-nom', 'Nom d équipe aléatoire.', () => ['Les Faucons', 'Les Titans', 'Les Renards', 'Les Cometes'][rnd(4)]!],
+  ['de-alias', 'Alias de de.', () => 'De lance : ' + (1 + rnd(6))],
   ['double-de', 'Deux des.', () => { const a = 1 + rnd(6), b = 1 + rnd(6); return a + ' et ' + b; }],
   ['triple-de', 'Trois des.', () => { const a = 1 + rnd(6), b = 1 + rnd(6), c = 1 + rnd(6); return a + ', ' + b + ', ' + c; }],
   ['carte-noire', 'Carte de jeu noire.', () => 'Roi de pique'],
   ['carte-rouge', 'Carte de jeu rouge.', () => 'Dame de coeur'],
   ['lancer', 'Lance un objet virtuel.', () => 'Tu lances un de et obtiens ' + (1 + rnd(6)) + '.'],
   ['pari', 'Pari virtuel sans argent reel.', () => 'Pari simule : ' + (rnd(2) ? 'gagne' : 'perdu') + '.'],
-  ['note', 'Note alÃ©atoire sur 20.', () => (Math.round(Math.random() * 200) / 10) + '/20'],
-  ['avis', 'Avis alÃ©atoire.', () => ['Excellent', 'Tres bien', 'Bien', 'Moyen', 'A revoir'][rnd(5)]!],
+  ['note', 'Note aléatoire sur 20.', () => (Math.round(Math.random() * 200) / 10) + '/20'],
+  ['avis', 'Avis aléatoire.', () => ['Excellent', 'Tres bien', 'Bien', 'Moyen', 'A revoir'][rnd(5)]!],
   ['humeur', 'Humeur du bot.', () => ['de bonne humeur', 'concentre', 'fatigue', 'pret a aider'][rnd(4)]!],
   ['boost-idee', 'Idee de boost serveur.', () => 'Organise une soiree jeux dans un salon vocal.'],
   ['conseil', 'Conseil du jour.', () => 'Reponds aux nouveaux membres dans les 24 h, la retention grimpe.'],
@@ -709,7 +709,7 @@ add('hash', U, 'Calcule une empreinte SHA-256.', async (ctx) => {
   const { createHash } = await import('node:crypto');
   return { title: 'SHA-256', description: createHash('sha256').update(v).digest('hex') };
 });
-add('alÃ©atoire', U, 'Nombre alÃ©atoire entre deux bornes.', async (ctx) => {
+add('aleatoire', U, 'Nombre aléatoire entre deux bornes.', async (ctx) => {
   const a = num(ctx, 0) || 1, b = num(ctx, 1) || 100;
   return { title: 'Nombre', description: String(Math.min(a, b) + rnd(Math.abs(b - a) + 1)) };
 });
@@ -746,26 +746,26 @@ add('setup', 'Owner', 'Etat de la configuration du serveur et prochaines etapes.
   const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } }).catch(() => null);
   const ok = (v: unknown) => (v ? 'OK' : 'A faire');
   const etapes = [
-    ok(cfg?.onboarded) + ' Â· PrÃ©fixe : ' + (cfg?.prefix ?? ctx.prefix),
-    ok(cfg?.welcomeChannelId) + ' Â· Salon d accueil : ' + (cfg?.welcomeChannelId ? '<#' + cfg.welcomeChannelId + '>' : 'non dÃ©fini'),
-    ok(cfg?.logChannelId) + ' Â· Salon de journal : ' + (cfg?.logChannelId ? '<#' + cfg.logChannelId + '>' : 'non dÃ©fini'),
-    ok(cfg?.autoRoleId) + ' Â· AutorÃ´le : ' + (cfg?.autoRoleId ? '<@&' + cfg.autoRoleId + '>' : 'facultatif'),
+    ok(cfg?.onboarded) + ' · Préfixe : ' + (cfg?.prefix ?? ctx.prefix),
+    ok(cfg?.welcomeChannelId) + ' · Salon d accueil : ' + (cfg?.welcomeChannelId ? '<#' + cfg.welcomeChannelId + '>' : 'non défini'),
+    ok(cfg?.logChannelId) + ' · Salon de journal : ' + (cfg?.logChannelId ? '<#' + cfg.logChannelId + '>' : 'non défini'),
+    ok(cfg?.autoRoleId) + ' · Autorôle : ' + (cfg?.autoRoleId ? '<@&' + cfg.autoRoleId + '>' : 'facultatif'),
   ];
   const manque = !cfg || !cfg.onboarded;
   return {
-    title: manque ? 'Configuration Ã  terminer' : 'Configuration complÃ¨te',
+    title: manque ? 'Configuration à terminer' : 'Configuration complète',
     description: etapes.join('\n'),
     fields: [
-      { name: 'Corriger en commande', value: '!prefixe <ton prÃ©fixe> Â· !config pour les salons', inline: false },
+      { name: 'Corriger en commande', value: '!prefixe <ton préfixe> · !config pour les salons', inline: false },
       { name: 'Corriger dans le panneau', value: 'Onglet Serveurs, bouton Configurer.', inline: false },
     ],
-    footer: manque ? 'Le bot reste en veille tant que le prÃ©fixe n est pas dÃ©fini' : 'Aucune action requise',
+    footer: manque ? 'Le bot reste en veille tant que le préfixe n est pas défini' : 'Aucune action requise',
   };
 }, { owner: true });
 /* ---------------- troisieme vague : actions rapides ---------------- */
 const QUICK: Array<[string, string, string, string]> = [
-  ['garde', 'Moderation', 'Mentionne les rÃ¨gles Ã  respecter.', 'Rappel : respect, pas de spam, pas de pub, signalement en ticket.'],
-  ['rappel-regles', 'Accueil', 'Rappelle les rÃ¨gles principales.', 'Respect, pas de spam, pas de contenu illegal, les litiges se reglent en ticket.'],
+  ['garde', 'Moderation', 'Mentionne les règles à respecter.', 'Rappel : respect, pas de spam, pas de pub, signalement en ticket.'],
+  ['rappel-regles', 'Accueil', 'Rappelle les règles principales.', 'Respect, pas de spam, pas de contenu illegal, les litiges se reglent en ticket.'],
   ['info-sanction', 'Moderation', 'Explique les sanctions possibles.', 'Avertissement, exclusion temporaire, expulsion, bannissement, selon la gravite et la recidive.'],
   ['recidive', 'Moderation', 'Explique la recidive.', 'Deux sanctions en moins de 30 jours declenchent une exclusion plus longue.'],
   ['procedure-ban', 'Moderation', 'Procedure de bannissement.', 'Preuve, raison ecrite, second avis du staff, bannissement, trace au dossier.'],
@@ -776,12 +776,12 @@ const QUICK: Array<[string, string, string, string]> = [
   ['comment-configurer', 'Administration', 'Comment configurer le serveur.', 'Panneau, fiche serveur : prefixe, salon d accueil, salon de journal, roles.'],
   ['verifier-journal', 'Administration', 'Comment tester le journal.', 'Bouton Tester le journal dans la fiche serveur, le message doit apparaitre dans le salon de journal.'],
   ['verifier-accueil', 'Administration', 'Comment tester l accueil.', 'Utilise !bienvenue-test, le message doit apparaitre dans le salon d accueil.'],
-  ['roles-reaction', 'Administration', 'Comment fonctionnent les rÃ´les Ã  rÃ©action.', 'Publication d un menu de roles, un clic ajoute ou retire le role, un role par menu.'],
-  ['rolemenu-aide', 'Administration', 'Aide sur les menus de rÃ´les.', 'Publie le menu dans le salon dedie, verifie que le bot peut gerer les roles.'],
+  ['roles-reaction', 'Administration', 'Comment fonctionnent les rôles à réaction.', 'Publication d un menu de roles, un clic ajoute ou retire le role, un role par menu.'],
+  ['rolemenu-aide', 'Administration', 'Aide sur les menus de rôles.', 'Publie le menu dans le salon dedie, verifie que le bot peut gerer les roles.'],
   ['licence-verifier', 'Owner', 'Comment verifier une licence.', 'Onglet Licences du panneau puis Etat du bot, la cle et le plan sont affiches.'],
-  ['plan-changer', 'Owner', 'Comment changer de plan.', 'Onglet Licences, bouton de changement de plan, confirmation par le propriÃ©taire.'],
+  ['plan-changer', 'Owner', 'Comment changer de plan.', 'Onglet Licences, bouton de changement de plan, confirmation par le propriétaire.'],
   ['sauvegarde', 'Owner', 'Comment sauvegarder la configuration.', 'Onglet Deploiement, export JSON de la configuration du serveur.'],
-  ['restaurer', 'Owner', 'Comment restaurer une sauvegarde.', 'Import du fichier JSON depuis l onglet Deploiement, verification aprÃ¨s import.'],
+  ['restaurer', 'Owner', 'Comment restaurer une sauvegarde.', 'Import du fichier JSON depuis l onglet Deploiement, verification après import.'],
   ['connecteur', 'Owner', 'A quoi servent les connecteurs.', 'Relier le bot a un service externe pour les annonces et les statistiques.'],
   ['statistiques', 'Serveur', 'Quelles statistiques sont suivies.', 'Membres, messages, tickets, sanctions, activite sur 24 h.'],
   ['etat-modules', 'Administration', 'Quels modules sont actifs.', 'Onglet Modules du panneau, chaque module peut etre coupe independamment.'],
@@ -793,10 +793,10 @@ const QUICK: Array<[string, string, string, string]> = [
   ['aide-automod', 'Automod', 'Aide sur l automod.', 'Active les filtres un par un, verifie dans le journal ce qui est bloque.'],
   ['aide-antiraid', 'Automod', 'Aide sur l antiraid.', 'Fixe un seuil realiste, surveille le journal lors des pics d arrivees.'],
   ['aide-logs', 'Administration', 'Aide sur les logs.', 'Un salon par type d evenement, acces restreint au staff.'],
-  ['aide-roles-temp', 'Administration', 'Aide sur les rÃ´les temporaires.', 'Role, duree en minutes, retrait automatique a l echeance.'],
+  ['aide-roles-temp', 'Administration', 'Aide sur les rôles temporaires.', 'Role, duree en minutes, retrait automatique a l echeance.'],
   ['aide-vocal', 'Serveur', 'Aide sur les salons vocaux.', 'Salons temporaires crees a la demande, suppression quand le salon se vide.'],
   ['aide-economie', 'Jeux', 'Aide sur l economie virtuelle.', 'Monnaie virtuelle, boutique, transferts entre membres, sans argent reel.'],
-  ['aide-giveaway', 'Jeux', 'Aide sur les tirages.', 'Creation d un tirage avec duree et gagnants, tirage alÃ©atoire verifiable.'],
+  ['aide-giveaway', 'Jeux', 'Aide sur les tirages.', 'Creation d un tirage avec duree et gagnants, tirage aléatoire verifiable.'],
   ['aide-sondages', 'Jeux', 'Aide sur les sondages.', 'Question, options, duree, resultat affiche a la fin.'],
   ['aide-annonces', 'Administration', 'Aide sur les annonces.', 'Texte, salon cible, mention optionnelle, confirmation avant envoi.'],
   ['aide-modmail', 'Tickets', 'Aide sur le modmail.', 'Les messages prives des membres arrivent dans un fil dedie au staff.'],
@@ -805,37 +805,37 @@ const QUICK: Array<[string, string, string, string]> = [
 for (const [name, cat, desc, reply] of QUICK) add(name, cat, desc, async () => ({ title: name, description: reply }));
 
 // Commandes ajoutees par lot : conversions, texte, calculs et economie persistante.
-add('remise', 'Outils', 'Calcule un prix aprÃ¨s remise.', async (ctx) => { const p=num(ctx,0),r=num(ctx,1); if(!isFinite(p)||!isFinite(r)) return {title:'Remise',description:'prix et pourcentage, par exemple : remise 89 30.'}; return {title:'Remise de '+r+' %',description:'Prix initial : '+p.toFixed(2)+'\nRemise : '+(p*r/100).toFixed(2)+'\nNouveau prix : '+(p*(1-r/100)).toFixed(2)}; });
-add('mediane', 'Outils', 'Donne la mÃ©diane des nombres donnÃ©s.', async (ctx) => { const v=ctx.args.map((x)=>Number(String(x).replace(',','.'))).filter((x)=>isFinite(x)).sort((a,b)=>a-b); if(!v.length) return {title:'MÃ©diane',description:'Donne des nombres : mediane 3 9 4.'}; const m=Math.floor(v.length/2); const r=v.length%2?(v[m] ?? 0):((v[m-1] ?? 0)+(v[m] ?? 0))/2; return {title:'MÃ©diane',description:'MÃ©diane : '+r}; });
+add('remise', 'Outils', 'Calcule un prix après remise.', async (ctx) => { const p=num(ctx,0),r=num(ctx,1); if(!isFinite(p)||!isFinite(r)) return {title:'Remise',description:'prix et pourcentage, par exemple : remise 89 30.'}; return {title:'Remise de '+r+' %',description:'Prix initial : '+p.toFixed(2)+'\nRemise : '+(p*r/100).toFixed(2)+'\nNouveau prix : '+(p*(1-r/100)).toFixed(2)}; });
+add('mediane', 'Outils', 'Donne la médiane des nombres donnés.', async (ctx) => { const v=ctx.args.map((x)=>Number(String(x).replace(',','.'))).filter((x)=>isFinite(x)).sort((a,b)=>a-b); if(!v.length) return {title:'Médiane',description:'Donne des nombres : mediane 3 9 4.'}; const m=Math.floor(v.length/2); const r=v.length%2?(v[m] ?? 0):((v[m-1] ?? 0)+(v[m] ?? 0))/2; return {title:'Médiane',description:'Médiane : '+r}; });
 add('min-max', 'Outils', 'Donne le plus petit et le plus grand.', async (ctx) => { const v=ctx.args.map((x)=>Number(String(x).replace(',','.'))).filter((x)=>isFinite(x)); if(!v.length) return {title:'Min et max',description:'Donne des nombres : min-max 4 19 7.'}; return {title:'Min et max',description:'Plus petit : '+Math.min(...v)+'\nPlus grand : '+Math.max(...v)}; });
-add('tirage-au-sort', 'Jeux', 'Tire un nom au hasard dans une liste.', async (ctx) => { const l=text(ctx).split(/[,;]/).map((s)=>s.trim()).filter(Boolean); if(l.length<2) return {title:'Tirage au sort',description:'Donne au moins deux noms sÃ©parÃ©s par des virgules.'}; return {title:'Tirage au sort',description:'**'+l[Math.floor(Math.random()*l.length)]+'** sur '+l.length+' participants.'}; });
-add('melanger', 'Jeux', 'MÃ©lange une liste.', async (ctx) => { const l=text(ctx).split(/[,;]/).map((s)=>s.trim()).filter(Boolean); if(l.length<2) return {title:'MÃ©lange',description:'Donne une liste sÃ©parÃ©e par des virgules.'}; for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const tmp=l[i] as string; l[i]=l[j] as string; l[j]=tmp;} return {title:'Liste mÃ©langÃ©e',description:l.join(' Â· ')}; });
+add('tirage-au-sort', 'Jeux', 'Tire un nom au hasard dans une liste.', async (ctx) => { const l=text(ctx).split(/[,;]/).map((s)=>s.trim()).filter(Boolean); if(l.length<2) return {title:'Tirage au sort',description:'Donne au moins deux noms séparés par des virgules.'}; return {title:'Tirage au sort',description:'**'+l[Math.floor(Math.random()*l.length)]+'** sur '+l.length+' participants.'}; });
+add('melanger', 'Jeux', 'Mélange une liste.', async (ctx) => { const l=text(ctx).split(/[,;]/).map((s)=>s.trim()).filter(Boolean); if(l.length<2) return {title:'Mélange',description:'Donne une liste séparée par des virgules.'}; for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const tmp=l[i] as string; l[i]=l[j] as string; l[j]=tmp;} return {title:'Liste mélangée',description:l.join(' · ')}; });
 add('fibonacci', 'Outils', 'Donne les premiers nombres de Fibonacci.', async (ctx) => { const n=Math.max(1,Math.min(30,isFinite(num(ctx,0))?num(ctx,0):10)); const s=[0,1]; while(s.length<n)s.push((s[s.length-1] ?? 0)+(s[s.length-2] ?? 0)); return {title:'Fibonacci',description:s.slice(0,n).join(', ')}; });
-add('nombre-premier', 'Outils', 'Dit si un nombre est premier.', async (ctx) => { const n=Math.floor(num(ctx,0)); if(!isFinite(n)||n<2) return {title:'Nombre premier',description:'Donne un entier supÃ©rieur Ã  1.'}; for(let i=2;i*i<=n;i++)if(n%i===0) return {title:'Nombre premier',description:n+' n est pas premier, il est divisible par '+i+'.'}; return {title:'Nombre premier',description:n+' est premier.'}; });
+add('nombre-premier', 'Outils', 'Dit si un nombre est premier.', async (ctx) => { const n=Math.floor(num(ctx,0)); if(!isFinite(n)||n<2) return {title:'Nombre premier',description:'Donne un entier supérieur à 1.'}; for(let i=2;i*i<=n;i++)if(n%i===0) return {title:'Nombre premier',description:n+' n est pas premier, il est divisible par '+i+'.'}; return {title:'Nombre premier',description:n+' est premier.'}; });
 add('ppcm', 'Outils', 'Donne le plus petit commun multiple.', async (ctx) => { let a=Math.abs(Math.floor(num(ctx,0))),b=Math.abs(Math.floor(num(ctx,1))); if(!isFinite(a)||!isFinite(b)||a===0||b===0) return {title:'PPCM',description:'Deux entiers non nuls : ppcm 12 18.'}; let x=a,y=b; while(y){[x,y]=[y,x%y];} return {title:'PPCM',description:String(a*b/x)}; });
-add('hexadecimal', 'Outils', 'Convertit un nombre en hexadÃ©cimal.', async (ctx) => { const n=Math.floor(num(ctx,0)); if(!isFinite(n)) return {title:'HexadÃ©cimal',description:'hexadecimal 255.'}; return {title:'HexadÃ©cimal',description:String(n)+' = '+n.toString(16).toUpperCase()}; });
-add('romain', 'Outils', 'Convertit un nombre en chiffres romains.', async (ctx) => { let n=Math.floor(num(ctx,0)); if(!isFinite(n)||n<1||n>3999) return {title:'Chiffres romains',description:'Un entier de 1 Ã  3999 : romain 1994.'}; const t: Array<[number, string]>=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]; let s=''; for(const [v,r] of t){while(n>=v){s+=r;n-=v;}} return {title:'Chiffres romains',description:s}; });
-add('cesar', 'Outils', 'Chiffre un texte avec le dÃ©calage de CÃ©sar.', async (ctx) => { const p=text(ctx).split(' '); const d=Number(p[p.length-1]); const src=isFinite(d)?p.slice(0,-1).join(' '):text(ctx); const k=isFinite(d)?((d%26)+26)%26:3; if(!src) return {title:'Chiffre de CÃ©sar',description:'cesar bonjour 3.'}; const out=src.replace(/[a-z]/gi,(c)=>{const b=c<='Z'?65:97; return String.fromCharCode((c.charCodeAt(0)-b+k)%26+b);}); return {title:'CÃ©sar, dÃ©calage '+k,description:out}; });
+add('hexadecimal', 'Outils', 'Convertit un nombre en hexadécimal.', async (ctx) => { const n=Math.floor(num(ctx,0)); if(!isFinite(n)) return {title:'Hexadécimal',description:'hexadecimal 255.'}; return {title:'Hexadécimal',description:String(n)+' = '+n.toString(16).toUpperCase()}; });
+add('romain', 'Outils', 'Convertit un nombre en chiffres romains.', async (ctx) => { let n=Math.floor(num(ctx,0)); if(!isFinite(n)||n<1||n>3999) return {title:'Chiffres romains',description:'Un entier de 1 à 3999 : romain 1994.'}; const t: Array<[number, string]>=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]; let s=''; for(const [v,r] of t){while(n>=v){s+=r;n-=v;}} return {title:'Chiffres romains',description:s}; });
+add('cesar', 'Outils', 'Chiffre un texte avec le décalage de César.', async (ctx) => { const p=text(ctx).split(' '); const d=Number(p[p.length-1]); const src=isFinite(d)?p.slice(0,-1).join(' '):text(ctx); const k=isFinite(d)?((d%26)+26)%26:3; if(!src) return {title:'Chiffre de César',description:'cesar bonjour 3.'}; const out=src.replace(/[a-z]/gi,(c)=>{const b=c<='Z'?65:97; return String.fromCharCode((c.charCodeAt(0)-b+k)%26+b);}); return {title:'César, décalage '+k,description:out}; });
 add('camel-case', 'Outils', 'Transforme un texte en camelCase.', async (ctx) => { const s=text(ctx); if(!s) return {title:'camelCase',description:'Donne un texte.'}; const p=s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(' '); return {title:'camelCase',description:p.map((x,i)=>i?x.charAt(0).toUpperCase()+x.slice(1):x).join('')}; });
 add('snake-case', 'Outils', 'Transforme un texte en snake_case.', async (ctx) => { const s=text(ctx); if(!s) return {title:'snake_case',description:'Donne un texte.'}; return {title:'snake_case',description:s.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')}; });
 add('initiales', 'Outils', 'Donne les initiales d un nom.', async (ctx) => { const s=text(ctx); if(!s) return {title:'Initiales',description:'Donne un nom complet.'}; return {title:'Initiales',description:s.split(/\s+/).map((w)=>w.charAt(0).toUpperCase()).join('')}; });
-add('doublons', 'Outils', 'RepÃ¨re les doublons d une liste.', async (ctx) => { const l=text(ctx).split(/[,;]/).map((s)=>s.trim()).filter(Boolean); if(!l.length) return {title:'Doublons',description:'Donne une liste sÃ©parÃ©e par des virgules.'}; const seen=new Set(),dup=new Set(); for(const x of l){ if(seen.has(x.toLowerCase()))dup.add(x); seen.add(x.toLowerCase()); } return {title:'Doublons',description:dup.size?Array.from(dup).join(' Â· '):'Aucun doublon.'}; });
-add('acronyme', 'Outils', 'Fabrique un acronyme Ã  partir d une expression.', async (ctx) => { const s=text(ctx); if(!s) return {title:'Acronyme',description:'Donne une expression.'}; return {title:'Acronyme',description:s.split(/\s+/).filter((w)=>w.length>2).map((w)=>w.charAt(0).toUpperCase()).join('')}; });
+add('doublons', 'Outils', 'Repère les doublons d une liste.', async (ctx) => { const l=text(ctx).split(/[,;]/).map((s)=>s.trim()).filter(Boolean); if(!l.length) return {title:'Doublons',description:'Donne une liste séparée par des virgules.'}; const seen=new Set(),dup=new Set(); for(const x of l){ if(seen.has(x.toLowerCase()))dup.add(x); seen.add(x.toLowerCase()); } return {title:'Doublons',description:dup.size?Array.from(dup).join(' · '):'Aucun doublon.'}; });
+add('acronyme', 'Outils', 'Fabrique un acronyme à partir d une expression.', async (ctx) => { const s=text(ctx); if(!s) return {title:'Acronyme',description:'Donne une expression.'}; return {title:'Acronyme',description:s.split(/\s+/).filter((w)=>w.length>2).map((w)=>w.charAt(0).toUpperCase()).join('')}; });
 add('anagramme', 'Outils', 'Dit si deux mots sont des anagrammes.', async (ctx) => { const a=(ctx.args[0]||'').toLowerCase().replace(/[^a-z]/g,''),b=(ctx.args[1]||'').toLowerCase().replace(/[^a-z]/g,''); if(!a||!b) return {title:'Anagrammes',description:'Deux mots : anagramme chien niche.'}; return {title:'Anagrammes',description:a.split('').sort().join('')===b.split('').sort().join('')?'Oui, ce sont des anagrammes.':'Non, ce ne sont pas des anagrammes.'}; });
 add('pourboire', 'Outils', 'Calcule un pourboire et le total.', async (ctx) => { const m=num(ctx,0),p=isFinite(num(ctx,1))?num(ctx,1):15; if(!isFinite(m)) return {title:'Pourboire',description:'Montant et pourcentage : pourboire 45 15.'}; return {title:'Pourboire de '+p+' %',description:'Pourboire : '+(m*p/100).toFixed(2)+'\nTotal : '+(m*(1+p/100)).toFixed(2)}; });
 add('partage', 'Outils', 'Partage une somme entre plusieurs personnes.', async (ctx) => { const m=num(ctx,0),n=Math.max(1,Math.floor(num(ctx,1))); if(!isFinite(m)||!isFinite(n)) return {title:'Partage',description:'Montant puis nombre de personnes : partage 120 4.'}; return {title:'Partage',description:(m/n).toFixed(2)+' par personne, reste '+(m%n).toFixed(2)+'.'}; });
-add('variation', 'Outils', 'Calcule une hausse ou une baisse en pourcentage.', async (ctx) => { const a=num(ctx,0),b=num(ctx,1); if(!isFinite(a)||!isFinite(b)||a===0) return {title:'Variation',description:'Valeur de dÃ©part puis valeur finale : variation 80 100.'}; const v=(b-a)/a*100; return {title:'Variation',description:(v>=0?'Hausse de ':'Baisse de ')+Math.abs(v).toFixed(2)+' %.'}; });
-add('echeance', 'Outils', 'Ajoute des jours Ã  une date.', async (ctx) => { const d=new Date((ctx.args[0]||'')+'T12:00:00'),n=num(ctx,1); if(isNaN(d.getTime())||!isFinite(n)) return {title:'ÃchÃ©ance',description:'Une date et un nombre de jours : echeance 2026-12-19 30.'}; d.setDate(d.getDate()+n); return {title:'ÃchÃ©ance',description:d.toISOString().slice(0,10)}; });
-add('semaine', 'Outils', 'Donne le jour et le numÃ©ro de semaine d une date.', async (ctx) => { const d=new Date((ctx.args[0]||'')+'T12:00:00'); if(isNaN(d.getTime())) return {title:'Semaine',description:'Une date au format 2026-12-19.'}; const j=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][d.getDay()]; const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); t.setUTCDate(t.getUTCDate()+4-(t.getUTCDay()||7)); const s=Math.ceil(((t.getTime()-Date.UTC(t.getUTCFullYear(),0,1))/86400000+1)/7); return {title:'Semaine',description:j+' '+d.toLocaleDateString('fr-FR')+', semaine '+s+'.'}; });
-add('dernieres-sanctions', 'Moderation', 'Affiche les derniÃ¨res sanctions du serveur.', async (ctx) => { const r=await prisma.sanction.findMany({where:{guildId:guild(ctx).id},orderBy:{createdAt:'desc'},take:8}).catch(()=>[]); return {title:'DerniÃ¨res sanctions',description:r.length?r.map((s)=>'<@'+s.userId+'> Â· '+s.type+' Â· '+s.createdAt.toLocaleDateString('fr-FR')+(s.reason?' Â· '+s.reason:'')).join('\n'):'Aucune sanction enregistrÃ©e.'}; });
-add('ma-fiche', 'Membres', 'RÃ©sume ton activitÃ© enregistrÃ©e sur ce serveur.', async (ctx) => { const s=await prisma.sanction.count({where:{guildId:guild(ctx).id,userId:(ctx.member as any).id}}).catch(()=>0); const t=await prisma.ticket.count({where:{guildId:guild(ctx).id,userId:(ctx.member as any).id}}).catch(()=>0); return {title:'Ta fiche',description:'Sanctions : '+s+'\nTickets ouverts : '+t+'\nCompte crÃ©Ã© : '+((ctx.member as any).joinedAt?(ctx.member as any).joinedAt.toLocaleDateString('fr-FR'):'inconnu')}; });
+add('variation', 'Outils', 'Calcule une hausse ou une baisse en pourcentage.', async (ctx) => { const a=num(ctx,0),b=num(ctx,1); if(!isFinite(a)||!isFinite(b)||a===0) return {title:'Variation',description:'Valeur de départ puis valeur finale : variation 80 100.'}; const v=(b-a)/a*100; return {title:'Variation',description:(v>=0?'Hausse de ':'Baisse de ')+Math.abs(v).toFixed(2)+' %.'}; });
+add('echeance', 'Outils', 'Ajoute des jours à une date.', async (ctx) => { const d=new Date((ctx.args[0]||'')+'T12:00:00'),n=num(ctx,1); if(isNaN(d.getTime())||!isFinite(n)) return {title:'Échéance',description:'Une date et un nombre de jours : echeance 2026-12-19 30.'}; d.setDate(d.getDate()+n); return {title:'Échéance',description:d.toISOString().slice(0,10)}; });
+add('semaine', 'Outils', 'Donne le jour et le numéro de semaine d une date.', async (ctx) => { const d=new Date((ctx.args[0]||'')+'T12:00:00'); if(isNaN(d.getTime())) return {title:'Semaine',description:'Une date au format 2026-12-19.'}; const j=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][d.getDay()]; const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); t.setUTCDate(t.getUTCDate()+4-(t.getUTCDay()||7)); const s=Math.ceil(((t.getTime()-Date.UTC(t.getUTCFullYear(),0,1))/86400000+1)/7); return {title:'Semaine',description:j+' '+d.toLocaleDateString('fr-FR')+', semaine '+s+'.'}; });
+add('dernieres-sanctions', 'Moderation', 'Affiche les dernières sanctions du serveur.', async (ctx) => { const r=await prisma.sanction.findMany({where:{guildId:guild(ctx).id},orderBy:{createdAt:'desc'},take:8}).catch(()=>[]); return {title:'Dernières sanctions',description:r.length?r.map((s)=>'<@'+s.userId+'> · '+s.type+' · '+s.createdAt.toLocaleDateString('fr-FR')+(s.reason?' · '+s.reason:'')).join('\n'):'Aucune sanction enregistrée.'}; });
+add('ma-fiche', 'Membres', 'Résume ton activité enregistrée sur ce serveur.', async (ctx) => { const s=await prisma.sanction.count({where:{guildId:guild(ctx).id,userId:(ctx.member as any).id}}).catch(()=>0); const t=await prisma.ticket.count({where:{guildId:guild(ctx).id,userId:(ctx.member as any).id}}).catch(()=>0); return {title:'Ta fiche',description:'Sanctions : '+s+'\nTickets ouverts : '+t+'\nCompte créé : '+((ctx.member as any).joinedAt?(ctx.member as any).joinedAt.toLocaleDateString('fr-FR'):'inconnu')}; });
 
 // Economie : solde, quotidien, transferts, boutique. Stockage en base, sans migration.
 const ECO_SCOPE = (guildId: string) => 'eco:' + guildId;
-add('solde', 'Jeux', 'Affiche ton solde ou celui d un membre.', async (ctx) => { const who=(ctx.args[0]||'').replace(/[^0-9]/g,'')||(ctx.member as any).id; const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:'eco:'+guild(ctx).id,moduleId:who}}}).catch(()=>null); const v=r?((r.settings??{}) as any):null; const b=Number(v?.balance)||0; return {title:'Solde',description:'<@'+who+'> possÃ¨de **'+b+'** piÃ¨ces.'}; });
-add('daily', 'Jeux', 'RÃ©cupÃ¨re ta rÃ©compense quotidienne.', async (ctx) => { const gid='eco:'+guild(ctx).id,uid=(ctx.member as any).id; const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:uid}}}).catch(()=>null); const v=r?((r.settings??{}) as any):null; const b=Number(v?.balance)||0,last=Number(v?.last)||0; const wait=22*3600000; if(Date.now()-last<wait){const h=Math.ceil((wait-(Date.now()-last))/3600000); return {title:'RÃ©compense quotidienne',description:'DÃ©jÃ  rÃ©cupÃ©rÃ©e. Reviens dans '+h+' h.'};} const gain=100; await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:uid}},update:{settings:{balance:b+gain,last:Date.now()} as any},create:{guildId:gid,moduleId:uid,settings:{balance:gain,last:Date.now()} as any}}).catch(()=>{}); return {title:'RÃ©compense quotidienne',description:'+'+gain+' piÃ¨ces. Nouveau solde : **'+(b+gain)+'**.'}; });
-add('payer', 'Jeux', 'TransfÃ¨re des piÃ¨ces Ã  un membre.', async (ctx) => { const who=(ctx.args[0]||'').replace(/[^0-9]/g,''); const amount=Math.floor(Number(String(ctx.args[1]||'').replace(',','.'))); if(!who||!isFinite(amount)||amount<=0) return {title:'Transfert',description:'Mentionne un membre puis un montant : payer @nom 50.'}; if(who===(ctx.member as any).id) return {title:'Transfert',description:'Tu ne peux pas te payer toi-mÃªme.'}; const gid='eco:'+guild(ctx).id; const rd=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}}}).catch(()=>null); const bd=Number(((rd?.settings??{}) as any)?.balance)||0; if(bd<amount) return {title:'Transfert',description:'Solde insuffisant : tu as **'+bd+'** piÃ¨ces.'}; const rr=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:who}}}).catch(()=>null); const br=Number(((rr?.settings??{}) as any)?.balance)||0; await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}},update:{settings:{balance:bd-amount} as any},create:{guildId:gid,moduleId:(ctx.member as any).id,settings:{balance:0} as any}}).catch(()=>{}); await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:who}},update:{settings:{balance:br+amount} as any},create:{guildId:gid,moduleId:who,settings:{balance:amount} as any}}).catch(()=>{}); return {title:'Transfert',description:amount+' piÃ¨ces envoyÃ©es Ã  <@'+who+'>. Ton solde : **'+(bd-amount)+'**.'}; });
-add('riche', 'Jeux', 'Affiche les plus gros soldes du serveur.', async (ctx) => { const rows=await prisma.moduleSettings.findMany({where:{guildId:'eco:'+guild(ctx).id},take:200}).catch(()=>[]); const l=rows.map((r)=>({id:r.moduleId,b:Number(((r.settings??{}) as any)?.balance)||0})).filter((x)=>x.b>0).sort((a,b)=>b.b-a.b).slice(0,10); return {title:'Classement des soldes',description:l.length?l.map((x,i)=>(i+1)+'. <@'+x.id+'> â **'+x.b+'**').join('\n'):'Personne n a encore de piÃ¨ces.'}; });
-add('boutique', 'Jeux', 'Affiche la boutique du serveur.', async (ctx) => { const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:'eco:'+guild(ctx).id,moduleId:'__shop__'}}}).catch(()=>null); const items=(((r?.settings??{}) as any)?.items??[]) as any[]; return {title:'Boutique',description:items.length?items.map((i)=>'**'+i.name+'** â '+i.price+' piÃ¨ces'+(i.stock!==null&&i.stock!==undefined?' Â· stock '+i.stock:'')).join('\n'):'Boutique vide. Un administrateur peut ajouter un article avec boutique-ajouter.'}; });
-add('boutique-ajouter', 'Administration', 'Ajoute un article Ã  la boutique.', async (ctx) => { const p=text(ctx).split('|').map((s)=>s.trim()); if(p.length<2||!p[0]) return {title:'Ajouter un article',description:'Nom puis prix, sÃ©parÃ©s par une barre : boutique-ajouter Carte cadeau | 500'}; const price=Math.floor(Number((p[1] ?? '').replace(',','.'))); if(!isFinite(price)||price<1) return {title:'Ajouter un article',description:'Le prix doit Ãªtre un nombre de piÃ¨ces supÃ©rieur Ã  zÃ©ro.'}; const gid='eco:'+guild(ctx).id; const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:'__shop__'}}}).catch(()=>null); const items=((((r?.settings??{}) as any)?.items??[]) as any[]).slice(0,50); if(items.some((i)=>String(i.name).toLowerCase()===(p[0] ?? '').toLowerCase())) return {title:'Ajouter un article',description:'Cet article existe dÃ©jÃ .'}; items.push({name:p[0],price}); await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:'__shop__'}},update:{settings:{items} as any},create:{guildId:gid,moduleId:'__shop__',settings:{items} as any}}).catch(()=>{}); return {title:'Article ajoutÃ©',description:'**'+p[0]+'** Ã  '+price+' piÃ¨ces.'}; });
-add('boutique-acheter', 'Jeux', 'AchÃ¨te un article de la boutique.', async (ctx) => { const name=text(ctx).trim(); if(!name) return {title:'Achat',description:'boutique-acheter Carte cadeau'}; const gid='eco:'+guild(ctx).id; const rs=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:'__shop__'}}}).catch(()=>null); const items=((((rs?.settings??{}) as any)?.items??[]) as any[]); const it=items.find((i)=>String(i.name).toLowerCase()===name.toLowerCase()); if(!it) return {title:'Achat',description:'Article introuvable dans la boutique.'}; const rd=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}}}).catch(()=>null); const b=Number(((rd?.settings??{}) as any)?.balance)||0; if(b<it.price) return {title:'Achat',description:'Il te manque '+(it.price-b)+' piÃ¨ces.'}; await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}},update:{settings:{balance:b-it.price} as any},create:{guildId:gid,moduleId:(ctx.member as any).id,settings:{balance:0} as any}}).catch(()=>{}); return {title:'Achat effectuÃ©',description:'**'+it.name+'** pour '+it.price+' piÃ¨ces. Nouveau solde : **'+(b-it.price)+'**.'}; });
+add('solde', 'Jeux', 'Affiche ton solde ou celui d un membre.', async (ctx) => { const who=(ctx.args[0]||'').replace(/[^0-9]/g,'')||(ctx.member as any).id; const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:'eco:'+guild(ctx).id,moduleId:who}}}).catch(()=>null); const v=r?((r.settings??{}) as any):null; const b=Number(v?.balance)||0; return {title:'Solde',description:'<@'+who+'> possède **'+b+'** pièces.'}; });
+add('daily', 'Jeux', 'Récupère ta récompense quotidienne.', async (ctx) => { const gid='eco:'+guild(ctx).id,uid=(ctx.member as any).id; const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:uid}}}).catch(()=>null); const v=r?((r.settings??{}) as any):null; const b=Number(v?.balance)||0,last=Number(v?.last)||0; const wait=22*3600000; if(Date.now()-last<wait){const h=Math.ceil((wait-(Date.now()-last))/3600000); return {title:'Récompense quotidienne',description:'Déjà récupérée. Reviens dans '+h+' h.'};} const gain=100; await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:uid}},update:{settings:{balance:b+gain,last:Date.now()} as any},create:{guildId:gid,moduleId:uid,settings:{balance:gain,last:Date.now()} as any}}).catch(()=>{}); return {title:'Récompense quotidienne',description:'+'+gain+' pièces. Nouveau solde : **'+(b+gain)+'**.'}; });
+add('payer', 'Jeux', 'Transfère des pièces à un membre.', async (ctx) => { const who=(ctx.args[0]||'').replace(/[^0-9]/g,''); const amount=Math.floor(Number(String(ctx.args[1]||'').replace(',','.'))); if(!who||!isFinite(amount)||amount<=0) return {title:'Transfert',description:'Mentionne un membre puis un montant : payer @nom 50.'}; if(who===(ctx.member as any).id) return {title:'Transfert',description:'Tu ne peux pas te payer toi-même.'}; const gid='eco:'+guild(ctx).id; const rd=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}}}).catch(()=>null); const bd=Number(((rd?.settings??{}) as any)?.balance)||0; if(bd<amount) return {title:'Transfert',description:'Solde insuffisant : tu as **'+bd+'** pièces.'}; const rr=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:who}}}).catch(()=>null); const br=Number(((rr?.settings??{}) as any)?.balance)||0; await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}},update:{settings:{balance:bd-amount} as any},create:{guildId:gid,moduleId:(ctx.member as any).id,settings:{balance:0} as any}}).catch(()=>{}); await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:who}},update:{settings:{balance:br+amount} as any},create:{guildId:gid,moduleId:who,settings:{balance:amount} as any}}).catch(()=>{}); return {title:'Transfert',description:amount+' pièces envoyées à <@'+who+'>. Ton solde : **'+(bd-amount)+'**.'}; });
+add('riche', 'Jeux', 'Affiche les plus gros soldes du serveur.', async (ctx) => { const rows=await prisma.moduleSettings.findMany({where:{guildId:'eco:'+guild(ctx).id},take:200}).catch(()=>[]); const l=rows.map((r)=>({id:r.moduleId,b:Number(((r.settings??{}) as any)?.balance)||0})).filter((x)=>x.b>0).sort((a,b)=>b.b-a.b).slice(0,10); return {title:'Classement des soldes',description:l.length?l.map((x,i)=>(i+1)+'. <@'+x.id+'> — **'+x.b+'**').join('\n'):'Personne n a encore de pièces.'}; });
+add('boutique', 'Jeux', 'Affiche la boutique du serveur.', async (ctx) => { const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:'eco:'+guild(ctx).id,moduleId:'__shop__'}}}).catch(()=>null); const items=(((r?.settings??{}) as any)?.items??[]) as any[]; return {title:'Boutique',description:items.length?items.map((i)=>'**'+i.name+'** — '+i.price+' pièces'+(i.stock!==null&&i.stock!==undefined?' · stock '+i.stock:'')).join('\n'):'Boutique vide. Un administrateur peut ajouter un article avec boutique-ajouter.'}; });
+add('boutique-ajouter', 'Administration', 'Ajoute un article à la boutique.', async (ctx) => { const p=text(ctx).split('|').map((s)=>s.trim()); if(p.length<2||!p[0]) return {title:'Ajouter un article',description:'Nom puis prix, séparés par une barre : boutique-ajouter Carte cadeau | 500'}; const price=Math.floor(Number((p[1] ?? '').replace(',','.'))); if(!isFinite(price)||price<1) return {title:'Ajouter un article',description:'Le prix doit être un nombre de pièces supérieur à zéro.'}; const gid='eco:'+guild(ctx).id; const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:'__shop__'}}}).catch(()=>null); const items=((((r?.settings??{}) as any)?.items??[]) as any[]).slice(0,50); if(items.some((i)=>String(i.name).toLowerCase()===(p[0] ?? '').toLowerCase())) return {title:'Ajouter un article',description:'Cet article existe déjà.'}; items.push({name:p[0],price}); await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:'__shop__'}},update:{settings:{items} as any},create:{guildId:gid,moduleId:'__shop__',settings:{items} as any}}).catch(()=>{}); return {title:'Article ajouté',description:'**'+p[0]+'** à '+price+' pièces.'}; });
+add('boutique-acheter', 'Jeux', 'Achète un article de la boutique.', async (ctx) => { const name=text(ctx).trim(); if(!name) return {title:'Achat',description:'boutique-acheter Carte cadeau'}; const gid='eco:'+guild(ctx).id; const rs=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:'__shop__'}}}).catch(()=>null); const items=((((rs?.settings??{}) as any)?.items??[]) as any[]); const it=items.find((i)=>String(i.name).toLowerCase()===name.toLowerCase()); if(!it) return {title:'Achat',description:'Article introuvable dans la boutique.'}; const rd=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}}}).catch(()=>null); const b=Number(((rd?.settings??{}) as any)?.balance)||0; if(b<it.price) return {title:'Achat',description:'Il te manque '+(it.price-b)+' pièces.'}; await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}},update:{settings:{balance:b-it.price} as any},create:{guildId:gid,moduleId:(ctx.member as any).id,settings:{balance:0} as any}}).catch(()=>{}); return {title:'Achat effectué',description:'**'+it.name+'** pour '+it.price+' pièces. Nouveau solde : **'+(b-it.price)+'**.'}; });

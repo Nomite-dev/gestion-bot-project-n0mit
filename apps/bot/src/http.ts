@@ -19,7 +19,7 @@ export interface ServerOptions {
 }
 
 interface Ev { at: number; level: 'info' | 'ok' | 'error'; text: string }
-/** PortÃ©e sentinelle : le propriÃ©taire attribuÃ© Ã  un bot est stockÃ© hors serveur. */
+/** Portée sentinelle : le propriétaire attribué à un bot est stocké hors serveur. */
 const OWNER_SCOPE = '__owner__';
 const events: Ev[] = [];
 function log(level: Ev['level'], text: string) {
@@ -180,7 +180,7 @@ export function startServer(opts: ServerOptions) {
         const v = (r.settings ?? {}) as any;
         if (v && typeof v.discordId === 'string') owners.set(r.moduleId, { discordId: v.discordId, tag: typeof v.tag === 'string' ? v.tag : null, at: Number(v.at) || 0 });
       }
-    } catch { /* base indisponible : aucun propriÃ©taire affichÃ© */ }
+    } catch { /* base indisponible : aucun propriétaire affiché */ }
     const list = rows.map((b) => {
       const r = live.get(b.id);
       const invite = opts.encryptionKey && b.tokenEncrypted ? inviteUrl(decryptSecret(b.tokenEncrypted, opts.encryptionKey)) : null;
@@ -474,12 +474,12 @@ export function startServer(opts: ServerOptions) {
         if (!bot) return send(res, 404, { error: 'bot inconnu' });
         if (req.method === 'DELETE') {
           await prisma.moduleSettings.delete({ where: { guildId_moduleId: { guildId: OWNER_SCOPE, moduleId: id } } }).catch(() => {});
-          log('info', 'propriÃ©taire retirÃ© de ' + bot.name);
+          log('info', 'propriétaire retiré de ' + bot.name);
           return send(res, 200, { owner: null });
         }
         const body = await readJson(req).catch(() => ({}));
         const raw = String((body as Record<string, unknown>).discordId ?? url.searchParams.get('discordId') ?? '').replace(/[^0-9]/g, '');
-        if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 Ã  20 chiffres de la personne' });
+        if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 à 20 chiffres de la personne' });
         const tag = String((body as Record<string, unknown>).tag ?? url.searchParams.get('tag') ?? '').trim().slice(0, 64) || null;
         const owner = { discordId: raw, tag, at: Date.now() };
         await prisma.moduleSettings.upsert({
@@ -487,7 +487,7 @@ export function startServer(opts: ServerOptions) {
           update: { settings: owner as any, enabled: true },
           create: { guildId: OWNER_SCOPE, moduleId: id, enabled: true, settings: owner as any },
         });
-        log('ok', 'propriÃ©taire de ' + bot.name + ' : ' + (tag ? tag + ' ' : '') + raw);
+        log('ok', 'propriétaire de ' + bot.name + ' : ' + (tag ? tag + ' ' : '') + raw);
         return send(res, 200, { owner });
       }
 
