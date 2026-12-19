@@ -22,6 +22,7 @@ export interface ConfigState {
   botName: string;
   plan: string;
   licence: string;
+  licenceSince: string;
   automod: boolean;
   welcomeChannelId: string | null;
   welcomeText: string | null;
@@ -120,7 +121,11 @@ export function buildConfig(state: ConfigState, rubric = 'prefixe') {
   } else {
     lines.push('Licence : **' + state.licence + '**');
     lines.push('Plan : **' + state.plan + '**');
+    lines.push('Session demarree le : **' + state.licenceSince + '**');
+    lines.push('Expiration : **aucune** (licence perpetuelle)');
     lines.push('Bot : **' + state.botName + '**');
+    lines.push('');
+    lines.push('Les modules se coupent dans la rubrique Modules.');
   }
 
   const embed = new EmbedBuilder()
