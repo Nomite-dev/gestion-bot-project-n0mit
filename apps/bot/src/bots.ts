@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
 import type { Logger } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
@@ -512,12 +512,39 @@ export class BotRunner {
         await (channel as any).send({
           content: '<@' + member.id + '>',
           embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Ticket ouvert').setDescription(sujet).setFooter({ text: 'Ferme avec /close ou le bouton ci-dessous' })],
-          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder().setCustomId('ticket:close').setLabel('Fermer').setStyle(ButtonStyle.Danger),
-            new ButtonBuilder().setCustomId('ticket:claim').setLabel('Prendre en charge').setStyle(ButtonStyle.Secondary),
-          )],
+          components: [
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+              new ButtonBuilder().setCustomId('ticket:close').setLabel('Fermer').setStyle(ButtonStyle.Danger),
+              new ButtonBuilder().setCustomId('ticket:claim').setLabel('Prendre en charge').setStyle(ButtonStyle.Secondary),
+            ),
+            new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(
+              new UserSelectMenuBuilder().setCustomId('ticket:add').setPlaceholder('Ajouter un membre au ticket').setMinValues(1).setMaxValues(1),
+            ),
+            new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(
+              new UserSelectMenuBuilder().setCustomId('ticket:remove').setPlaceholder('Retirer un membre du ticket').setMinValues(1).setMaxValues(1),
+            ),
+          ],
         }).catch(() => {});
         await i.editReply({ content: 'Ticket ouvert : <#' + channel.id + '>' }).catch(() => {});
+        return;
+      }
+      if (i.isUserSelectMenu() && (i.customId === 'ticket:add' || i.customId === 'ticket:remove') && i.guild && i.member) {
+        const staff = (i.member as GuildMember).permissions.has(PermissionFlagsBits.ManageChannels);
+        if (!staff) {
+          await i.reply({ content: 'Seul le staff peut gerer les membres du ticket.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        const target = i.values[0];
+        const ch = i.channel;
+        if (target && ch && 'permissionOverwrites' in ch) {
+          const allow = i.customId === 'ticket:add';
+          await (ch as any).permissionOverwrites.edit(target, {
+            ViewChannel: allow,
+            SendMessages: allow,
+            ReadMessageHistory: allow,
+          }).catch(() => {});
+          await i.reply({ content: allow ? 'Membre ajoute au ticket.' : 'Membre retire du ticket.', ephemeral: true }).catch(() => {});
+        }
         return;
       }
       if (i.isButton() && i.customId === 'ticket:claim' && i.guild && i.member) {
@@ -787,6 +814,7 @@ export class BotRunner {
       botName: bot.name,
       plan: bot.plan,
       licence: bot.licence,
+      licenceSince: new Date(bot.startedAt).toLocaleDateString('fr-FR'),
       automod: Boolean(cfg?.automod),
       welcomeChannelId: cfg?.welcomeChannelId ?? null,
       welcomeText: cfg?.welcomeText ?? null,
