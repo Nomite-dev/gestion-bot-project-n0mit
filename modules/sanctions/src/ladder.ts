@@ -17,18 +17,26 @@ export const DEFAULT_LADDER: Step[] = [
 ];
 
 const MAX_TIMEOUT_MIN = 40_320; // 28 jours : limite de Discord
+const ACTIONS: readonly StepAction[] = ['timeout', 'kick', 'ban'];
+
+export function isStepAction(value: unknown): value is StepAction {
+  return typeof value === 'string' && (ACTIONS as readonly string[]).includes(value);
+}
 
 /** Trie par seuil, garde un palier par seuil (le dernier gagne) et ramène les valeurs dans des bornes sûres. */
 export function normalizeLadder(steps: Step[]): Step[] {
   const byWarns = new Map<number, Step>();
   for (const s of steps) {
+    if (!s || typeof s !== 'object' || !isStepAction((s as { action?: unknown }).action)) continue;
+    const action = s.action;
     const warns = Math.floor(s.warns);
     if (!Number.isFinite(warns) || warns < 1 || warns > 100) continue;
-    if (s.action === 'timeout') {
-      const minutes = Math.min(Math.max(Math.floor(s.minutes ?? 60), 1), MAX_TIMEOUT_MIN);
+    if (action === 'timeout') {
+      const raw = Math.floor(s.minutes ?? 60);
+      const minutes = Number.isFinite(raw) ? Math.min(Math.max(raw, 1), MAX_TIMEOUT_MIN) : 60;
       byWarns.set(warns, { warns, action: 'timeout', minutes });
     } else {
-      byWarns.set(warns, { warns, action: s.action });
+      byWarns.set(warns, { warns, action });
     }
   }
   return [...byWarns.values()].sort((a, b) => a.warns - b.warns);
@@ -39,6 +47,7 @@ export function normalizeLadder(steps: Step[]): Step[] {
  * Seul un seuil EXACT déclenche : 3 avertissements, puis 4, puis 5... chaque palier ne part qu'une fois.
  */
 export function stepFor(ladder: Step[], count: number): Step | null {
+  if (!Number.isInteger(count) || count < 1) return null;
   return ladder.find((s) => s.warns === count) ?? null;
 }
 
@@ -72,4 +81,68 @@ export function findByShortId<T extends { id: string }>(rows: T[], short: string
   if (wanted.length < 4) return null;
   const hits = rows.filter((r) => r.id.toLowerCase().endsWith(wanted));
   return hits.length === 1 ? hits[0]! : null;
+}
+
+/** Permission Discord nécessaire pour appliquer un palier. */
+export type StepPermission = 'ModerateMembers' | 'KickMembers' | 'BanMembers';
+export const STEP_PERMISSION: Record<StepAction, StepPermission> = {
+  timeout: 'ModerateMembers',
+  kick: 'KickMembers',
+  ban: 'BanMembers',
+};
+export const PERMISSION_LABEL: Record<StepPermission, string> = {
+  ModerateMembers: 'Exclure temporairement des membres',
+  KickMembers: 'Expulser des membres',
+  BanMembers: 'Bannir des membres',
+};
+export function requiredPermission(action: StepAction): StepPermission {
+  return STEP_PERMISSION[action];
+}
+
+/** Permissions manquantes pour l'ensemble des paliers configurés, sans doublon. */
+export function missingPermissions(ladder: Step[], has: (permission: StepPermission) => boolean): StepPermission[] {
+  const missing: StepPermission[] = [];
+  for (const step of ladder) {
+    if (!isStepAction(step.action)) continue;
+    const permission = requiredPermission(step.action);
+    if (!has(permission) && !missing.includes(permission)) missing.push(permission);
+  }
+  return missing;
+}
+
+/** Explication lisible d'un échec d'application, pour remplacer un message vague. */
+export function actionFailureReason(
+  action: StepAction,
+  checks: { memberFound?: boolean; botHasPermission?: boolean; hierarchyOk?: boolean },
+): string {
+  if (checks.memberFound === false) return 'membre absent du serveur';
+  if (checks.botHasPermission === false) return `le bot n’a pas la permission « ${PERMISSION_LABEL[requiredPermission(action)]} »`;
+  if (checks.hierarchyOk === false) return 'rôle du bot trop bas dans la hiérarchie';
+  return 'hiérarchie ou permissions insuffisantes';
+}
+
+/** Message de retour unique après une tentative d'escalade. */
+export function escalationMessage(
+  step: Step,
+  outcome: { applied: boolean; recorded?: boolean; why?: string },
+): string {
+  const head = `${describeStep(step)}.`;
+  if (!outcome.applied) return `${head} ⚠️ Non appliquée (${outcome.why?.trim() || 'raison inconnue'}).`;
+  if (outcome.recorded === false) return `${head} Sanction appliquée, mais non inscrite au dossier (échec journalisé).`;
+  return `${head} Sanction appliquée et inscrite au dossier.`;
+}
+
+/** Message d'activation qui signale précisément les permissions manquantes (null = non vérifiable). */
+export function activationMessage(
+  enabled: boolean,
+  ladder: Step[],
+  botPermissions: ReadonlySet<StepPermission> | null,
+): string {
+  if (!enabled) return 'Sanctions automatiques désactivées.';
+  if (botPermissions === null) return 'Sanctions automatiques activées. Impossible de vérifier les permissions du bot pour le moment.';
+  const missing = missingPermissions(ladder, (p) => botPermissions.has(p));
+  if (missing.length) {
+    return `Sanctions automatiques activées, mais le bot n’a pas les permissions : ${missing.map((p) => `« ${PERMISSION_LABEL[p]} »`).join(', ')}. Les paliers concernés échoueront.`;
+  }
+  return 'Sanctions automatiques activées. Le bot dispose des permissions nécessaires ; il doit aussi être au-dessus des membres sanctionnés dans la hiérarchie.';
 }

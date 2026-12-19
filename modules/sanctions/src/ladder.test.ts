@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LADDER, describeStep, findByShortId, formatMinutes, normalizeLadder, removeStep, shortId, stepFor, upsertStep } from './ladder';
+import {
+  DEFAULT_LADDER,
+  PERMISSION_LABEL,
+  actionFailureReason,
+  activationMessage,
+  describeStep,
+  escalationMessage,
+  findByShortId,
+  formatMinutes,
+  missingPermissions,
+  normalizeLadder,
+  removeStep,
+  requiredPermission,
+  shortId,
+  stepFor,
+  upsertStep,
+  type StepPermission,
+} from './ladder';
 
 describe('stepFor', () => {
   it('ne déclenche que sur un seuil exact', () => {
@@ -78,5 +95,75 @@ describe('identifiants courts', () => {
     expect(findByShortId(rows, 'ef')).toEqual(null);
     expect(findByShortId(rows, 'zzzzzz')).toEqual(null);
     expect(findByShortId([{ id: 'a123456' }, { id: 'b123456' }], '123456')).toEqual(null);
+  });
+});
+
+describe('normalizeLadder — données corrompues', () => {
+  it('ignore une action inconnue et une durée non finie', () => {
+    const out = normalizeLadder([
+      { warns: 2, action: 'timeout', minutes: Number.NaN },
+      { warns: 3, action: 'mute' as never },
+      { warns: 4, action: 'kick' },
+    ]);
+    expect(out).toEqual([
+      { warns: 2, action: 'timeout', minutes: 60 },
+      { warns: 4, action: 'kick' },
+    ]);
+  });
+  it('refuse aussi une durée infinie', () => {
+    expect(normalizeLadder([{ warns: 2, action: 'timeout', minutes: Infinity }])[0]?.minutes).toBe(60);
+  });
+});
+
+describe('stepFor — bornes', () => {
+  it('refuse un compteur négatif, nul ou non entier', () => {
+    expect(stepFor(DEFAULT_LADDER, -3)).toBeNull();
+    expect(stepFor(DEFAULT_LADDER, 0)).toBeNull();
+    expect(stepFor(DEFAULT_LADDER, 3.5)).toBeNull();
+    expect(stepFor(DEFAULT_LADDER, Number.NaN)).toBeNull();
+  });
+});
+
+describe('permissions des paliers', () => {
+  it('associe chaque action à la permission et au libellé Discord corrects', () => {
+    expect(requiredPermission('timeout')).toBe('ModerateMembers');
+    expect(requiredPermission('kick')).toBe('KickMembers');
+    expect(requiredPermission('ban')).toBe('BanMembers');
+    expect(PERMISSION_LABEL.ModerateMembers).toBe('Exclure temporairement des membres');
+  });
+  it('liste les permissions manquantes sans doublon', () => {
+    const missing = missingPermissions(
+      [...DEFAULT_LADDER, { warns: 9, action: 'ban' }],
+      (p) => p === 'KickMembers',
+    );
+    expect(missing).toEqual(['ModerateMembers', 'BanMembers']);
+  });
+  it('ne signale rien quand le bot a toutes les permissions', () => {
+    expect(missingPermissions(DEFAULT_LADDER, () => true)).toEqual([]);
+  });
+});
+
+describe('raisons d’échec et messages de retour', () => {
+  it('explique précisément l’absence du membre, la permission ou la hiérarchie', () => {
+    expect(actionFailureReason('kick', { memberFound: false })).toBe('membre absent du serveur');
+    expect(actionFailureReason('ban', { memberFound: true, botHasPermission: false })).toContain('Bannir des membres');
+    expect(actionFailureReason('timeout', { botHasPermission: true, hierarchyOk: false })).toBe('rôle du bot trop bas dans la hiérarchie');
+    expect(actionFailureReason('kick', {})).toBe('hiérarchie ou permissions insuffisantes');
+  });
+  it('distingue sanction appliquée, non inscrite ou non appliquée', () => {
+    const step = { warns: 3, action: 'timeout' as const, minutes: 60 };
+    expect(escalationMessage(step, { applied: true, recorded: true })).toContain('appliquée et inscrite');
+    expect(escalationMessage(step, { applied: true, recorded: false })).toContain('non inscrite au dossier');
+    expect(escalationMessage(step, { applied: false, why: 'membre absent du serveur' })).toContain('Non appliquée (membre absent du serveur)');
+    expect(escalationMessage(step, { applied: false })).toContain('raison inconnue');
+  });
+  it('annonce les permissions manquantes à l’activation', () => {
+    const perms = new Set<StepPermission>(['ModerateMembers', 'KickMembers']);
+    const msg = activationMessage(true, DEFAULT_LADDER, perms);
+    expect(msg).toContain('Bannir des membres');
+    expect(msg).toContain('échoueront');
+    expect(activationMessage(true, DEFAULT_LADDER, new Set(['ModerateMembers', 'KickMembers', 'BanMembers']))).toContain('dispose des permissions nécessaires');
+    expect(activationMessage(true, DEFAULT_LADDER, null)).toContain('Impossible de vérifier');
+    expect(activationMessage(false, DEFAULT_LADDER, perms)).toBe('Sanctions automatiques désactivées.');
   });
 });
