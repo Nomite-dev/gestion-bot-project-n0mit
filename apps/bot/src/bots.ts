@@ -284,6 +284,24 @@ export class BotRunner {
       .map((r) => ({ id: r.id, name: r.name, members: r.members.size, color: r.hexColor }));
   }
 
+  async setRole(botId: string, guildId: string, userId: string, roleId: string, action: 'add' | 'remove') {
+    const bot = this.running.get(botId);
+    if (!bot) throw new Error('bot hors ligne');
+    const guild = bot.client.guilds.cache.get(guildId);
+    if (!guild) throw new Error('serveur introuvable');
+    const me = guild.members.me;
+    if (!me) throw new Error('membre du bot introuvable');
+    const role = guild.roles.cache.get(roleId) ?? (await guild.roles.fetch(roleId).catch(() => null));
+    if (!role) throw new Error('role introuvable');
+    if (role.position >= me.roles.highest.position) throw new Error('ce role est au-dessus du bot');
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (!member) throw new Error('membre introuvable');
+    if (action === 'remove') await member.roles.remove(role);
+    else await member.roles.add(role);
+    void prisma.botEvent.create({ data: { botId, kind: 'admin', message: (action === 'remove' ? 'role retire : ' : 'role ajoute : ') + role.name + ' a ' + member.user.tag } }).catch(() => {});
+    return { member: member.user.tag, role: role.name, action };
+  }
+
   async leaveGuild(botId: string, guildId: string) {
     const bot = this.running.get(botId);
     if (!bot) throw new Error('bot hors ligne');
