@@ -507,6 +507,10 @@ export class BotRunner {
         if (payload) await msg.reply(payload).catch(() => {});
         return;
       }
+      if (cmd.name === 'modpanel') {
+        await msg.reply(self.modPanelPayload()).catch(() => {});
+        return;
+      }
       if (cmd.name === 'aide' || cmd.name === 'help') {
         const payload = await self.helpPayload(bot, msg.guild, msg.member ?? null, args[0], Number(args[1] ?? 0)).catch(() => null);
         if (payload) await msg.reply(payload).catch(() => {});
@@ -640,6 +644,48 @@ export class BotRunner {
         await i.reply({ content: 'Ticket ferme. Le salon sera conserve 24 heures puis archive.', ephemeral: false }).catch(() => {});
         const ch = i.channel;
         if (ch && 'setName' in ch) await (ch as any).setName('ferme-' + (ch as any).name.replace(/^ferme-/, '').slice(0, 80)).catch(() => {});
+        return;
+      }
+      if (i.isUserSelectMenu() && i.customId === 'mod:target' && i.guild && i.member) {
+        if (!(i.member as GuildMember).permissions.has(PermissionFlagsBits.ModerateMembers)) {
+          await i.reply({ content: 'Permission insuffisante.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        const target = i.values[0];
+        await i.reply({
+          content: 'Sanction pour <@' + target + '> :',
+          ephemeral: true,
+          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId('mod:act:ban:' + target).setLabel('Bannir').setStyle(ButtonStyle.Danger),
+            new ButtonBuilder().setCustomId('mod:act:kick:' + target).setLabel('Expulser').setStyle(ButtonStyle.Danger),
+            new ButtonBuilder().setCustomId('mod:act:timeout:' + target).setLabel('Timeout 10 min').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId('mod:act:warn:' + target).setLabel('Avertir').setStyle(ButtonStyle.Primary),
+          )],
+        }).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId.startsWith('mod:act:') && i.guild && i.member) {
+        const [, , action, userId] = i.customId.split(':');
+        if (!(i.member as GuildMember).permissions.has(PermissionFlagsBits.ModerateMembers)) {
+          await i.reply({ content: 'Permission insuffisante.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        const reason = 'Panneau de moderation';
+        let done = '';
+        try {
+          const member = await i.guild.members.fetch(userId);
+          if (action === 'ban') { await member.ban({ reason }); done = 'banni'; }
+          else if (action === 'kick') { await member.kick(reason); done = 'expulse'; }
+          else if (action === 'timeout') { await member.timeout(600000, reason); done = 'en timeout 10 minutes'; }
+          else if (action === 'warn') { done = 'averti'; }
+          if (action === 'warn' || action === 'ban' || action === 'kick' || action === 'timeout') {
+            await (prisma as any).sanction.create({ data: { botId: bot.id, guildId: i.guild.id, userId, moderatorId: i.member.id, type: action, reason } }).catch(() => {});
+          }
+        } catch {
+          await i.reply({ content: 'Action impossible sur ce membre (role trop haut ou membre absent).', ephemeral: true }).catch(() => {});
+          return;
+        }
+        await i.reply({ content: '<@' + userId + '> ' + done + '.', ephemeral: true }).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId === 'aide:home' && i.guild) {
@@ -865,6 +911,10 @@ export class BotRunner {
         if (payload) await i.reply(payload).catch(() => {});
         return;
       }
+      if (cmd.name === 'modpanel') {
+        await i.reply(self.modPanelPayload()).catch(() => {});
+        return;
+      }
       if (cmd.name === 'aide' || cmd.name === 'help') {
         const p = i.options.data.filter((o) => o.type === 3).map((o) => String(o.value));
         const payload = await self.helpPayload(bot, i.guild, i.member as GuildMember | null, p[0], Number(p[1] ?? 0)).catch(() => null);
@@ -906,6 +956,20 @@ export class BotRunner {
     const CATEGORIES = ['Utilite', 'Moderation', 'Administration', 'Jeux', 'Owner'];
     const enabled = new Set(CATEGORIES.filter((n) => !off.has(n)));
     return buildHelp({ prefix, plan: bot.plan, licence: bot.licence, member, enabledCategories: enabled }, category, page);
+  }
+
+  private modPanelPayload() {
+    const embed = new EmbedBuilder()
+      .setColor(0x2f62f0)
+      .setTitle('Moderation rapide')
+      .setDescription('Choisis un membre, puis une sanction.\nChaque action est enregistree dans le dossier du membre.')
+      .setFooter({ text: 'Reserve aux moderateurs' });
+    return {
+      embeds: [embed],
+      components: [new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(
+        new UserSelectMenuBuilder().setCustomId('mod:target').setPlaceholder('Choisir un membre').setMinValues(1).setMaxValues(1),
+      )],
+    };
   }
 
   private async cfgPayload(bot: RunningBot, guild: Guild, rubric?: string) {
