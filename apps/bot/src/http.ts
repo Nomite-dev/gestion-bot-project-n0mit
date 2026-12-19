@@ -273,6 +273,11 @@ export function startServer(opts: ServerOptions) {
         ]);
         return send(res, 200, {
           commandes: COMMANDS.length,
+          parCategorie: COMMANDS.reduce((acc: Record<string, number>, c) => {
+            const cat = CATEGORY_OF[c.name] ?? CATEGORY_ALIAS[c.category] ?? c.category;
+            acc[cat] = (acc[cat] ?? 0) + 1;
+            return acc;
+          }, {}),
           categories: Array.from(new Set(COMMANDS.map((c) => CATEGORY_OF[c.name] ?? CATEGORY_ALIAS[c.category] ?? c.category))).sort(),
           botsEnLigne: bots.list().length,
           serveursConfigures: guilds.length,
