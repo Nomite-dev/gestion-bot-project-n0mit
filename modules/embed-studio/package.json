@@ -1,0 +1,10 @@
+{
+  "name": "@nomite/module-embed-studio",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": {
+    "@nomite/core": "*",
+    "discord.js": "^14.16.0"
+  }
+}
