@@ -42,7 +42,7 @@ export function helpCategories(ctx: HelpContext): string[] {
 export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   const allowed = visible(ctx);
   const cats = categoriesOf(allowed);
-  const chosen = category && cats.includes(category) ? category : (cats[0] ?? 'Utilite');
+  const chosen = category && cats.includes(category) ? category : (cats[0] ?? 'Outils');
   const list = allowed.filter((c) => c.category === chosen);
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const index = Math.min(Math.max(page, 0), pages - 1);
