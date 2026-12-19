@@ -530,8 +530,11 @@ export function startServer(opts: ServerOptions) {
         const buckets = new Array(24).fill(0) as number[];
         const now = Date.now();
         for (const row of recent) {
+          // Un horodatage legerement en avance (decalage de fuseau a l ecriture) tombait hors fenetre
+          // et la journee affichait 0 : on ramene ces lignes sur l heure courante au lieu de les jeter.
           const diff = Math.floor((now - new Date(row.createdAt).getTime()) / 3600000);
-          if (diff >= 0 && diff < 24) buckets[23 - diff] = (buckets[23 - diff] ?? 0) + 1;
+          const slot = diff < 0 ? 23 : 23 - diff;
+          if (slot >= 0 && slot < 24) buckets[slot] = (buckets[slot] ?? 0) + 1;
         }
         const live = bots.list().map((b) => ({ id: b.id, name: b.name, pingMs: b.pingMs, uptimeSec: Math.round((Date.now() - b.startedAt) / 1000), guilds: b.guilds }));
         return send(res, 200, {
