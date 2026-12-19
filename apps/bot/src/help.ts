@@ -29,7 +29,7 @@ export interface SubGroup {
 
 /** Sous-familles des grosses categories, pour ne pas noyer l utilisateur. */
 export const SUBGROUPS: Record<string, SubGroup[]> = {
-  Outils: [
+  "Outils": [
     {
       "emoji": "📐",
       "id": "conv",
@@ -250,6 +250,174 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       ]
     }
   ],
+  "Administration": [
+    {
+      "id": "roles",
+      "label": "Rôles",
+      "emoji": "🎭",
+      "names": [
+        "roleadd",
+        "roledel",
+        "createrole",
+        "delrole",
+        "renamerole",
+        "rolecolor",
+        "rolehoist",
+        "rolemention",
+        "creer-role",
+        "supprimer-role",
+        "couleur-role",
+        "renommer-role",
+        "role-temporaire",
+        "temprole",
+        "rolemenu",
+        "roles-reaction",
+        "rolemenu-aide",
+        "guide-roles",
+        "aide-roles-temp"
+      ]
+    },
+    {
+      "id": "salons",
+      "label": "Salons",
+      "emoji": "📁",
+      "names": [
+        "createchannel",
+        "delchannel",
+        "renamechannel",
+        "settopic",
+        "cacher",
+        "montrer",
+        "creer-salon",
+        "supprimer-salon",
+        "renommer-salon",
+        "sujet",
+        "salon-temporaire",
+        "guide-salons",
+        "epingler",
+        "pseudo"
+      ]
+    },
+    {
+      "id": "annonces",
+      "label": "Annonces et sondages",
+      "emoji": "📣",
+      "names": [
+        "annonce",
+        "say",
+        "embed",
+        "sondage",
+        "partenariat",
+        "reglement",
+        "aide-annonces"
+      ]
+    },
+    {
+      "id": "config",
+      "label": "Configuration et diagnostic",
+      "emoji": "⚙️",
+      "names": [
+        "config",
+        "prefixe",
+        "ou-est-le-panneau",
+        "comment-configurer",
+        "verifier-journal",
+        "verifier-accueil",
+        "etat-modules",
+        "couper-module",
+        "voir-journal",
+        "diagnostic-serveur",
+        "aide-logs",
+        "guide-logs"
+      ]
+    }
+  ],
+  "Jeux": [
+    {
+      "id": "hasard",
+      "label": "Dés et hasard",
+      "emoji": "🎲",
+      "names": [
+        "de",
+        "de20",
+        "de100",
+        "des",
+        "dé",
+        "double-de",
+        "triple-de",
+        "nombre",
+        "chiffre",
+        "loto",
+        "roulette",
+        "roue",
+        "carte",
+        "carte-noire",
+        "carte-rouge",
+        "piece",
+        "pile-face",
+        "pileouface",
+        "pfc",
+        "chifoumi"
+      ]
+    },
+    {
+      "id": "fun",
+      "label": "Blagues et défis",
+      "emoji": "😄",
+      "names": [
+        "blague",
+        "blague2",
+        "citation",
+        "citation2",
+        "quote",
+        "compliment",
+        "devinette",
+        "devine",
+        "8ball",
+        "choix",
+        "melange",
+        "equipe",
+        "equipe-nom",
+        "couleur",
+        "animal",
+        "emoji",
+        "film",
+        "musique",
+        "livre",
+        "prenom",
+        "pays",
+        "nom-de-code",
+        "horoscope",
+        "signe-zodiaque",
+        "amour",
+        "cafe",
+        "note",
+        "sort",
+        "conseil",
+        "lancer",
+        "pari",
+        "avis",
+        "humeur"
+      ]
+    },
+    {
+      "id": "commu",
+      "label": "Vie du serveur",
+      "emoji": "📅",
+      "names": [
+        "defi",
+        "punition",
+        "boost-idee",
+        "objectif",
+        "sondage-idee",
+        "annonce-idee",
+        "evenement",
+        "aide-economie",
+        "aide-giveaway",
+        "aide-sondages"
+      ]
+    }
+  ]
 };
 
 function visible(ctx: HelpContext): Command[] {

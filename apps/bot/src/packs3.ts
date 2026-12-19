@@ -231,7 +231,7 @@ add('version', S, 'Version du bot et notes de version.', async (ctx) => {
     ],
     footer: 'Notes de version · ' + notes.date,
   };
-}, { alias: ['changelog', 'nouveautes'], options: [] });
+}, { alias: ['nouveautes'], options: [] });
 add('heure', U, 'Heure du serveur.', async () => ({ title: 'Heure', description: new Date().toLocaleTimeString('fr-FR') }));
 add('date', U, 'Date du jour.', async () => ({ title: 'Date', description: new Date().toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }));
 add('timestamp', U, 'Convertit une date en timestamp Discord.', async (ctx) => {
@@ -740,6 +740,28 @@ add('bases', U, 'Convertit un nombre dans plusieurs bases.', async (ctx) => {
   return { title: 'Bases', description: 'decimal ' + n + ' - binaire ' + n.toString(2) + ' - octal ' + n.toString(8) + ' - hexa ' + n.toString(16) };
 });
 
+add('setup', 'Owner', 'Etat de la configuration du serveur et prochaines etapes.', async (ctx) => {
+  const g = guild(ctx);
+  if (!g) return { title: 'Serveur uniquement', description: 'Cette commande se lance dans un serveur.' };
+  const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } }).catch(() => null);
+  const ok = (v: unknown) => (v ? 'OK' : 'A faire');
+  const etapes = [
+    ok(cfg?.onboarded) + ' · Préfixe : ' + (cfg?.prefix ?? ctx.prefix),
+    ok(cfg?.welcomeChannelId) + ' · Salon d accueil : ' + (cfg?.welcomeChannelId ? '<#' + cfg.welcomeChannelId + '>' : 'non défini'),
+    ok(cfg?.logChannelId) + ' · Salon de journal : ' + (cfg?.logChannelId ? '<#' + cfg.logChannelId + '>' : 'non défini'),
+    ok(cfg?.autoRoleId) + ' · Autorôle : ' + (cfg?.autoRoleId ? '<@&' + cfg.autoRoleId + '>' : 'facultatif'),
+  ];
+  const manque = !cfg || !cfg.onboarded;
+  return {
+    title: manque ? 'Configuration à terminer' : 'Configuration complète',
+    description: etapes.join('\n'),
+    fields: [
+      { name: 'Corriger en commande', value: '!prefixe <ton préfixe> · !config pour les salons', inline: false },
+      { name: 'Corriger dans le panneau', value: 'Onglet Serveurs, bouton Configurer.', inline: false },
+    ],
+    footer: manque ? 'Le bot reste en veille tant que le préfixe n est pas défini' : 'Aucune action requise',
+  };
+}, { owner: true });
 /* ---------------- troisieme vague : actions rapides ---------------- */
 const QUICK: Array<[string, string, string, string]> = [
   ['garde', 'Moderation', 'Mentionne les regles a respecter.', 'Rappel : respect, pas de spam, pas de pub, signalement en ticket.'],
