@@ -4,6 +4,7 @@ import { prisma } from '@nomite/database';
 import { decryptSecret, encryptSecret } from '@nomite/core';
 import type { BotRunner } from './bots';
 import { COMMANDS } from './commands';
+import { CATEGORY_OF } from './registry';
 
 export interface ServerOptions {
   port: number;
@@ -293,7 +294,7 @@ export function startServer(opts: ServerOptions) {
         ];
         let off = new Set<string>();
         try { off = new Set((await prisma.botModule.findMany({ where: { botId: id } })).filter((m) => !m.enabled).map((m) => m.name)); } catch { /* base indisponible */ }
-        const modules = MODULES.map((m) => ({ ...m, enabled: !off.has(m.name), count: COMMANDS.filter((c) => c.category === m.name).length }));
+        const modules = MODULES.map((m) => ({ ...m, enabled: !off.has(m.name), count: COMMANDS.filter((c) => (CATEGORY_OF[c.name] ?? c.category) === m.name).length }));
         let history: Ev[] = events.slice(0, 40);
         try {
           const rows = await prisma.botEvent.findMany({ orderBy: { id: 'desc' }, take: 40 });
