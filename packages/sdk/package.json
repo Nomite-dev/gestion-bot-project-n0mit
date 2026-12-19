@@ -1,0 +1,8 @@
+{
+  "name": "@nomite/sdk",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "Contrat public des modules Nomite : manifeste, réglages, dépendances et isolation d'erreurs",
+  "dependencies": { "discord.js": "^14.16.0", "zod": "^3.23.8" }
+}
