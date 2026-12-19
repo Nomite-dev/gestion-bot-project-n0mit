@@ -543,7 +543,7 @@ export class BotRunner {
     // Modules : un gestionnaire par bot. Une erreur de module est isolee et ne touche pas le reste.
     const modules = new ModuleManager(client, moduleStore, self.logger, undefined, {
       botId: bot.id,
-      reserved: (name) => REGISTRY.has(name),
+      reserved: (name) => REGISTRY.get(name) !== undefined, // noms ET alias : un alias de commande préfixe doit rester libre de collision
     });
     modules.register(self.moduleManifests);
     modules.bindEvents();

@@ -37,10 +37,16 @@ export interface ModuleManifest {
   settingsSchema?: z.ZodTypeAny;
   commands: CommandDefinition[];
   events: EventDefinition[];
+  /**
+   * Appelé une fois par bot au chargement du module (le client existe mais n'est pas forcément connecté).
+   * Sert à garder le contexte du bot ou à brancher un écouteur interne. Doit rester idempotent :
+   * un bot qui redémarre rappelle setup avec un nouveau contexte.
+   */
+  setup?(ctx: ModuleContext): void | Promise<void>;
 }
 
 export type ModuleInput = Partial<
-  Pick<ModuleManifest, 'premium' | 'defaultEnabled' | 'dependsOn' | 'permissions' | 'settingsSchema' | 'commands' | 'events'>
+  Pick<ModuleManifest, 'premium' | 'defaultEnabled' | 'dependsOn' | 'permissions' | 'settingsSchema' | 'commands' | 'events' | 'setup'>
 > &
   Pick<ModuleManifest, 'id' | 'name' | 'version'>;
 
@@ -55,6 +61,7 @@ const manifestSchema = z.object({
   settingsSchema: z.custom<z.ZodTypeAny>((v) => v instanceof z.ZodType).optional(),
   commands: z.array(z.any()).default([]),
   events: z.array(z.any()).default([]),
+  setup: z.custom<ModuleManifest['setup']>((v) => v === undefined || typeof v === 'function').optional(),
 });
 
 /** Valide et normalise le manifeste d'un module. Lève une erreur claire s'il est invalide. */
