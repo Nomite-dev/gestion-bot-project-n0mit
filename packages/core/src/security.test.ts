@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   PermissionDeniedError,
+  applyRateLimit,
   assertPermissions,
   canAttemptReconnect,
   fingerprintAccessKey,
   hasPermission,
+  isHeartbeatDue,
   managerHealthPayload,
   managerState,
+  managerWsHeartbeat,
+  managerWsHeartbeatAck,
+  managerWsHello,
   missingPermissions,
   nextReconnectDelayMs,
   permissionMatches,
+  planManagerWsReconnect,
   revokeAccessKey,
   verifyAccessKey,
   type AccessKeyRecord,
@@ -89,5 +95,53 @@ describe('manager — santé et reconnexion', () => {
     expect(nextReconnectDelayMs(1, { random: () => 0.5, jitterRatio: 0.2 })).toBe(1000);
     expect(nextReconnectDelayMs(3, { random: () => 0.5, jitterRatio: 0.2 })).toBe(4000);
     expect(nextReconnectDelayMs(20, { random: () => 0.5 })).toBe(60000);
+  });
+});
+
+describe('sécurité — rate-limit', () => {
+  it('autorise une rafale puis bloque avec retryAfter', () => {
+    const rule = { limit: 2, windowMs: 1000 };
+    const first = applyRateLimit(null, rule, 0);
+    expect(first.allowed).toBe(true);
+    expect(first.remaining).toBe(1);
+    const second = applyRateLimit(first.bucket, rule, 100);
+    expect(second.allowed).toBe(true);
+    expect(second.remaining).toBe(0);
+    const blocked = applyRateLimit(second.bucket, rule, 200);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterMs).toBe(800);
+  });
+  it('réinitialise le compteur à la fin de la fenêtre', () => {
+    const rule = { limit: 1, windowMs: 500 };
+    const first = applyRateLimit(null, rule, 0);
+    expect(applyRateLimit(first.bucket, rule, 499).allowed).toBe(false);
+    const reset = applyRateLimit(first.bucket, rule, 500);
+    expect(reset.allowed).toBe(true);
+    expect(reset.bucket.count).toBe(1);
+  });
+});
+
+describe('manager — contrat WebSocket et heartbeat', () => {
+  it('détecte un heartbeat manquant ou trop ancien', () => {
+    const now = Date.parse('2026-12-20T00:00:00Z');
+    expect(isHeartbeatDue(null, now)).toBe(true);
+    expect(isHeartbeatDue('2026-12-19T23:59:50Z', now)).toBe(false);
+    expect(isHeartbeatDue('2026-12-19T23:59:15Z', now)).toBe(true);
+  });
+  it('construit hello, heartbeat et accusé de réception', () => {
+    const hello = managerWsHello('bot', 4, 0);
+    expect(hello).toEqual({ type: 'hello', protocol: 1, role: 'bot', lastSeq: 4, sentAt: '1970-01-01T00:00:00.000Z' });
+    const beat = managerWsHeartbeat(7, 1000);
+    expect(beat.type).toBe('heartbeat');
+    expect(beat.seq).toBe(7);
+    expect(managerWsHeartbeatAck(beat, 2000)).toEqual({ type: 'heartbeat_ack', protocol: 1, seq: 7, receivedAt: '1970-01-01T00:00:02.000Z' });
+  });
+  it('planifie une reconnexion sauf jeton révoqué ou épuisement', () => {
+    const plan = planManagerWsReconnect({ attempt: 2, random: () => 0.5, jitterRatio: 0 });
+    expect(plan.canRetry).toBe(true);
+    expect(plan.delayMs).toBe(2000);
+    expect(planManagerWsReconnect({ attempt: 1, tokenRevoked: true }).canRetry).toBe(false);
+    expect(planManagerWsReconnect({ attempt: 1, closeCode: 4403 }).canRetry).toBe(false);
+    expect(planManagerWsReconnect({ attempt: 10, maxAttempts: 10 }).canRetry).toBe(false);
   });
 });
