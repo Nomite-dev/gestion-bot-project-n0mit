@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 import { change, clip, diffFields, diffSets, isEmptyDiff, voiceMove } from './diff';
 import { decideLog, pickAuditEntry, timeoutChange } from './policy';
+import { diagnoseLogs } from './health';
 import type { LogGate, LogKind } from './types';
 
 /**
@@ -84,6 +85,29 @@ setInterval(() => {
   const now = Date.now();
   for (const [k, g] of gates) if (now - g.at > GATE_TTL_MS * 5) gates.delete(k);
 }, 300_000).unref();
+
+type ChannelAccess = { found: boolean; text: boolean; missing: string[] };
+
+/** Vérifie sur Discord que le salon existe, accepte les messages et que le bot a les permissions utiles. */
+async function channelAccess(guild: Guild, id: string): Promise<ChannelAccess> {
+  let channel = guild.channels.cache.get(id) ?? null;
+  if (!channel) channel = await guild.channels.fetch(id).catch(() => null);
+  if (!channel) return { found: false, text: false, missing: [] };
+  if (!channel.isTextBased() || !('send' in channel)) return { found: true, text: false, missing: [] };
+  const missing: string[] = [];
+  const me = guild.members.me;
+  const permissionsFor = (channel as unknown as { permissionsFor?: (member: unknown) => { has(flag: bigint): boolean } | null }).permissionsFor;
+  const permissions = me && permissionsFor ? permissionsFor.call(channel, me) : null;
+  if (permissions) {
+    const needed: Array<[bigint, string]> = [
+      [PermissionFlagsBits.ViewChannel, 'Voir le salon'],
+      [PermissionFlagsBits.SendMessages, 'Envoyer des messages'],
+      [PermissionFlagsBits.EmbedLinks, 'Intégrer des liens'],
+    ];
+    for (const [flag, label] of needed) if (!permissions.has(flag)) missing.push(label);
+  }
+  return { found: true, text: true, missing };
+}
 
 type Filter = { channels?: readonly (string | null | undefined)[]; ignoredChannels?: readonly string[] };
 type SendResult = 'sent' | 'skipped' | 'failed';
@@ -297,7 +321,15 @@ const command = {
         .setDescription('Ne plus journaliser un salon (vocal et suppressions en masse)')
         .addChannelOption((o) => o.setName('salon').setDescription('Le salon').setRequired(true))
         .addBooleanOption((o) => o.setName('ignorer').setDescription('Oui pour ignorer, non pour reprendre').setRequired(true)),
-    ),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('configurer')
+        .setDescription('Choisit le salon qui reçoit les journaux')
+        .addChannelOption((o) => o.setName('salon').setDescription('Salon textuel du journal'))
+        .addBooleanOption((o) => o.setName('desactiver').setDescription('Retire le salon de journal configuré')),
+    )
+    .addSubcommand((s) => s.setName('diagnostic').setDescription('Vérifie le salon, les permissions et les catégories actives')),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
     const guild = interaction.guild;
@@ -328,6 +360,73 @@ const command = {
           { name: 'Vocal', value: yn(s.voice), inline: true },
           { name: 'Salons ignorés', value: s.ignoredChannels.length ? s.ignoredChannels.map((c) => `<#${c}>`).join(', ') : 'aucun' },
         );
+      await interaction.reply({ embeds: [embed], ephemeral: true });
+      return;
+    }
+
+    if (sub === 'configurer') {
+      const selected = interaction.options.getChannel('salon');
+      const desactiver = interaction.options.getBoolean('desactiver') ?? false;
+      if (desactiver && selected) {
+        await interaction.reply({ content: 'Choisis soit un salon, soit l’option désactiver, pas les deux.', ephemeral: true });
+        return;
+      }
+      if (!desactiver && !selected) {
+        await interaction.reply({ content: 'Choisis un salon avec l’option « salon » ou active « desactiver ».', ephemeral: true });
+        return;
+      }
+      const selectedIsText = Boolean(selected && 'isTextBased' in selected && (selected as { isTextBased(): boolean }).isTextBased());
+      if (selected && !selectedIsText) {
+        await interaction.reply({ content: 'Choisis un salon textuel pour recevoir les journaux.', ephemeral: true });
+        return;
+      }
+      const logChannelId = desactiver ? null : selected!.id;
+      const access = logChannelId ? await channelAccess(guild, logChannelId) : null;
+      await prisma.guildConfig.upsert({
+        where: { botId_guildId: { botId: ctx.botId, guildId: guild.id } },
+        update: { logChannelId },
+        create: { botId: ctx.botId, guildId: guild.id, logChannelId },
+      });
+      gates.delete(`${ctx.botId}:${guild.id}`);
+      await prisma.auditLog
+        .create({ data: { actorId: interaction.user.id, action: 'logs.configurer', target: guild.id, details: { logChannelId } as never } })
+        .catch((err) =>
+          ctx.logger.warn('Journal : réglage non inscrit au journal d’audit', {
+            guildId: guild.id,
+            action: 'logs.configurer',
+            error: errorText(err),
+          }),
+        );
+      const missing = access?.missing ?? [];
+      const embed = new EmbedBuilder()
+        .setColor(desactiver ? 0xe0a800 : missing.length ? 0xe0a800 : 0x2e9e5b)
+        .setTitle(desactiver ? 'Salon de journal retiré' : 'Salon de journal enregistré')
+        .setDescription(desactiver ? 'Les journaux ne seront plus envoyés dans aucun salon.' : 'Les journaux seront envoyés dans <#' + logChannelId + '>.')
+        .addFields({ name: missing.length ? 'Attention' : 'Vérification', value: missing.length ? 'Permissions manquantes dans ce salon : ' + missing.join(', ') + '. Utilise /logs diagnostic pour le détail.' : 'Utilise /logs diagnostic pour contrôler les permissions et les catégories actives.', inline: false });
+      await interaction.reply({ embeds: [embed], ephemeral: true });
+      return;
+    }
+
+    if (sub === 'diagnostic') {
+      const g = await gate(ctx, guild.id);
+      if (!g) {
+        await interaction.reply({ content: 'Réglages du journal momentanément indisponibles. Réessaie dans un instant.', ephemeral: true });
+        return;
+      }
+      const access: ChannelAccess = g.logChannelId ? await channelAccess(guild, g.logChannelId) : { found: false, text: false, missing: [] };
+      const health = diagnoseLogs({
+        moduleEnabled: g.on,
+        channelId: g.logChannelId,
+        channelFound: access.found,
+        channelText: access.text,
+        missingPermissions: access.missing,
+        flags: g.flags,
+        voice: s.voice,
+        ignoredCount: s.ignoredChannels.length,
+      });
+      const color = health.state === 'ok' ? 0x2e9e5b : health.state === 'attention' ? 0xe0a800 : 0xd93f3f;
+      const embed = new EmbedBuilder().setColor(color).setTitle(health.title).setDescription(health.summary).addFields(...health.fields.map((f) => ({ name: f.name, value: f.value, inline: f.inline })));
+      if (health.advice) embed.addFields({ name: 'À faire', value: health.advice, inline: false });
       await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
     }
@@ -365,7 +464,7 @@ const command = {
 export default defineModule({
   id: 'logs',
   name: 'Journal avancé',
-  version: '1.1.0',
+  version: '1.2.0',
   settingsSchema,
   permissions: ['logs.manage'],
   commands: [command],
