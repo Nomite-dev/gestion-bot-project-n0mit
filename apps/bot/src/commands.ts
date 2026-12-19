@@ -13,6 +13,7 @@ import { CommandRegistry } from './registry';
 import { loadExtensions } from './extensions';
 import { EXTRA_PACKS } from './packs3';
 import { addTempRole } from './temproles';
+import { activeFlagsFromSettings, formatLogGuide } from './log-guide';
 
 export interface EmbedSpec {
   title: string;
@@ -1151,8 +1152,29 @@ export const COMMANDS: Command[] = [
   },
 ];
 
+const LOG_GUIDE_COMMANDS = new Set(['guide-logs', 'aide-logs']);
+
 for (const extra of EXTRA_PACKS) {
-  if (!COMMANDS.some((c) => c.name === extra.name || (c.alias ?? []).includes(extra.name))) COMMANDS.push(extra);
+  if (COMMANDS.some((c) => c.name === extra.name || (c.alias ?? []).includes(extra.name))) continue;
+  if (LOG_GUIDE_COMMANDS.has(extra.name)) {
+    COMMANDS.push({
+      ...extra,
+      run: async (ctx) => {
+        if (!ctx.guild) return { title: 'Journalisation', description: 'Commande réservée à un serveur.' };
+        const guildId = ctx.guild.id;
+        const [cfg, flagsRow] = await Promise.all([
+          prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } } }).catch(() => null),
+          prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId, moduleId: ctx.botId + ':journalfl' } } }).catch(() => null),
+        ]);
+        return formatLogGuide({
+          logChannelId: cfg?.logChannelId ?? null,
+          flags: activeFlagsFromSettings(flagsRow?.settings),
+        });
+      },
+    });
+    continue;
+  }
+  COMMANDS.push(extra);
 }
 
 export const REGISTRY = new CommandRegistry().register(COMMANDS);
