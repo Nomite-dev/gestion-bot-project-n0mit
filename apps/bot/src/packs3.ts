@@ -417,7 +417,7 @@ add('supprimer-role', AD, 'Supprime un rôle.', async (ctx) => {
   await r.delete().catch(() => {});
   return { title: 'Role supprime', description: name };
 }, { permission: perm.ManageRoles });
-add('couleur-role', AD, 'Change la couleur d'un rôle.', async (ctx) => {
+add('couleur-role', AD, 'Change la couleur d\'un rôle.', async (ctx) => {
   const name = ctx.args[0] || ''; const color = ctx.args[1] || '#2f62f0'; const g = guild(ctx);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === name.toLowerCase());
   if (!r) return { title: 'Role introuvable', description: 'Nom exact du role en premier.' };
