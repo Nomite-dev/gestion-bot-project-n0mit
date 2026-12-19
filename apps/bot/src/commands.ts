@@ -1129,11 +1129,40 @@ export const REGISTRY = new CommandRegistry().register(COMMANDS);
 const PAYLOADS = REGISTRY.slashPayloads();
 export const SLASH_JSON = [...PAYLOADS.global, ...PAYLOADS.perGuild];
 
+const FR_WORDS: Array<[RegExp, string]> = [
+  [/\bparametres\b/gi, 'paramètres'], [/\bparametre\b/gi, 'paramètre'],
+  [/\bproprietaire\b/gi, 'propriétaire'], [/\bsecurite\b/gi, 'sécurité'],
+  [/\breglages\b/gi, 'réglages'], [/\breglage\b/gi, 'réglage'],
+  [/\bmoderation\b/gi, 'modération'], [/\bactivite\b/gi, 'activité'],
+  [/\bpredefinis\b/gi, 'prédéfinis'], [/\bpredefinie\b/gi, 'prédéfinie'], [/\bpredefini\b/gi, 'prédéfini'],
+  [/\bsysteme\b/gi, 'système'], [/\breussie\b/gi, 'réussie'], [/\breussi\b/gi, 'réussi'],
+  [/\bechec\b/gi, 'échec'], [/\bequipes\b/gi, 'équipes'], [/\bequipe\b/gi, 'équipe'],
+  [/\begalite\b/gi, 'égalité'], [/\breponse\b/gi, 'réponse'], [/\bduree\b/gi, 'durée'],
+  [/\bdeja\b/gi, 'déjà'], [/\bapres\b/gi, 'après'], [/\bmeme\b/gi, 'même'], [/\bvoila\b/gi, 'voilà'],
+  [/\btres\b/gi, 'très'], [/\betre\b/gi, 'être'],
+  [/\bdesactivee\b/gi, 'désactivée'], [/\bdesactive\b/gi, 'désactivé'],
+  [/mètrès/g, 'mètres'], [/kilomètres/g, 'kilomètres'], [/\bcarres\b/gi, 'carrés'], [/\bcarre\b/gi, 'carré'],
+  [/\bpeut-etre\b/gi, 'peut-être'], [/Lance deux des/g, 'Lance deux dés'], [/Deux des/g, 'Deux dés'],
+];
+
+/** Nettoie un texte affiché : accents français, espaces, ponctuation. */
+export function polishFr(text: string): string {
+  let t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  for (const [re, rep] of FR_WORDS) t = t.replace(re, (m) => (m[0] === m[0].toUpperCase() && m[0] !== m[0].toLowerCase() ? rep[0].toUpperCase() + rep.slice(1) : rep));
+  return t.replace(/\.\.\.$/, '…');
+}
+
+/** Met une majuscule initiale à un titre ou un nom de champ, sans toucher aux sigles. */
+function capFirst(text: string): string {
+  const t = polishFr(text).replace(/:$/, '');
+  return t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+
 export function toEmbed(spec: EmbedSpec, color = 0x2f62f0): EmbedBuilder {
-  const e = new EmbedBuilder().setColor(color).setTitle(spec.title).setTimestamp();
-  if (spec.description) e.setDescription(spec.description);
-  if (spec.fields?.length) e.addFields(spec.fields.map((f) => ({ name: f.name, value: f.value || '-', inline: Boolean(f.inline) })));
-  if (spec.footer) e.setFooter({ text: spec.footer });
+  const e = new EmbedBuilder().setColor(color).setTitle(capFirst(spec.title)).setTimestamp();
+  if (spec.description) e.setDescription(polishFr(spec.description));
+  if (spec.fields?.length) e.addFields(spec.fields.map((f) => ({ name: capFirst(f.name), value: f.value ? polishFr(f.value) : '-', inline: Boolean(f.inline) })));
+  if (spec.footer) e.setFooter({ text: polishFr(spec.footer) });
   return e;
 }
 
