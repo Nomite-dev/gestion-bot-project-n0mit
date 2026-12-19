@@ -10,8 +10,9 @@ const schema = z.object({
   MODULES_DIR: z.string().default('./modules'),
   HEALTH_PORT: z.coerce.number().default(Number(process.env.PORT ?? 3000)),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
-  ADMIN_TOKEN: optional,
-  BOT_ENCRYPTION_KEY: optional,
+  // Obligatoires : sans eux le panneau et le chiffrement des tokens ne sont pas sûrs.
+  ADMIN_TOKEN: z.string().min(16, 'ADMIN_TOKEN : 16 caractères minimum'),
+  BOT_ENCRYPTION_KEY: z.string().min(16, 'BOT_ENCRYPTION_KEY : 16 caractères minimum'),
   // Lien de deploiement Render : permet le bouton "Deployer" du tableau de bord.
   DEPLOY_HOOK_URL: optional,
 });

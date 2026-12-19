@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { prisma } from '@nomite/database';
 import { decryptSecret, encryptSecret } from '@nomite/core';
@@ -92,19 +92,38 @@ function cookies(req: IncomingMessage): Record<string, string> {
   return out;
 }
 
-function sign(opts: ServerOptions) {
-  return createHmac('sha256', opts.encryptionKey ?? 'nomite-dev').update('dashboard-session').digest('hex');
+const SESSION_TTL_MS = 7 * 24 * 3600 * 1000;
+/** Sessions du panneau : identifiants aleatoires, valables 7 jours, perdus au redemarrage. */
+const sessions = new Map<string, number>();
+
+function createSession(): string {
+  const now = Date.now();
+  for (const [id, exp] of sessions) if (exp < now) sessions.delete(id);
+  const id = randomBytes(32).toString('hex');
+  sessions.set(id, now + SESSION_TTL_MS);
+  return id;
 }
-function same(a: string, b: string) {
-  const x = Buffer.from(a); const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
+function validSession(id: string | undefined): boolean {
+  if (!id) return false;
+  const exp = sessions.get(id);
+  if (!exp) return false;
+  if (exp < Date.now()) { sessions.delete(id); return false; }
+  return true;
+}
+/** Comparaison en temps constant (on compare des empreintes de meme longueur). */
+function sameSecret(a: string, b: string) {
+  return timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
+}
+function sessionCookie(req: IncomingMessage, value: string, maxAgeSec: number) {
+  return 'nt=' + value + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAgeSec
+    + (req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '');
 }
 function authed(req: IncomingMessage, opts: ServerOptions) {
-  if (!opts.adminToken) return true;
-  const c = cookies(req)['nt'];
-  if (c && same(c, sign(opts))) return true;
-  const url = new URL(req.url ?? '/', 'http://x');
-  return req.headers['x-admin-token'] === opts.adminToken || url.searchParams.get('key') === opts.adminToken;
+  // Sans jeton administrateur configure, rien n'est accessible.
+  if (!opts.adminToken) return false;
+  if (validSession(cookies(req)['nt'])) return true;
+  const h = req.headers['x-admin-token'];
+  return typeof h === 'string' && sameSecret(h, opts.adminToken);
 }
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -217,24 +236,16 @@ export function startServer(opts: ServerOptions) {
       if (blocked(ip)) return send(res, 429, { error: 'trop de tentatives, reessayez dans 15 minutes' });
       const body = await readJson(req).catch(() => ({}));
       const token = String(body.token ?? '');
-      if (opts.adminToken && token !== opts.adminToken) { noteFail(ip); return send(res, 401, { error: 'cle invalide' }); }
+      if (!opts.adminToken || !sameSecret(token, opts.adminToken)) { noteFail(ip); return send(res, 401, { error: 'cle invalide' }); }
       attempts.delete(ip);
-      const cookie = 'nt=' + sign(opts) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800'
-        + (req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '');
       log('info', 'connexion au tableau de bord');
-      return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': cookie });
+      return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': sessionCookie(req, createSession(), SESSION_TTL_MS / 1000) });
     }
 
     if (path === '/api/logout' && req.method === 'POST') {
-      return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': 'nt=; Path=/; HttpOnly; Max-Age=0' });
-    }
-
-    const keyParam = url.searchParams.get('key');
-    if (path === '/' && keyParam && opts.adminToken && keyParam === opts.adminToken) {
-      const cookie = 'nt=' + sign(opts) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800'
-        + (req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '');
-      res.writeHead(302, { Location: '/', 'Set-Cookie': cookie, 'Cache-Control': 'no-store' });
-      return res.end();
+      const sid = cookies(req)['nt'];
+      if (sid) sessions.delete(sid);
+      return send(res, 200, { ok: true }, 'application/json', { 'Set-Cookie': sessionCookie(req, '', 0) });
     }
 
     if (!authed(req, opts)) {
