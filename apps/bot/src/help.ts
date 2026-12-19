@@ -10,8 +10,6 @@ import {
 import { COMMANDS, type Command } from './commands';
 import { CATEGORIES } from './registry';
 
-export const PAGE_SIZE = 8;
-
 export interface HelpContext {
   prefix: string;
   plan: string;
@@ -27,7 +25,7 @@ export interface SubGroup {
   names: string[];
 }
 
-/** Sous-familles des grosses categories, pour ne pas noyer l utilisateur. */
+/** Sous-familles : tout ce qui traite du meme sujet reste regroupe. */
 export const SUBGROUPS: Record<string, SubGroup[]> = {
   "Outils": [
     {
@@ -420,6 +418,8 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
   ]
 };
 
+const LIMIT = 3800;
+
 function visible(ctx: HelpContext): Command[] {
   return COMMANDS.filter((c) => {
     if (!ctx.enabledCategories.has(c.category)) return false;
@@ -447,26 +447,46 @@ export function helpCategories(ctx: HelpContext): string[] {
   return categoriesOf(visible(ctx));
 }
 
-function actionRow() {
+/** Une ligne compacte par commande, sans pagination. */
+function line(ctx: HelpContext, c: Command) {
+  const desc = c.description.length > 72 ? c.description.slice(0, 72) + '…' : c.description;
+  return '\u0060' + ctx.prefix + c.name + '\u0060 · ' + desc;
+}
+
+function pack(ctx: HelpContext, list: Command[]) {
+  const out: string[] = [];
+  let size = 0;
+  for (let i = 0; i < list.length; i++) {
+    const l = line(ctx, list[i]!);
+    if (size + l.length + 1 > LIMIT) {
+      out.push('… et **' + (list.length - i) + '** autres, affine avec le menu.');
+      break;
+    }
+    out.push(l);
+    size += l.length + 1;
+  }
+  return out.join('\n');
+}
+
+function buttons(extra: ButtonBuilder[] = []) {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    ...extra,
     new ButtonBuilder().setCustomId('aide:search').setLabel('Rechercher').setEmoji('🔎').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('aide:close').setLabel('Fermer').setEmoji('✖️').setStyle(ButtonStyle.Danger),
   );
 }
 
-function categoryMenu(cats: string[], allowed: Command[], chosen: string) {
+/** Menu unique : categories puis sous-familles, 25 entrees maximum. */
+function mainMenu(available: Array<{ value: string; label: string; description?: string; emoji?: string }>, chosen: string) {
   return new StringSelectMenuBuilder()
     .setCustomId('aide:cat')
-    .setPlaceholder('📂 Choisir une catégorie')
+    .setPlaceholder('📂 Choisir une rubrique')
     .addOptions(
-      cats.slice(0, 25).map((c) => {
-        const m = metaOf(c);
-        const o = new StringSelectMenuOptionBuilder()
-          .setLabel(((m ? m.emoji + ' ' + m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length + ' commandes').slice(0, 100))
-          .setValue(c)
-          .setDefault(c === chosen);
-        if (m) o.setDescription(m.description.slice(0, 100));
-        return o;
+      available.slice(0, 25).map((o) => {
+        const opt = new StringSelectMenuOptionBuilder().setLabel(o.label.slice(0, 100)).setValue(o.value).setDefault(o.value === chosen);
+        if (o.emoji) opt.setEmoji(o.emoji);
+        if (o.description) opt.setDescription(o.description.slice(0, 100));
+        return opt;
       }),
     );
 }
@@ -474,25 +494,29 @@ function categoryMenu(cats: string[], allowed: Command[], chosen: string) {
 function homePayload(ctx: HelpContext) {
   const allowed = visible(ctx);
   const cats = categoriesOf(allowed);
-  const lines = cats.map((c) => {
+  const entries: Array<{ value: string; label: string; description?: string; emoji?: string }> = [];
+  let total = 0;
+  const blocs = cats.map((c) => {
     const m = metaOf(c);
     const n = allowed.filter((x) => x.category === c).length;
-    return (m ? m.emoji : '•') + '  **' + (m ? m.label : c) + '** · ' + n + ' commandes\n' + (m ? '_' + m.description + '_' : '');
+    total += n;
+    entries.push({ value: c, label: (m ? m.label : c) + ' · ' + n + ' commandes', description: m?.description, emoji: m?.emoji });
+    for (const g of SUBGROUPS[c] ?? []) {
+      const gn = allowed.filter((x) => g.names.includes(x.name)).length;
+      if (gn) entries.push({ value: c + '~' + g.id, label: (m ? m.label : c) + ' · ' + g.label + ' (' + gn + ')', emoji: g.emoji });
+    }
+    return (m ? m.emoji : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
   });
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
-    .setTitle('📚 Centre d\'aide')
-    .setDescription(lines.join('\n\n') + '\n\nChoisis une catégorie ci-dessous, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.')
-    .setFooter({ text: allowed.length + ' commandes accessibles · préfixe ' + ctx.prefix + ' · plan ' + ctx.plan });
-  const menu = categoryMenu(cats, allowed, '');
-  return {
-    embeds: [embed],
-    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu), actionRow()] as any,
-  };
+    .setTitle('📚 Centre d\'aide · ' + total + ' commandes')
+    .setDescription(blocs.join('\n') + '\n\nChoisis une rubrique ci-dessous, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.')
+    .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · plan ' + ctx.plan + ' · chaque commande existe aussi en slash' });
+  return { embeds: [embed], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, '')), buttons()] as any };
 }
 
-/** Construit une page d aide coherente pour le prefixe et pour le slash. */
-export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
+/** Construit l aide : une seule page par rubrique, sans pagination. */
+export function buildHelp(ctx: HelpContext, category?: string, _page = 0) {
   const allowed = visible(ctx);
   const cats = categoriesOf(allowed);
   const raw = (category ?? '').trim();
@@ -505,50 +529,37 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   let list = allowed.filter((c) => c.category === chosen);
   if (group) list = list.filter((c) => group.names.includes(c.name));
 
-  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const index = Math.min(Math.max(page, 0), pages - 1);
-  const slice = list.slice(index * PAGE_SIZE, index * PAGE_SIZE + PAGE_SIZE);
+  const entries: Array<{ value: string; label: string; description?: string; emoji?: string }> = [];
+  for (const c of cats) {
+    const m = metaOf(c);
+    entries.push({ value: c, label: (m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length + ' commandes', description: m?.description, emoji: m?.emoji });
+    for (const g of SUBGROUPS[c] ?? []) {
+      const gn = allowed.filter((x) => g.names.includes(x.name)).length;
+      if (gn) entries.push({ value: c + '~' + g.id, label: (m ? m.label : c) + ' · ' + g.label + ' (' + gn + ')', emoji: g.emoji });
+    }
+  }
 
-  const lines = slice.map((c) => {
-    const alias = c.alias?.length ? '  _(aussi ' + c.alias.slice(0, 2).map((a) => ctx.prefix + a).join(', ') + ')_' : '';
-    return '\u0060' + ctx.prefix + c.name + '\u0060 · /' + c.name + alias + '\n' + c.description;
-  });
-  const title = labelOf(chosen) + (group ? ' · ' + group.emoji + ' ' + group.label : '') + '  (' + (index + 1) + '/' + pages + ')';
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
-    .setTitle(title.slice(0, 250))
-    .setDescription(lines.join('\n\n') || 'Aucune commande accessible ici.')
-    .setFooter({ text: list.length + ' commandes · ' + allowed.length + ' accessibles · plan ' + ctx.plan });
+    .setTitle(labelOf(chosen) + (group ? ' · ' + group.emoji + ' ' + group.label : '') + ' · ' + list.length + ' commandes')
+    .setDescription(pack(ctx, list) || 'Aucune commande accessible ici.')
+    .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · ' + allowed.length + ' commandes accessibles · plan ' + ctx.plan });
 
-  const rows: Array<ActionRowBuilder<StringSelectMenuBuilder> | ActionRowBuilder<ButtonBuilder>> = [
-    new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(categoryMenu(cats, allowed, chosen)),
-  ];
+  const rows: any[] = [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, raw))];
   if (groups.length) {
     const subMenu = new StringSelectMenuBuilder()
       .setCustomId('aide:cat')
-      .setPlaceholder('🗂️ Affiner : ' + (group ? group.label : 'toute la catégorie'))
+      .setPlaceholder('🗂️ ' + (metaOf(chosen)?.label ?? chosen) + ' : affiner')
       .addOptions(
-        new StringSelectMenuOptionBuilder().setLabel('Toute la catégorie').setValue(chosen + '~all').setEmoji('📂').setDefault(!group),
-        ...groups.map((g) =>
-          new StringSelectMenuOptionBuilder()
-            .setLabel(g.emoji + ' ' + g.label + ' · ' + g.names.length)
-            .setValue(chosen + '~' + g.id)
-            .setDefault(group?.id === g.id),
-        ),
+        new StringSelectMenuOptionBuilder().setLabel('Tout afficher · ' + allowed.filter((x) => x.category === chosen).length).setValue(chosen + '~all').setEmoji('📂').setDefault(!group),
+        ...groups.map((g) => {
+          const gn = allowed.filter((x) => g.names.includes(x.name)).length;
+          return new StringSelectMenuOptionBuilder().setLabel(g.emoji + ' ' + g.label + ' · ' + gn).setValue(chosen + '~' + g.id).setDefault(group?.id === g.id);
+        }),
       );
     rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(subMenu));
   }
-  const suffix = group ? '~' + group.id : '';
-  rows.push(
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId('aide:home').setLabel('Accueil').setEmoji('🏠').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('aide:nav:' + chosen + suffix + ':' + (index - 1)).setLabel('Précédent').setStyle(ButtonStyle.Secondary).setDisabled(index <= 0),
-      new ButtonBuilder().setCustomId('aide:nav:' + chosen + suffix + ':' + (index + 1)).setLabel('Suivant').setStyle(ButtonStyle.Primary).setDisabled(index >= pages - 1),
-      new ButtonBuilder().setCustomId('aide:search').setLabel('Rechercher').setEmoji('🔎').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('aide:close').setLabel('Fermer').setEmoji('✖️').setStyle(ButtonStyle.Danger),
-    ),
-  );
-
+  rows.push(buttons([new ButtonBuilder().setCustomId('aide:home').setLabel('Accueil').setEmoji('🏠').setStyle(ButtonStyle.Secondary)]));
   return { embeds: [embed], components: rows as any };
 }
 
@@ -560,6 +571,7 @@ export function searchHelp(ctx: HelpContext, query: string) {
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
     .setTitle('🔎 Recherche : ' + query.slice(0, 60))
-    .setDescription(hits.slice(0, 20).map((c) => '\u0060' + ctx.prefix + c.name + '\u0060 · ' + c.description).join('\n') || 'Aucun résultat.');
+    .setDescription(hits.slice(0, 30).map((c) => '\u0060' + ctx.prefix + c.name + '\u0060 · ' + c.description).join('\n') || 'Aucun résultat.')
+    .setFooter({ text: hits.length + ' résultat(s)' });
   return { embeds: [embed] };
 }
