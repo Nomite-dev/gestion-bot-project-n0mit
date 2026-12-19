@@ -52,4 +52,8 @@ describe('catalogue de commandes', () => {
     const orphelines = REGISTRY.all().filter((c) => !connues.has(c.category)).map((c) => `${c.name} (${c.category})`);
     expect(orphelines).toEqual([]);
   });
+
+  it('ne contient aucune collision détectée par le registre', () => {
+    expect(REGISTRY.duplicates).toEqual([]);
+  });
 });
