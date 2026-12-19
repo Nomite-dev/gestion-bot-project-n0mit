@@ -5,19 +5,27 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
+  type Guild,
 } from 'discord.js';
 import { z } from 'zod';
 import {
   DEFAULT_LADDER,
+  PERMISSION_LABEL,
+  actionFailureReason,
+  activationMessage,
   describeStep,
+  escalationMessage,
   findByShortId,
   formatMinutes,
+  missingPermissions,
   normalizeLadder,
   removeStep,
+  requiredPermission,
   shortId,
   stepFor,
   upsertStep,
   type Step,
+  type StepPermission,
 } from './ladder';
 
 /**
@@ -50,16 +58,44 @@ interface SanctionRow {
   type: string;
 }
 
+function botPermissionSet(guild: Guild, ladder: Step[]): Set<StepPermission> | null {
+  const me = guild.members.me;
+  if (!me) return null;
+  const present = new Set<StepPermission>();
+  for (const step of ladder) {
+    const permission = requiredPermission(step.action);
+    if (me.permissions.has(PermissionFlagsBits[permission])) present.add(permission);
+  }
+  return present;
+}
+
+const permissionList = (permissions: StepPermission[]) => permissions.map((p) => `« ${PERMISSION_LABEL[p]} »`).join(', ');
+
 async function notify(ctx: ModuleContext, guildId: string, description: string) {
   const guild = ctx.client.guilds.cache.get(guildId);
-  if (!guild) return;
-  const cfg = await prisma.guildConfig
-    .findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } } })
-    .catch(() => null);
-  const ch = cfg?.logChannelId ? guild.channels.cache.get(cfg.logChannelId) : null;
-  if (!ch || !ch.isTextBased() || !('send' in ch)) return;
+  if (!guild) {
+    ctx.logger.debug('Sanction automatique : serveur introuvable pour la notification', { guildId });
+    return;
+  }
+  let logChannelId: string | null = null;
+  try {
+    const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } } });
+    logChannelId = cfg?.logChannelId ?? null;
+  } catch (err) {
+    ctx.logger.warn('Sanction automatique : configuration du serveur illisible', { guildId, error: String(err) });
+    return;
+  }
+  const ch = logChannelId ? guild.channels.cache.get(logChannelId) : null;
+  if (!ch || !ch.isTextBased() || !('send' in ch)) {
+    ctx.logger.debug('Sanction automatique : salon de journal non configuré ou introuvable', { guildId, channelId: logChannelId });
+    return;
+  }
   const embed = new EmbedBuilder().setColor(0xe0a800).setTitle('Sanction automatique').setDescription(description).setFooter({ text: 'Paliers' });
-  await ch.send({ embeds: [embed] }).catch(() => {});
+  try {
+    await ch.send({ embeds: [embed] });
+  } catch (err) {
+    ctx.logger.warn('Sanction automatique : notification non envoyée', { guildId, channelId: ch.id, error: String(err) });
+  }
 }
 
 /** Appelé après chaque avertissement enregistré, d'où qu'il vienne. */
@@ -76,36 +112,53 @@ async function escalate(ctx: ModuleContext, row: SanctionRow) {
   if (!step) return;
 
   const guild = ctx.client.guilds.cache.get(row.guildId);
-  if (!guild) return;
+  if (!guild) {
+    ctx.logger.warn('Escalade ignorée : serveur introuvable', { guildId: row.guildId, userId: row.userId });
+    return;
+  }
   const reason = `Sanction automatique : ${count} avertissements`;
-  let done = false;
+  let applied = false;
+  let recorded = false;
   let why = '';
 
-  try {
-    if (step.action === 'ban') {
-      await guild.members.ban(row.userId, { reason });
-      done = true;
-    } else {
+  const permission = requiredPermission(step.action);
+  const botHasPermission = Boolean(guild.members.me?.permissions.has(PermissionFlagsBits[permission]));
+  if (!botHasPermission) {
+    why = actionFailureReason(step.action, { botHasPermission: false });
+  } else {
+    try {
       const member = await guild.members.fetch(row.userId).catch(() => null);
-      if (!member) why = 'membre absent du serveur';
-      else if (step.action === 'timeout') {
+      if (step.action === 'ban') {
+        if (member && !member.bannable) {
+          why = actionFailureReason(step.action, { memberFound: true, botHasPermission: true, hierarchyOk: false });
+        } else {
+          await guild.members.ban(row.userId, { reason });
+          applied = true;
+        }
+      } else if (!member) {
+        why = actionFailureReason(step.action, { memberFound: false });
+      } else if (step.action === 'timeout') {
         if (member.moderatable) {
           await member.timeout((step.minutes ?? 60) * 60_000, reason);
-          done = true;
-        } else why = 'hiérarchie ou permissions insuffisantes';
+          applied = true;
+        } else {
+          why = actionFailureReason(step.action, { memberFound: true, botHasPermission: true, hierarchyOk: false });
+        }
       } else if (member.kickable) {
         await member.kick(reason);
-        done = true;
-      } else why = 'hiérarchie ou permissions insuffisantes';
+        applied = true;
+      } else {
+        why = actionFailureReason(step.action, { memberFound: true, botHasPermission: true, hierarchyOk: false });
+      }
+    } catch (err) {
+      why = 'erreur Discord';
+      ctx.logger.warn('Palier non appliqué', { user: row.userId, step: describeStep(step), error: String(err) });
     }
-  } catch (err) {
-    why = 'erreur Discord';
-    ctx.logger.warn('Palier non appliqué', { user: row.userId, step: describeStep(step), error: String(err) });
   }
 
-  if (done) {
-    await prisma.sanction
-      .create({
+  if (applied) {
+    try {
+      await prisma.sanction.create({
         data: {
           botId: row.botId,
           guildId: row.guildId,
@@ -114,14 +167,18 @@ async function escalate(ctx: ModuleContext, row: SanctionRow) {
           type: step.action === 'timeout' ? 'mute' : step.action,
           reason,
         },
-      })
-      .catch(() => {});
+      });
+      recorded = true;
+    } catch (err) {
+      ctx.logger.error('Sanction appliquée mais non inscrite au dossier', {
+        user: row.userId,
+        guildId: row.guildId,
+        step: describeStep(step),
+        error: String(err),
+      });
+    }
   }
-  await notify(
-    ctx,
-    row.guildId,
-    `<@${row.userId}> : ${describeStep(step)}.\n` + (done ? 'Sanction appliquée.' : `⚠️ Non appliquée (${why}).`),
-  );
+  await notify(ctx, row.guildId, `<@${row.userId}> : ` + escalationMessage(step, { applied, recorded, why }));
 }
 
 const permissionError = (interaction: ChatInputCommandInteraction, what: string) =>
@@ -149,7 +206,7 @@ const dossiers = {
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
     const guild = interaction.guild;
     if (!guild || !interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) {
-      await permissionError(interaction, 'Exclure des membres');
+      await permissionError(interaction, PERMISSION_LABEL.ModerateMembers);
       return;
     }
     const sub = interaction.options.getSubcommand();
@@ -188,7 +245,9 @@ const dossiers = {
     await prisma.sanction.delete({ where: { id: hit.id } });
     await prisma.auditLog
       .create({ data: { actorId: interaction.user.id, action: 'sanctions.retirer', target: guild.id, details: { sanction: hit.id, userId: hit.userId, type: hit.type } as never } })
-      .catch(() => {});
+      .catch((err) =>
+        ctx.logger.warn('Retrait de sanction non inscrit au journal d’audit', { guildId: guild.id, sanction: hit.id, error: String(err) }),
+      );
     await interaction.reply({ content: `Sanction « ${hit.type} » de <@${hit.userId}> retirée du dossier.`, ephemeral: true });
   },
 };
@@ -241,6 +300,8 @@ const escalade = {
     }
     const s = await ctx.getSettings<Settings>(guild.id);
     const ladder = normalizeLadder(s.ladder as Step[]);
+    const botPerms = botPermissionSet(guild, ladder);
+    const missing = botPerms ? missingPermissions(ladder, (p) => botPerms.has(p)) : [];
     const sub = interaction.options.getSubcommand();
 
     if (sub === 'statut') {
@@ -251,6 +312,10 @@ const escalade = {
           { name: 'État', value: s.enabled ? 'activées' : 'désactivées', inline: true },
           { name: 'Avertissements comptés', value: s.windowDays ? `ceux des ${s.windowDays} derniers jours` : 'tous', inline: true },
           { name: 'Paliers', value: ladder.length ? ladder.map(describeStep).join('\n') : 'aucun' },
+          {
+            name: 'Permissions du bot',
+            value: botPerms ? (missing.length ? `manquantes : ${permissionList(missing)}` : 'suffisantes') : 'non vérifiables (bot absent du cache)',
+          },
         );
       await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
@@ -261,7 +326,7 @@ const escalade = {
     if (sub === 'activer') {
       const actif = interaction.options.getBoolean('actif', true);
       patch = { enabled: actif };
-      message = actif ? 'Sanctions automatiques activées. Le bot doit pouvoir exclure, expulser et bannir (et être au-dessus du membre dans la hiérarchie).' : 'Sanctions automatiques désactivées.';
+      message = activationMessage(actif, ladder, botPerms);
     } else if (sub === 'palier') {
       const warns = interaction.options.getInteger('avertissements', true);
       const action = interaction.options.getString('action', true) as Step['action'];
@@ -286,7 +351,9 @@ const escalade = {
     await ctx.setSettings(guild.id, patch);
     await prisma.auditLog
       .create({ data: { actorId: interaction.user.id, action: `escalade.${sub}`, target: guild.id, details: patch as never } })
-      .catch(() => {});
+      .catch((err) =>
+        ctx.logger.warn('Réglage d’escalade non inscrit au journal d’audit', { guildId: guild.id, action: `escalade.${sub}`, error: String(err) }),
+      );
     await interaction.reply({ content: message, ephemeral: true });
   },
 };
@@ -294,7 +361,7 @@ const escalade = {
 export default defineModule({
   id: 'sanctions',
   name: 'Sanctions et dossiers',
-  version: '1.0.0',
+  version: '1.1.0',
   settingsSchema,
   permissions: ['sanctions.manage'],
   commands: [dossiers, escalade],
