@@ -80,8 +80,9 @@ describe('web — admin manager, permissions, clés révocables et audit masqué
     const listed = listManagerAudit(store, 'ops-secret-key', 10, 2000);
     expect(listed.ok).toBe(true);
     if (!listed.ok) return;
-    expect(listed.entries).toHaveLength(1);
+    expect(listed.entries).toHaveLength(2);
     expect(listed.entries[0]?.action).toBe('module.toggle');
+    expect(listed.entries[1]?.metadata.reason).toBe('empreinte invalide');
   });
 
   it('parse les clés d’environnement sans planter et ignore les entrées invalides', () => {
