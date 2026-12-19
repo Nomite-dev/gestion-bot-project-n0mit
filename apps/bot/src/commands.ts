@@ -328,7 +328,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'avertissements',
-    alias: ['warns', 'warnings'],
+    alias: ['warns', 'warnings', 'casier', 'dossier', 'historique'],
     category: CAT.mod,
     description: 'Liste les avertissements d un membre.',
     permission: PermissionFlagsBits.ModerateMembers,
