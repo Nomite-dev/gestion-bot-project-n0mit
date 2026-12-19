@@ -1,4 +1,4 @@
-import { exchangeCodeForToken, oauthConfigFromEnv, parseCookieHeader, validateOAuthState } from '../../../lib/oauth';
+import { exchangeCodeForToken, oauthConfigFromEnv, parseCookieHeader, validateOAuthState } from '../../../../lib/oauth';
 
 export const dynamic = 'force-dynamic';
 
