@@ -514,7 +514,8 @@ export class BotRunner {
   }
 
   private buildClient(flags: { content: boolean; members: boolean }) {
-    const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages];
+    // GuildModeration (bannissements) et GuildVoiceStates (vocal) ne demandent aucune activation dans le portail.
+    const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildVoiceStates];
     if (flags.content) intents.push(GatewayIntentBits.MessageContent);
     // Sans cet intent, Discord n'envoie jamais les arrivées/départs : accueil, autorôle et anti-raid restent muets.
     if (flags.members) intents.push(GatewayIntentBits.GuildMembers);
