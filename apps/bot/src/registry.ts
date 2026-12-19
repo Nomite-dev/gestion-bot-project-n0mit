@@ -113,21 +113,23 @@ export class CommandRegistry {
   }
 
   register(commands: Command[]): this {
-    for (const c of commands) {
+    for (const raw of commands) {
+      const c: unknown = raw;
       if (!validCommandShape(c)) {
         const label = isRecord(c) && typeof c.name === 'string' && c.name ? c.name : '(sans nom)';
         this.invalid.push(label);
         this.report(label, 'Commande ignorée : contrat invalide');
         continue;
       }
-      if (this.byName.has(c.name)) {
-        this.duplicates.push(c.name);
-        this.report(c.name, 'Commande ignorée : nom déjà enregistré');
+      const cmd = c as Command;
+      if (this.byName.has(cmd.name)) {
+        this.duplicates.push(cmd.name);
+        this.report(cmd.name, 'Commande ignorée : nom déjà enregistré');
         continue;
       }
-      const cat = CATEGORY_OF[c.name] ?? CATEGORY_ALIAS[c.category] ?? c.category;
-      const original = c.run;
-      const base: Command = cat === c.category ? c : { ...c, category: cat };
+      const cat = CATEGORY_OF[cmd.name] ?? CATEGORY_ALIAS[cmd.category] ?? cmd.category;
+      const original = cmd.run;
+      const base: Command = cat === cmd.category ? cmd : { ...cmd, category: cat };
       const wrapped: Command = {
         ...base,
         run: async (ctx, target) => {
