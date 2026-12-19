@@ -7,8 +7,8 @@ import {
   StringSelectMenuOptionBuilder,
   type GuildMember,
 } from 'discord.js';
-import type { Command } from './commands';
-import { CATEGORIES, REGISTRY } from './registry';
+import { REGISTRY, type Command } from './commands';
+import { CATEGORIES } from './registry';
 
 export interface HelpContext {
   prefix: string;
