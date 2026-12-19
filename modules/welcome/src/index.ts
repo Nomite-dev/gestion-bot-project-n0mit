@@ -14,7 +14,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 const command = {
   data: new SlashCommandBuilder()
-    .setName('welcome')
+    .setName('welcome-module')
     .setDescription('Messages d’accueil : configuration et aperçu')
     .setDMPermission(false)
     .addSubcommand((s) =>
@@ -86,7 +86,7 @@ const command = {
     }
 
     if (!settings.channelId) {
-      await interaction.reply({ content: 'Aucun salon d’accueil configuré. Lance `/welcome configurer`.', ephemeral: true });
+      await interaction.reply({ content: 'Aucun salon d’accueil configuré. Lance `/welcome-module configurer`.', ephemeral: true });
       return;
     }
     const raw = guild.channels.cache.get(settings.channelId) ?? (await guild.channels.fetch(settings.channelId).catch(() => null));
