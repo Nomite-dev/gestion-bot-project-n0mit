@@ -364,6 +364,28 @@ export class BotRunner {
       } catch { /* ignore */ }
     });
 
+    const journal = async (guild: Guild, title: string, description: string) => {
+      if (!(await moduleOn(bot.id, guild.id, 'journal'))) return;
+      const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: guild.id } } }).catch(() => null);
+      const ch = cfg?.logChannelId ? guild.channels.cache.get(cfg.logChannelId) : null;
+      if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title, description })] }).catch(() => {});
+    };
+
+    client.on(Events.ChannelCreate, (ch) => {
+      if (!ch.guild) return;
+      void journal(ch.guild, 'Salon cree', '<#' + ch.id + '> (' + ch.name + ')');
+    });
+    client.on(Events.ChannelDelete, (ch) => {
+      if (!ch.guild) return;
+      void journal(ch.guild, 'Salon supprime', ch.name);
+    });
+    client.on(Events.GuildRoleCreate, (role) => {
+      void journal(role.guild, 'Role cree', role.name);
+    });
+    client.on(Events.GuildRoleDelete, (role) => {
+      void journal(role.guild, 'Role supprime', role.name);
+    });
+
     client.on(Events.GuildMemberRemove, async (member) => {
       try {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
