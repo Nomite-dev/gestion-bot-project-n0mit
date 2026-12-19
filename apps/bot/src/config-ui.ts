@@ -17,6 +17,11 @@ export interface AutomodRulesView {
   exemptRoles: string[];
 }
 
+export interface AntiraidView {
+  enabled: boolean;
+  joinsPerMinute: number;
+}
+
 export interface ConfigState {
   prefix: string;
   botName: string;
@@ -33,13 +38,15 @@ export interface ConfigState {
   levels: number;
   modules: Record<string, boolean>;
   automodRules: AutomodRulesView;
+  antiraid: AntiraidView;
 }
 
 export const CONFIG_RUBRICS = [
   { id: 'prefixe', label: 'Prefixe', emoji: '⌨️', description: 'Le signe tape avant chaque commande' },
   { id: 'accueil', label: 'Bienvenue et departs', emoji: '👋', description: 'Salon, texte d accueil, autorole' },
   { id: 'logs', label: 'Journal', emoji: '📋', description: 'Salon qui recoit les actions du bot' },
-  { id: 'automod', label: 'Automod', emoji: '🤖', description: 'Invitations et spam supprimes' },
+  { id: 'automod', label: 'Automod', emoji: '🤖', description: 'Invitations, liens, mots, mentions' },
+  { id: 'antiraid', label: 'Antiraid', emoji: '🚨', description: 'Alerte en cas d arrivees massives' },
   { id: 'modules', label: 'Modules', emoji: '🧩', description: 'Activer ou couper accueil, journal, niveaux, tickets' },
   { id: 'tickets', label: 'Tickets', emoji: '🎫', description: 'Assistance et fermeture' },
   { id: 'tirages', label: 'Tirages', emoji: '🎉', description: 'Giveaways et gagnants' },
@@ -95,6 +102,15 @@ export function buildConfig(state: ConfigState, rubric = 'prefixe') {
       new ButtonBuilder().setCustomId('cfg:am:words').setLabel('Mots interdits').setStyle(ButtonStyle.Secondary),
     ));
     components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:am:exempt').setPlaceholder('Roles exemptes').setMinValues(0).setMaxValues(5)));
+  } else if (chosen.id === 'antiraid') {
+    lines.push('Protection antiraid : ' + (state.antiraid.enabled ? '**active**' : '**coupee**'));
+    lines.push('Seuil : **' + state.antiraid.joinsPerMinute + '** arrivees en une minute');
+    lines.push('');
+    lines.push('Au declenchement : alerte dans le salon de journal et evenement dans le panneau.');
+    components.push(row(
+      new ButtonBuilder().setCustomId('cfg:ar:toggle').setLabel(state.antiraid.enabled ? 'Couper l antiraid' : 'Activer l antiraid').setStyle(state.antiraid.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('cfg:ar:threshold').setLabel('Changer le seuil').setStyle(ButtonStyle.Secondary),
+    ));
   } else if (chosen.id === 'modules') {
     const list: Array<[string, string]> = [['accueil', 'Accueil et departs'], ['journal', 'Journal'], ['niveaux', 'Niveaux'], ['tickets', 'Tickets']];
     lines.push('Chaque module se coupe et se rallume immediatement, sans redemarrage.');
