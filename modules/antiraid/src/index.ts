@@ -132,18 +132,12 @@ const onJoin: EventDefinition<'guildMemberAdd'> = {
 type DestructionKind = 'channels' | 'roles' | 'webhooks';
 
 /** Anti-saccage : suppressions en série de salons, rôles ou webhooks par la même personne. */
-async function onDestruction(ctx: ModuleContext, guild: Guild, type: AuditLogEvent, kind: DestructionKind, what: string) {
+async function handleDestructor(ctx: ModuleContext, guild: Guild, who: string, kind: DestructionKind, what: string) {
   const s = await ctx.getSettings<Settings>(guild.id);
   if (!s.nukeEnabled) return;
   const ruleActive = kind === 'channels' ? s.ruleChannels : kind === 'roles' ? s.ruleRoles : s.ruleWebhooks;
   if (!ruleActive) return;
   const limit = kind === 'webhooks' ? s.webhookLimit : s.nukeLimit;
-
-  const logs = await guild.fetchAuditLogs({ type, limit: 1 }).catch(() => null);
-  const entry = logs?.entries.first();
-  if (!entry?.executorId || Date.now() - entry.createdTimestamp > 5_000) return;
-
-  const who = entry.executorId;
   if (isExempt({ id: who }, { ownerId: guild.ownerId, botId: ctx.client.user?.id, whitelist: s.whitelist })) return;
 
   const k = `${key(ctx, guild.id)}:${who}:${kind}`;
@@ -176,6 +170,43 @@ async function onDestruction(ctx: ModuleContext, guild: Guild, type: AuditLogEve
   ctx.logger.info('Saccage traité', { guild: guild.id, who, kind, count, urgency: verdict.urgency });
 }
 
+async function onDestruction(ctx: ModuleContext, guild: Guild, type: AuditLogEvent, kind: DestructionKind, what: string) {
+  const logs = await guild.fetchAuditLogs({ type, limit: 1 }).catch(() => null);
+  const entry = logs?.entries.first();
+  if (!entry?.executorId || Date.now() - entry.createdTimestamp > 5_000) return;
+  await handleDestructor(ctx, guild, entry.executorId, kind, what);
+}
+
+/** Les suppressions de webhooks n'ont pas d'événement gateway : on lit les logs d'audit toutes les 30 s. */
+const webhookSeen = new Map<string, number>();
+const pollers = new Map<string, ReturnType<typeof setInterval>>();
+
+async function pollWebhookAudit(ctx: ModuleContext) {
+  for (const guild of ctx.client.guilds.cache.values()) {
+    const k = key(ctx, guild.id);
+    const since = webhookSeen.get(k);
+    if (since === undefined) {
+      webhookSeen.set(k, Date.now());
+      continue;
+    }
+    const s = await ctx.getSettings<Settings>(guild.id);
+    if (!s.nukeEnabled || !s.ruleWebhooks) continue;
+    const logs = await guild.fetchAuditLogs({ type: AuditLogEvent.WebhookDelete, limit: 25 }).catch(() => null);
+    if (!logs) continue;
+    let max = since;
+    const entries = [...logs.entries.values()]
+      .filter((e) => e.createdTimestamp > since)
+      .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+    for (const e of entries) {
+      if (e.createdTimestamp > max) max = e.createdTimestamp;
+      if (e.executorId && Date.now() - e.createdTimestamp < 120_000) {
+        await handleDestructor(ctx, guild, e.executorId, 'webhooks', 'webhooks');
+      }
+    }
+    webhookSeen.set(k, max);
+  }
+}
+
 const onChannelDelete: EventDefinition<'channelDelete'> = {
   event: 'channelDelete',
   async execute(ctx, channel) {
@@ -187,15 +218,6 @@ const onRoleDelete: EventDefinition<'roleDelete'> = {
   event: 'roleDelete',
   async execute(ctx, role) {
     await onDestruction(ctx, role.guild, AuditLogEvent.RoleDelete, 'roles', 'rôles');
-  },
-};
-
-const onWebhookDelete: EventDefinition<'webhookDelete'> = {
-  event: 'webhookDelete',
-  async execute(ctx, webhook) {
-    if (!webhook.guildId) return;
-    const guild = ctx.client.guilds.cache.get(webhook.guildId);
-    if (guild) await onDestruction(ctx, guild, AuditLogEvent.WebhookDelete, 'webhooks', 'webhooks');
   },
 };
 
@@ -333,5 +355,14 @@ export default defineModule({
   settingsSchema,
   permissions: ['antiraid.manage'],
   commands: [command],
-  events: [onJoin as EventDefinition, onChannelDelete as EventDefinition, onRoleDelete as EventDefinition, onWebhookDelete as EventDefinition],
+  events: [onJoin as EventDefinition, onChannelDelete as EventDefinition, onRoleDelete as EventDefinition],
+  setup(ctx) {
+    const id = ctx.botId;
+    if (pollers.has(id)) return;
+    const timer = setInterval(() => {
+      void pollWebhookAudit(ctx).catch((err) => ctx.logger.warn('Audit webhooks impossible', { error: String(err) }));
+    }, 30_000);
+    timer.unref?.();
+    pollers.set(id, timer);
+  },
 });
