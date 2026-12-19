@@ -958,6 +958,15 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ModerateMembers,
     run: async (ctx) => ({ title: 'Moderation', description: 'Utilise le panneau interactif : /modpanel ou !modpanel.', footer: ctx.botName }),
   },
+
+  {
+    name: 'rolemenu',
+    alias: ['rolesmenu', 'menu-role'],
+    category: CAT.admin,
+    description: 'Publie un menu de roles a reaction dans le salon.',
+    permission: PermissionFlagsBits.ManageRoles,
+    run: async () => ({ title: 'Menu de roles', description: 'Utilise /rolemenu pour publier le menu dans ce salon.' }),
+  },
 ];
 
 export const REGISTRY = new CommandRegistry().register(COMMANDS);
