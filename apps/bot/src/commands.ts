@@ -960,17 +960,22 @@ export const COMMANDS: Command[] = [
     description: 'Affiche qui doit valider la configuration du serveur.',
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur uniquement', description: 'Cette commande ne fonctionne que dans un serveur.' };
-      const owner = await ctx.guild.members.fetch(ctx.guild.ownerId).catch(() => null);
-      const nom = owner ? '<@' + owner.id + '> (' + owner.user.tag + ')' : '<@' + ctx.guild.ownerId + '>';
-      const toi = ctx.member?.id === ctx.guild.ownerId;
-      return {
-        title: 'Responsable de la configuration',
-        description: nom + '\n\n' + (toi ? 'C’est toi : tu peux valider la configuration avec ' + ctx.prefix + 'config ou /config.' : 'Cette personne est la seule à pouvoir terminer la configuration initiale. Si elle a changé, transfère la propriété du serveur dans Discord, le bot suivra automatiquement.'),
-        fields: [
-          { name: 'Comment c’est déterminé', value: 'Le bot utilise le propriétaire officiel du serveur, pas un réglage interne : rien à déclarer à la main.', inline: false },
-        ],
-        footer: ctx.botName,
-      };
+      const guild = ctx.guild;
+      const member = await guild.members.fetch(guild.ownerId).catch(() => null);
+      const nomServeur = member ? '<@' + member.id + '> (' + member.user.tag + ')' : '<@' + guild.ownerId + '>';
+      const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: '__owner__', moduleId: ctx.botId } } }).catch(() => null);
+      const v = row ? ((row.settings ?? {}) as any) : null;
+      const botOwnerId = v && typeof v.discordId === 'string' ? v.discordId : null;
+      const nomBot = botOwnerId ? '<@' + botOwnerId + '>' + (v && v.tag ? ' (' + v.tag + ')' : '') : null;
+      const toiBot = Boolean(botOwnerId && ctx.member?.id === botOwnerId);
+      const toiServeur = ctx.member?.id === guild.ownerId;
+      const fields = [
+        { name: 'Propriétaire du bot', value: nomBot ? nomBot + (toiBot ? ' — c’est toi.' : ' — il gère ce bot sur tous ses serveurs et peut attribuer le propriétaire depuis le panneau.') : 'Aucun propriétaire attribué pour l’instant. Il se règle dans le panneau, fiche du bot, bouton Attribuer : colle l’identifiant Discord de la personne.', inline: false },
+        { name: 'Propriétaire du serveur', value: nomServeur + (toiServeur ? ' — c’est toi.' : ''), inline: false },
+        { name: 'Qui peut configurer ici', value: toiBot || toiServeur ? 'Toi : ' + ctx.prefix + 'config ou /config.' : 'Le propriétaire du bot et le propriétaire du serveur. Les autres membres doivent avoir les permissions Discord correspondantes.', inline: false },
+      ];
+      if (botOwnerId && botOwnerId !== guild.ownerId) fields.push({ name: 'Pourquoi deux personnes', value: 'Le propriétaire du bot le gère partout, sur tous les serveurs. Celui du serveur garde la main sur son propre serveur et sur les commandes qui exigent une permission Discord.', inline: false });
+      return { title: 'Responsable de la configuration', description: nomBot || nomServeur, fields, footer: ctx.botName };
     },
   },
 

@@ -23,6 +23,19 @@ let giveawayTimer: ReturnType<typeof setInterval> | null = null;
 const prefixCache = new Map<string, string>();
 const automodCache = new Map<string, { automod: boolean; at: number }>();
 const moduleCache = new Map<string, { on: boolean; at: number }>();
+const ownerCache = new Map<string, { id: string | null; at: number }>();
+/** Propriétaire attribué au bot depuis le panneau (portée sentinelle, hors serveur). */
+async function botOwner(botId: string): Promise<string | null> {
+  const hit = ownerCache.get(botId);
+  if (hit && Date.now() - hit.at < 15_000) return hit.id;
+  const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: '__owner__', moduleId: botId } } }).catch(() => null);
+  const v = row ? ((row.settings ?? {}) as any) : null;
+  const id = v && typeof v.discordId === 'string' && v.discordId ? v.discordId : null;
+  ownerCache.set(botId, { id, at: Date.now() });
+  return id;
+}
+export function clearBotOwnerCache(botId?: string) { if (botId) ownerCache.delete(botId); else ownerCache.clear(); }
+
 const MODULES = ['accueil', 'journal', 'niveaux', 'tickets'] as const;
 type ModuleName = (typeof MODULES)[number];
 export const BUILTIN_MODULES: readonly string[] = MODULES;
@@ -740,12 +753,13 @@ export class BotRunner {
       const cmd = findCommand((name ?? '').toLowerCase());
       if (!cmd) return;
       if (!(await self.moduleOn(bot.id, cmd.category))) return;
+      const authorOwner = await botOwner(bot.id);
       if (isPending(bot.id, msg.guild.id) && !SETUP_EXEMPT.has(cmd.name)) {
-        const isOwner = msg.author.id === msg.guild.ownerId;
+        const isOwner = msg.author.id === msg.guild.ownerId || msg.author.id === authorOwner;
         await msg.reply({ embeds: [isOwner ? setupEmbed(bot.name, msg.guild.name, publicUrl) : waitingEmbed(prefix)] }).catch(() => {});
         return;
       }
-      if (cmd.permission && !msg.member?.permissions.has(cmd.permission)) {
+      if (cmd.permission && !msg.member?.permissions.has(cmd.permission) && msg.author.id !== authorOwner) {
         await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Tu n as pas la permission pour ' + cmd.name + '.' })] }).catch(() => {});
         return;
       }
@@ -775,8 +789,8 @@ export class BotRunner {
         if (cmd.name === 'prefixe') {
           const p = (args[0] ?? '').trim();
           if (p && p.length <= 3 && msg.member?.permissions.has(cmd.permission ?? 0n)) {
-            if (isPending(bot.id, msg.guild.id) && msg.guild.ownerId !== msg.author.id) {
-              await msg.reply('Seul le propriétaire du serveur peut terminer la configuration. Demande-lui de taper ' + prefix + 'prefixe ' + p).catch(() => {});
+            if (isPending(bot.id, msg.guild.id) && msg.guild.ownerId !== msg.author.id && msg.author.id !== authorOwner) {
+              await msg.reply('Seul le propriétaire du bot ou du serveur peut terminer la configuration. Demande-lui de taper ' + prefix + 'prefixe ' + p).catch(() => {});
               return;
             }
             await prisma.guildConfig.upsert({
@@ -1235,12 +1249,13 @@ export class BotRunner {
         await i.reply({ content: 'Cette famille de commandes est desactivee sur ce bot.', ephemeral: true }).catch(() => {});
         return;
       }
+      const userOwner = await botOwner(bot.id);
       if (isPending(bot.id, i.guild.id) && !SETUP_EXEMPT.has(cmd.name)) {
-        const isOwner = i.user.id === i.guild.ownerId;
+        const isOwner = i.user.id === i.guild.ownerId || i.user.id === userOwner;
         await i.reply({ embeds: [isOwner ? setupEmbed(bot.name, i.guild.name, publicUrl) : waitingEmbed('!')], ephemeral: true }).catch(() => {});
         return;
       }
-      if (cmd.permission && !i.memberPermissions?.has(cmd.permission)) {
+      if (cmd.permission && !i.memberPermissions?.has(cmd.permission) && i.user.id !== userOwner) {
         await i.reply({ content: 'Tu n as pas la permission pour ' + cmd.name + '.', ephemeral: true }).catch(() => {});
         return;
       }
@@ -1279,8 +1294,8 @@ export class BotRunner {
         if (cmd.name === 'prefixe' && target.value) {
           const p = target.value.trim().slice(0, 3);
           if (p) {
-            if (isPending(bot.id, i.guild.id) && i.guild.ownerId !== i.user.id) {
-              await i.reply({ content: 'Seul le propriétaire du serveur peut terminer la configuration.', ephemeral: true }).catch(() => {});
+            if (isPending(bot.id, i.guild.id) && i.guild.ownerId !== i.user.id && i.user.id !== userOwner) {
+              await i.reply({ content: 'Seul le propriétaire du bot ou du serveur peut terminer la configuration.', ephemeral: true }).catch(() => {});
               return;
             }
             await prisma.guildConfig.upsert({
