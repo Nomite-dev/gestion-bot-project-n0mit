@@ -6,6 +6,7 @@ import { buildHelp, searchHelp } from './help';
 import { CATEGORIES } from './registry';
 import { buildConfig, type ConfigState } from './config-ui';
 import { readTempRoles, writeTempRoles } from './temproles';
+import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitingEmbed, SETUP_EXEMPT } from './onboarding';
 
 interface RunningBot {
   id: string;
@@ -23,6 +24,7 @@ const automodCache = new Map<string, { automod: boolean; at: number }>();
 const moduleCache = new Map<string, { on: boolean; at: number }>();
 const MODULES = ['accueil', 'journal', 'niveaux', 'tickets'] as const;
 type ModuleName = (typeof MODULES)[number];
+export const BUILTIN_MODULES: readonly string[] = MODULES;
 
 export interface AutomodRules {
   invites: boolean;
@@ -275,6 +277,86 @@ export class BotRunner {
     return { name, enabled };
   }
 
+  /** Modules charges par les bots en ligne : alimente le champ modules de /health. */
+  async moduleHealth(): Promise<Array<{ id: string; version: string; cut: boolean }>> {
+    const running = [...this.running.values()];
+    if (!running.length) return [];
+    let version = '0.1.0';
+    try {
+      const rows = await prisma.bot.findMany({ where: { id: { in: running.map((b) => b.id) } } });
+      const first = rows[0];
+      if (first?.version) version = first.version;
+    } catch { /* base indisponible : on garde la version par defaut */ }
+    return MODULES.map((name) => ({
+      id: name,
+      version,
+      cut: running.some((b) => Boolean(this.cut.get(b.id)?.has(name))),
+    }));
+  }
+
+  /** Verification reelle des salons et roles enregistres, serveur par serveur. */
+  async diagnostics(botId: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new Error('bot hors ligne');
+    const guilds = [...bot.client.guilds.cache.values()];
+    const checks: Array<{ guild: string; guildId: string; zone: string; etat: 'ok' | 'absent' | 'casse'; detail: string }> = [];
+    for (const guild of guilds) {
+      const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId, guildId: guild.id } } }).catch(() => null);
+      const channel = (id: string | null | undefined) => (id ? guild.channels.cache.get(id) ?? null : null);
+      const accueil = channel(cfg?.welcomeChannelId);
+      checks.push({
+        guild: guild.name, guildId: guild.id, zone: 'salon accueil',
+        etat: !cfg?.welcomeChannelId ? 'absent' : accueil ? 'ok' : 'casse',
+        detail: !cfg?.welcomeChannelId ? 'aucun salon enregistre' : accueil ? '#' + accueil.name : 'salon ' + cfg.welcomeChannelId + ' introuvable dans Discord',
+      });
+      const logs = channel(cfg?.logChannelId);
+      checks.push({
+        guild: guild.name, guildId: guild.id, zone: 'salon journal',
+        etat: !cfg?.logChannelId ? 'absent' : logs ? 'ok' : 'casse',
+        detail: !cfg?.logChannelId ? 'aucun salon enregistre' : logs ? '#' + logs.name : 'salon ' + cfg.logChannelId + ' introuvable dans Discord',
+      });
+      const reglement = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: guild.id, moduleId: botId + ':reglement' } } }).catch(() => null);
+      const rset = (reglement?.settings ?? {}) as Record<string, unknown>;
+      if (!reglement) {
+        checks.push({ guild: guild.name, guildId: guild.id, zone: 'reglement', etat: 'absent', detail: 'module sans configuration enregistree' });
+      } else {
+        const rch = channel(typeof rset.channelId === 'string' ? rset.channelId : null);
+        const rrole = typeof rset.roleId === 'string' ? guild.roles.cache.get(rset.roleId) ?? null : null;
+        checks.push({ guild: guild.name, guildId: guild.id, zone: 'reglement salon', etat: rch ? 'ok' : 'casse', detail: rch ? '#' + rch.name : 'salon introuvable' });
+        checks.push({ guild: guild.name, guildId: guild.id, zone: 'reglement role', etat: rrole ? 'ok' : 'casse', detail: rrole ? rrole.name : 'role introuvable' });
+      }
+      const rrs = await prisma.reactionRole.findMany({ where: { botId, guildId: guild.id } }).catch(() => []);
+      if (!rrs.length) {
+        checks.push({ guild: guild.name, guildId: guild.id, zone: 'roles a reaction', etat: 'absent', detail: 'aucun role a reaction configure' });
+      }
+      for (const rr of rrs) {
+        const role = guild.roles.cache.get(rr.roleId);
+        const ch = guild.channels.cache.get(rr.channelId);
+        checks.push({
+          guild: guild.name, guildId: guild.id, zone: 'role a reaction ' + rr.emoji,
+          etat: role && ch ? 'ok' : 'casse',
+          detail: (role ? 'role ' + role.name : 'role ' + rr.roleId + ' introuvable') + ' / ' + (ch ? 'salon ' + ch.name : 'salon introuvable'),
+        });
+      }
+    }
+    return { bot: bot.name, guilds: guilds.length, checks };
+  }
+
+  /** Envoie un message de test dans le salon de journal pour prouver que la chaine fonctionne. */
+  async journalTest(botId: string, guildId: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new Error('bot hors ligne');
+    const guild = bot.client.guilds.cache.get(guildId);
+    if (!guild) throw new Error('serveur introuvable');
+    const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId, guildId } } }).catch(() => null);
+    if (!cfg?.logChannelId) throw new Error('aucun salon de journal configure');
+    const ch = guild.channels.cache.get(cfg.logChannelId);
+    if (!ch || !ch.isTextBased()) throw new Error('salon ' + cfg.logChannelId + ' introuvable ou non textuel');
+    const sent = await ch.send({ embeds: [toEmbed({ title: 'Test du journal', description: 'Verification envoyee depuis le panneau le ' + new Date().toISOString(), footer: 'Nomite' })] });
+    await prisma.botEvent.create({ data: { botId, kind: 'ok', message: 'test du journal reussi dans ' + guild.name } }).catch(() => {});
+    return { guild: guild.name, channel: ch.name, channelId: ch.id, messageId: sent.id };
+  }
+
   async remind(botId: string, guildId: string) {
     const bot = this.running.get(botId);
     if (!bot) throw new Error('demarre le bot avant de le relancer');
@@ -437,34 +519,26 @@ export class BotRunner {
       void this.endGiveaways().catch(() => {});
     }
 
+    const publicUrl = process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com';
+
     client.on(Events.GuildCreate, async (guild: Guild) => {
       try {
-        await prisma.guildConfig.upsert({
-          where: { botId_guildId: { botId: bot.id, guildId: guild.id } },
-          update: {},
-          create: { botId: bot.id, guildId: guild.id, prefix: '!' },
-        });
-      } catch { /* base indisponible */ }
+        await onJoin(bot.id, bot.name, guild, publicUrl);
+      } catch { /* base indisponible : le balayage reprendra */ }
       try {
         await guild.commands.set((SLASH_JSON as unknown[]).slice(100) as never);
       } catch { /* slash de serveur indisponibles */ }
-      const owner = guild.ownerId;
-      try {
-        await guild.members.fetch(owner).then((m) => m.send({
-          embeds: [toEmbed({
-            title: 'Merci de m avoir ajoute sur ' + guild.name,
-            description: 'Deux choses a faire, une seule fois.',
-            fields: [
-              { name: '1. Choisir le prefixe', value: 'Tape /prefixe ou !prefixe <ton prefixe> dans un salon ou tu peux ecrire. Par defaut : !' },
-              { name: '2. Verifier la licence', value: 'Cle : ' + bot.licence + ' - plan ' + bot.plan + '. Elle est active automatiquement.' },
-              { name: 'Commandes', value: 'Tape /aide ou !aide pour la liste complete.' },
-            ],
-          })],
-        })).catch(() => {});
-      } catch { /* MP fermes */ }
     });
 
-    const publicUrl = process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com';
+    // Onboarding : relance toutes les 5 minutes tant que le prefixe n est pas defini,
+    // puis une seule fois par version de configuration pour les nouvelles etapes.
+    setInterval(() => {
+      void (async () => {
+        for (const guild of client.guilds.cache.values()) {
+          await sweep(bot.id, bot.name, guild, publicUrl).catch(() => {});
+        }
+      })();
+    }, 300000);
 
     client.on(Events.GuildMemberAdd, async (member) => {
       void (async () => {
@@ -649,6 +723,11 @@ export class BotRunner {
       const cmd = findCommand((name ?? '').toLowerCase());
       if (!cmd) return;
       if (!(await self.moduleOn(bot.id, cmd.category))) return;
+      if (isPending(bot.id, msg.guild.id) && !SETUP_EXEMPT.has(cmd.name)) {
+        const isOwner = msg.author.id === msg.guild.ownerId;
+        await msg.reply({ embeds: [isOwner ? setupEmbed(bot.name, msg.guild.name, publicUrl) : waitingEmbed(prefix)] }).catch(() => {});
+        return;
+      }
       if (cmd.permission && !msg.member?.permissions.has(cmd.permission)) {
         await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Tu n as pas la permission pour ' + cmd.name + '.' })] }).catch(() => {});
         return;
@@ -685,6 +764,7 @@ export class BotRunner {
               create: { botId: bot.id, guildId: msg.guild.id, prefix: p, onboarded: true },
             }).catch(() => {});
             prefixCache.set(bot.id + ':' + msg.guild.id, p);
+            clearPending(bot.id, msg.guild.id);
           }
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
@@ -1116,6 +1196,11 @@ export class BotRunner {
         await i.reply({ content: 'Cette famille de commandes est desactivee sur ce bot.', ephemeral: true }).catch(() => {});
         return;
       }
+      if (isPending(bot.id, i.guild.id) && !SETUP_EXEMPT.has(cmd.name)) {
+        const isOwner = i.user.id === i.guild.ownerId;
+        await i.reply({ embeds: [isOwner ? setupEmbed(bot.name, i.guild.name, publicUrl) : waitingEmbed('!')], ephemeral: true }).catch(() => {});
+        return;
+      }
       if (cmd.permission && !i.memberPermissions?.has(cmd.permission)) {
         await i.reply({ content: 'Tu n as pas la permission pour ' + cmd.name + '.', ephemeral: true }).catch(() => {});
         return;
@@ -1161,6 +1246,7 @@ export class BotRunner {
               create: { botId: bot.id, guildId: i.guild.id, prefix: p, onboarded: true },
             }).catch(() => {});
             prefixCache.set(bot.id + ':' + i.guild.id, p);
+            clearPending(bot.id, i.guild.id);
           }
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
@@ -1391,6 +1477,7 @@ export class BotRunner {
     this.running.set(id, bot);
     this.attach(bot);
     await this.loadModules(id);
+    await loadPending(id).catch(() => {});
     this.logger.info('Bot connecte', { id, tag: result.info.tag, guilds: result.info.guilds, prefix: prefixEnabled });
     return result.info;
   }
