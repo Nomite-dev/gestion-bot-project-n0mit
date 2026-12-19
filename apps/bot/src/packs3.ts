@@ -32,20 +32,20 @@ function add(name: string, category: string, description: string, run: Command['
 const CONV: Array<[string, string, string, number, string]> = [
   ['celsius-fahrenheit', 'C vers F', 'Convertit des degrés Celsius en Fahrenheit.', 9 / 5, ' F'],
   ['fahrenheit-celsius', 'F vers C', 'Convertit des degrés Fahrenheit en Celsius.', 5 / 9, ' C'],
-  ['km-miles', 'km vers miles', 'Convertit des kilomètres en miles.', 0.621371, ' miles'],
-  ['miles-km', 'miles vers km', 'Convertit des miles en kilomètres.', 1.609344, ' km'],
+  ['km-miles', 'km vers miles', 'Convertit des kilomètrès en miles.', 0.621371, ' miles'],
+  ['miles-km', 'miles vers km', 'Convertit des miles en kilomètrès.', 1.609344, ' km'],
   ['kg-livres', 'kg vers livres', 'Convertit des kilos en livres.', 2.204623, ' lb'],
   ['livres-kg', 'livres vers kg', 'Convertit des livres en kilos.', 0.453592, ' kg'],
   ['cm-pouces', 'cm vers pouces', 'Convertit des centimetres en pouces.', 0.393701, ' in'],
   ['pouces-cm', 'pouces vers cm', 'Convertit des pouces en centimetres.', 2.54, ' cm'],
-  ['mètres-pieds', 'm vers pieds', 'Convertit des mètres en pieds.', 3.28084, ' ft'],
-  ['pieds-mètres', 'pieds vers m', 'Convertit des pieds en mètres.', 0.3048, ' m'],
+  ['mètrès-pieds', 'm vers pieds', 'Convertit des mètrès en pieds.', 3.28084, ' ft'],
+  ['pieds-mètrès', 'pieds vers m', 'Convertit des pieds en mètrès.', 0.3048, ' m'],
   ['litres-gallons', 'L vers gal', 'Convertit des litres en gallons US.', 0.264172, ' gal'],
   ['gallons-litres', 'gal vers L', 'Convertit des gallons US en litres.', 3.785412, ' L'],
   ['kmh-mph', 'km/h vers mph', 'Convertit des km/h en miles par heure.', 0.621371, ' mph'],
   ['mph-kmh', 'mph vers km/h', 'Convertit des miles par heure en km/h.', 1.609344, ' km/h'],
-  ['m2-pieds2', 'm2 vers ft2', 'Convertit des mètres carres en pieds carres.', 10.7639, ' ft2'],
-  ['pieds2-m2', 'ft2 vers m2', 'Convertit des pieds carres en mètres carres.', 0.092903, ' m2'],
+  ['m2-pieds2', 'm2 vers ft2', 'Convertit des mètrès carres en pieds carres.', 10.7639, ' ft2'],
+  ['pieds2-m2', 'ft2 vers m2', 'Convertit des pieds carres en mètrès carres.', 0.092903, ' m2'],
   ['hectares-acres', 'ha vers acres', 'Convertit des hectares en acres.', 2.471054, ' acres'],
   ['acres-hectares', 'acres vers ha', 'Convertit des acres en hectares.', 0.404686, ' ha'],
   ['grammes-onces', 'g vers oz', 'Convertit des grammes en onces.', 0.035274, ' oz'],
@@ -175,7 +175,7 @@ add('serveurinfo', S, 'Fiche complete du serveur.', async (ctx) => {
     { name: 'Salons', value: String(g.channels.cache.size), inline: true },
     { name: 'Roles', value: String(g.roles.cache.size), inline: true },
     { name: 'Boosts', value: g.premiumSubscriptionCount + ' (niveau ' + g.premiumTier + ')', inline: true },
-    { name: 'Cree le', value: new Date(g.createdTimestamp).toLocaleDateString('fr-FR'), inline: true },
+    { name: 'Créé le', value: new Date(g.createdTimestamp).toLocaleDateString('fr-FR'), inline: true },
   ] };
 });
 add('membres', S, 'Nombre de membres du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Membres', description: g.memberCount + ' membres sur ' + g.name } : { title: 'Serveur uniquement', description: '-' }; });
@@ -191,10 +191,10 @@ add('salonsvocaux', S, 'Liste les salons vocaux.', async (ctx) => {
   const c = [...g.channels.cache.values()].filter((x: any) => x.type === 2).map((x: any) => x.name);
   return { title: 'Salons vocaux', description: cut(c.join(', ')) || 'Aucun salon vocal.' };
 });
-add('liste-roles', S, 'Liste les roles du serveur.', async (ctx) => {
+add('liste-roles', S, 'Liste les rôles du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const r = [...g.roles.cache.values()].filter((x: any) => x.name !== '@everyone').sort((a: any, b: any) => b.position - a.position).slice(0, 40).map((x: any) => x.name);
-  return { title: 'Roles', description: cut(r.join(', ')) || 'Aucun role.' };
+  return { title: 'Roles', description: cut(r.join(', ')) || 'Aucun rôle.' };
 });
 add('emojis', S, 'Liste les emojis du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
@@ -405,36 +405,36 @@ add('afficher', MO, 'Rend le salon visible.', async (ctx) => {
 }, { permission: perm.ManageChannels });
 
 /* ---------------- administration ---------------- */
-add('creer-role', AD, 'Cree un role.', async (ctx) => {
-  const name = ctx.args.join(' ').trim(); if (!name) return { title: 'Nom manquant', description: 'Exemple : !creer-role Modere' };
+add('creer-role', AD, 'Créé un rôle.', async (ctx) => {
+  const name = ctx.args.join(' ').trim(); if (!name) return { title: 'Nom manquant', description: 'Exemple : !creer-rôle Modere' };
   const r = await guild(ctx).roles.create({ name, reason: 'Création depuis ' + ctx.botName }).catch(() => null);
-  return r ? { title: 'Role cree', description: r.name + ' (' + r.id + ')' } : { title: 'Création impossible', description: 'Vérifie mes droits.' };
+  return r ? { title: 'Rôle créé', description: r.name + ' (' + r.id + ')' } : { title: 'Création impossible', description: 'Vérifie mes droits.' };
 }, { permission: perm.ManageRoles });
-add('supprimer-role', AD, 'Supprime un role.', async (ctx) => {
+add('supprimer-role', AD, 'Supprime un rôle.', async (ctx) => {
   const name = ctx.args.join(' ').trim(); const g = guild(ctx);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === name.toLowerCase());
-  if (!r) return { title: 'Role introuvable', description: 'Donne son nom exact.' };
+  if (!r) return { title: 'Rôle introuvable', description: 'Donne son nom exact.' };
   await r.delete().catch(() => {});
-  return { title: 'Role supprime', description: name };
+  return { title: 'Rôle supprime', description: name };
 }, { permission: perm.ManageRoles });
-add('couleur-role', AD, 'Change la couleur d un role.', async (ctx) => {
+add('couleur-role', AD, 'Change la couleur d un rôle.', async (ctx) => {
   const name = ctx.args[0] || ''; const color = ctx.args[1] || '#2f62f0'; const g = guild(ctx);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === name.toLowerCase());
-  if (!r) return { title: 'Role introuvable', description: 'Nom exact du role en premier.' };
+  if (!r) return { title: 'Rôle introuvable', description: 'Nom exact du rôle en premier.' };
   await r.setColor(color as any).catch(() => {});
   return { title: 'Couleur changee', description: r.name + ' en ' + color };
 }, { permission: perm.ManageRoles });
-add('renommer-role', AD, 'Renomme un role.', async (ctx) => {
+add('renommer-role', AD, 'Renomme un rôle.', async (ctx) => {
   const old = ctx.args[0] || ''; const name = ctx.args.slice(1).join(' '); const g = guild(ctx);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === old.toLowerCase());
-  if (!r || !name) return { title: 'Parametres manquants', description: 'Exemple : !renommer-role Ancien Nouveau' };
+  if (!r || !name) return { title: 'Parametres manquants', description: 'Exemple : !renommer-rôle Ancien Nouveau' };
   await r.setName(name).catch(() => {});
-  return { title: 'Role renomme', description: name };
+  return { title: 'Rôle renomme', description: name };
 }, { permission: perm.ManageRoles });
-add('creer-salon', AD, 'Cree un salon textuel.', async (ctx) => {
+add('creer-salon', AD, 'Créé un salon textuel.', async (ctx) => {
   const name = ctx.args.join(' ').trim(); if (!name) return { title: 'Nom manquant', description: 'Exemple : !creer-salon annonces' };
   const c = await guild(ctx).channels.create({ name, type: 0 }).catch(() => null);
-  return c ? { title: 'Salon cree', description: '<#' + c.id + '>' } : { title: 'Création impossible', description: 'Vérifie mes droits.' };
+  return c ? { title: 'Salon créé', description: '<#' + c.id + '>' } : { title: 'Création impossible', description: 'Vérifie mes droits.' };
 }, { permission: perm.ManageChannels });
 add('supprimer-salon', AD, 'Supprime le salon courant.', async (ctx) => {
   const c = guild(ctx)?.channels.cache.get(ctx.channelId);
@@ -469,11 +469,11 @@ add('epingler', AD, 'Epingle un message par son identifiant.', async (ctx) => {
 }, { permission: perm.ManageMessages });
 
 /* ---------------- automod et antiraid ---------------- */
-add('automod-etat', AUTO, 'Affiche les regles automod du serveur.', async (ctx) => {
+add('automod-etat', AUTO, 'Affiche les règles automod du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } } }).catch(() => null);
   const r = (row?.settings ?? {}) as any;
-  return { title: 'Automod', description: 'Invitations ' + (r.invites === false ? 'autorisees' : 'bloquees') + ', liens ' + (r.links ? 'bloqués' : 'autorises') + ', seuil mentions ' + (r.mentions ?? 6) + ', mots bloqués ' + ((r.words ?? []).length) + ', roles exemptes ' + ((r.exemptRoles ?? []).length) };
+  return { title: 'Automod', description: 'Invitations ' + (r.invites === false ? 'autorisees' : 'bloquees') + ', liens ' + (r.links ? 'bloqués' : 'autorises') + ', seuil mentions ' + (r.mentions ?? 6) + ', mots bloqués ' + ((r.words ?? []).length) + ', rôles exemptes ' + ((r.exemptRoles ?? []).length) };
 });
 add('automod-liens', AUTO, 'Autorise ou bloque les liens.', async (ctx) => {
   const g = guild(ctx); const on = (ctx.args[0] || '').toLowerCase() !== 'off';
@@ -569,19 +569,19 @@ add('ticket-fermer2', TI, 'Ferme le ticket courant et l archive.', async (ctx) =
   await c.delete().catch(() => {});
   return { title: 'Ticket ferme', description: 'Le salon a ete supprime.' };
 }, { permission: perm.ManageChannels });
-add('role-temporaire', AD, 'Attribue un role pour une durée limitée.', async (ctx) => {
+add('role-temporaire', AD, 'Attribue un rôle pour une durée limitée.', async (ctx) => {
   const m = await targetMember(ctx); const min = Math.min(10080, Math.max(1, num(ctx, 1) || 60));
   const rn = ctx.args.slice(2).join(' '); const g = guild(ctx);
-  if (!m || !g) return { title: 'Membre introuvable', description: 'Mentionne un membre, puis la durée, puis le role.' };
+  if (!m || !g) return { title: 'Membre introuvable', description: 'Mentionne un membre, puis la durée, puis le rôle.' };
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === rn.toLowerCase());
-  if (!r) return { title: 'Role introuvable', description: 'Nom exact du role attendu.' };
+  if (!r) return { title: 'Rôle introuvable', description: 'Nom exact du rôle attendu.' };
   await m.roles.add(r).catch(() => {});
-  return { title: 'Role temporaire', description: r.name + ' pour ' + m.user.tag + ' pendant ' + min + ' minutes (retrait automatique a programmer).' };
+  return { title: 'Rôle temporaire', description: r.name + ' pour ' + m.user.tag + ' pendant ' + min + ' minutes (retrait automatique a programmer).' };
 }, { permission: perm.ManageRoles });
-add('salon-temporaire', AD, 'Cree un salon vocal temporaire.', async (ctx) => {
+add('salon-temporaire', AD, 'Créé un salon vocal temporaire.', async (ctx) => {
   const g = guild(ctx); const name = ctx.args.join(' ') || 'Salon temporaire';
   const c = await g?.channels.create({ name, type: 2 }).catch(() => null);
-  return c ? { title: 'Salon vocal cree', description: c.name } : { title: 'Création impossible', description: 'Vérifie mes droits.' };
+  return c ? { title: 'Salon vocal créé', description: c.name } : { title: 'Création impossible', description: 'Vérifie mes droits.' };
 }, { permission: perm.ManageChannels });
 add('stats-messages', AC, 'Classement des membres les plus actifs.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
@@ -615,9 +615,9 @@ export const EXTRA_PACKS: Command[] = OUT;
 
 /* ---------------- deuxième vague : conversions et outils ---------------- */
 const CONV2: Array<[string, string, number, string]> = [
-  ['toises-mètres', 'toises en mètres', 1.949, ' m'], ['lieues-km', 'lieues en km', 4.828, ' km'],
+  ['toises-mètrès', 'toises en mètrès', 1.949, ' m'], ['lieues-km', 'lieues en km', 4.828, ' km'],
   ['pieds-pouces', 'pieds en pouces', 12, ' in'], ['pouces-pieds', 'pouces en pieds', 1 / 12, ' ft'],
-  ['yards-mètres', 'yards en mètres', 0.9144, ' m'], ['mètres-yards', 'mètres en yards', 1.09361, ' yd'],
+  ['yards-mètrès', 'yards en mètrès', 0.9144, ' m'], ['mètrès-yards', 'mètrès en yards', 1.09361, ' yd'],
   ['milles-marins-km', 'milles marins en km', 1.852, ' km'], ['km-milles-marins', 'km en milles marins', 0.539957, ' nmi'],
   ['stones-kg', 'stones en kg', 6.35029, ' kg'], ['kg-stones', 'kg en stones', 0.157473, ' st'],
   ['tonnes-kg', 'tonnes en kg', 1000, ' kg'], ['quintaux-kg', 'quintaux en kg', 100, ' kg'],
@@ -645,7 +645,7 @@ for (const [name, titre, factor, unit] of CONV2) {
 
 /* ---------------- references et aides ---------------- */
 const DOCS: Array<[string, string, string, string]> = [
-  ['reglement', 'Accueil', 'Affiche le reglement du serveur.', 'Respect entre membres, pas de spam, pas de publicite non autorisee, les decisions du staff se discutent en ticket.'],
+  ['reglement', 'Accueil', 'Affiche le règlement du serveur.', 'Respect entre membres, pas de spam, pas de publicite non autorisee, les decisions du staff se discutent en ticket.'],
   ['commandes-utiles', 'Outils', 'Rappelle les commandes de base.', 'aide, serveurinfo, mesdroits, config, ticket, rolemenu, modpanel, dossier.'],
   ['comment-ticket', 'Tickets', 'Explique comment ouvrir un ticket.', 'Utilise le bouton du panneau de tickets ou !ticket, decris ton probleme, le staff te repond dans le salon prive.'],
   ['comment-signaler', 'Moderation', 'Explique comment signaler un membre.', 'Ouvre un ticket avec la preuve (capture ou identifiant du message), le staff traite le dossier.'],
@@ -655,13 +655,13 @@ const DOCS: Array<[string, string, string, string]> = [
   ['support', 'Tickets', 'Comment contacter le support.', 'Ouvre un ticket dans le serveur, le staff repond sous 24 h ouvrées.'],
   ['premium', 'Owner', 'Ce que contient l offre premium.', 'Modules avances, sauvegardes, connecteurs, priorite de support.'],
   ['invitation-bot', 'Owner', 'Comment inviter le bot.', 'Utilise le lien d invitation de la fiche bot du panneau, avec les permissions recommandees.'],
-  ['permissions-recommandees', 'Owner', 'Permissions a donner au bot.', 'Gerer les roles, les salons, les messages, expulser et bannir, mode lent, gerer le serveur.'],
+  ['permissions-recommandees', 'Owner', 'Permissions a donner au bot.', 'Gerer les rôles, les salons, les messages, expulser et bannir, mode lent, gerer le serveur.'],
   ['sécurité-compte', 'Outils', 'Proteger son compte Discord.', 'Active la double authentification, ne partage jamais ton token, mefie-toi des liens de cadeau.'],
-  ['regles-automod', 'Automod', 'Comment fonctionne l automod.', 'Invitations et liens bloqués selon la configuration, seuil de mentions, mots interdits, roles exemptes.'],
+  ['regles-automod', 'Automod', 'Comment fonctionne l automod.', 'Invitations et liens bloqués selon la configuration, seuil de mentions, mots interdits, rôles exemptes.'],
   ['regles-antiraid', 'Automod', 'Comment fonctionne l antiraid.', 'Au-dela du seuil d arrivees par minute, les nouveaux comptes sont signalés dans le salon de journal.'],
-  ['guide-roles', 'Administration', 'Conseils pour organiser les roles.', 'Un role par niveau hierarchique, des couleurs lisibles, jamais de role d administration cumule sans raison.'],
+  ['guide-roles', 'Administration', 'Conseils pour organiser les rôles.', 'Un rôle par niveau hierarchique, des couleurs lisibles, jamais de rôle d administration cumule sans raison.'],
   ['guide-salons', 'Administration', 'Conseils pour organiser les salons.', 'Une categorie par usage, des noms courts, les salons de journal en acces restreint.'],
-  ['guide-logs', 'Administration', 'Quoi journaliser.', 'Arrivees et departs, messages supprimes et edites, creations de salons et roles, sanctions.'],
+  ['guide-logs', 'Administration', 'Quoi journaliser.', 'Arrivees et departs, messages supprimes et edites, creations de salons et rôles, sanctions.'],
   ['guide-bienvenue', 'Accueil', 'Configurer le message de bienvenue.', 'Choisis le salon d accueil dans le panneau, personnalise le texte, teste avec !bienvenue-test.'],
   ['guide-tickets', 'Tickets', 'Configurer les tickets.', 'Publie le panneau de tickets dans un salon dédié, restreins la categorie au staff.'],
 ];
@@ -764,8 +764,8 @@ add('setup', 'Owner', 'Etat de la configuration du serveur et prochaines etapes.
 }, { owner: true });
 /* ---------------- troisieme vague : actions rapides ---------------- */
 const QUICK: Array<[string, string, string, string]> = [
-  ['garde', 'Moderation', 'Mentionne les regles a respecter.', 'Rappel : respect, pas de spam, pas de pub, signalement en ticket.'],
-  ['rappel-regles', 'Accueil', 'Rappelle les regles principales.', 'Respect, pas de spam, pas de contenu illégal, les litiges se règlent en ticket.'],
+  ['garde', 'Moderation', 'Mentionne les règles a respecter.', 'Rappel : respect, pas de spam, pas de pub, signalement en ticket.'],
+  ['rappel-regles', 'Accueil', 'Rappelle les règles principales.', 'Respect, pas de spam, pas de contenu illégal, les litiges se règlent en ticket.'],
   ['info-sanction', 'Moderation', 'Explique les sanctions possibles.', 'Avertissement, exclusion temporaire, expulsion, bannissement, selon la gravite et la recidive.'],
   ['recidive', 'Moderation', 'Explique la recidive.', 'Deux sanctions en moins de 30 jours declenchent une exclusion plus longue.'],
   ['procedure-ban', 'Moderation', 'Procedure de bannissement.', 'Preuve, raison ecrite, second avis du staff, bannissement, trace au dossier.'],
@@ -773,27 +773,27 @@ const QUICK: Array<[string, string, string, string]> = [
   ['procedure-signalement', 'Moderation', 'Procedure de signalement.', 'Ticket avec capture et identifiant du message, le staff qualifie et sanctionne.'],
   ['qui-contacter', 'Tickets', 'Qui contacter selon le besoin.', 'Un membre du staff en ticket pour une sanction, un administrateur pour un probleme technique.'],
   ['ou-est-le-panneau', 'Administration', 'Ou trouver le panneau admin.', 'Le panneau est accessible depuis le lien fourni par le bot, onglet Vue d ensemble.'],
-  ['comment-configurer', 'Administration', 'Comment configurer le serveur.', 'Panneau, fiche serveur : prefixe, salon d accueil, salon de journal, roles.'],
+  ['comment-configurer', 'Administration', 'Comment configurer le serveur.', 'Panneau, fiche serveur : prefixe, salon d accueil, salon de journal, rôles.'],
   ['verifier-journal', 'Administration', 'Comment tester le journal.', 'Bouton Tester le journal dans la fiche serveur, le message doit apparaitre dans le salon de journal.'],
   ['verifier-accueil', 'Administration', 'Comment tester l accueil.', 'Utilise !bienvenue-test, le message doit apparaitre dans le salon d accueil.'],
-  ['roles-reaction', 'Administration', 'Comment fonctionnent les roles a reaction.', 'Publication d un menu de roles, un clic ajoute ou retire le role, un role par menu.'],
-  ['rolemenu-aide', 'Administration', 'Aide sur les menus de roles.', 'Publie le menu dans le salon dédié, vérifie que le bot peut gerer les roles.'],
+  ['roles-reaction', 'Administration', 'Comment fonctionnent les rôles a reaction.', 'Publication d un menu de rôles, un clic ajoute ou retire le rôle, un rôle par menu.'],
+  ['rolemenu-aide', 'Administration', 'Aide sur les menus de rôles.', 'Publie le menu dans le salon dédié, vérifie que le bot peut gerer les rôles.'],
   ['licence-verifier', 'Owner', 'Comment verifier une licence.', 'Onglet Licences du panneau puis Etat du bot, la cle et le plan sont affiches.'],
   ['plan-changer', 'Owner', 'Comment changer de plan.', 'Onglet Licences, bouton de changement de plan, confirmation par le propriétaire.'],
   ['sauvegarde', 'Owner', 'Comment sauvegarder la configuration.', 'Onglet Deploiement, export JSON de la configuration du serveur.'],
-  ['restaurer', 'Owner', 'Comment restaurer une sauvegarde.', 'Import du fichier JSON depuis l onglet Deploiement, verification après import.'],
+  ['restaurer', 'Owner', 'Comment restaurer une sauvegarde.', 'Import du fichier JSON depuis l onglet Deploiement, vérification après import.'],
   ['connecteur', 'Owner', 'A quoi servent les connecteurs.', 'Relier le bot a un service externe pour les annonces et les statistiques.'],
   ['statistiques', 'Serveur', 'Quelles statistiques sont suivies.', 'Membres, messages, tickets, sanctions, activite sur 24 h.'],
   ['etat-modules', 'Administration', 'Quels modules sont actifs.', 'Onglet Modules du panneau, chaque module peut être coupe independamment.'],
   ['couper-module', 'Administration', 'Comment couper un module.', 'Onglet Modules, interrupteur du module, les commandes associees sont retirees.'],
   ['relancer-bot', 'Owner', 'Comment relancer le bot.', 'Onglet Bots, bouton redemarrer, etat visible dans le journal.'],
   ['voir-journal', 'Administration', 'Ou voir le journal du serveur.', 'Onglet Journal du panneau, filtre par serveur et par type.'],
-  ['diagnostic-serveur', 'Administration', 'Comment diagnostiquer un serveur.', 'Onglet Diagnostic, les salons et roles manquants sont listes avec leur identifiant.'],
+  ['diagnostic-serveur', 'Administration', 'Comment diagnostiquer un serveur.', 'Onglet Diagnostic, les salons et rôles manquants sont listes avec leur identifiant.'],
   ['aide-tickets', 'Tickets', 'Aide sur les tickets.', 'Panneau de tickets, bouton d ouverture, categorie staff, fermeture avec archive.'],
   ['aide-automod', 'Automod', 'Aide sur l automod.', 'Active les filtres un par un, vérifie dans le journal ce qui est bloque.'],
   ['aide-antiraid', 'Automod', 'Aide sur l antiraid.', 'Fixe un seuil realiste, surveille le journal lors des pics d arrivees.'],
   ['aide-logs', 'Administration', 'Aide sur les logs.', 'Un salon par type d evenement, acces restreint au staff.'],
-  ['aide-roles-temp', 'Administration', 'Aide sur les roles temporaires.', 'Role, durée en minutes, retrait automatique a l échéance.'],
+  ['aide-roles-temp', 'Administration', 'Aide sur les rôles temporaires.', 'Rôle, durée en minutes, retrait automatique a l échéance.'],
   ['aide-vocal', 'Serveur', 'Aide sur les salons vocaux.', 'Salons temporaires crees a la demande, suppression quand le salon se vide.'],
   ['aide-economie', 'Jeux', 'Aide sur l economie virtuelle.', 'Monnaie virtuelle, boutique, transferts entre membres, sans argent reel.'],
   ['aide-giveaway', 'Jeux', 'Aide sur les tirages.', 'Création d un tirage avec durée et gagnants, tirage aléatoire verifiable.'],

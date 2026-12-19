@@ -5,7 +5,7 @@ import { decryptSecret, encryptSecret } from '@nomite/core';
 import type { BotRunner } from './bots';
 import { COMMANDS } from './commands';
 import { diagnostics, journalTest } from './diagnostics';
-import { CATEGORY_ALIAS, CATEGORY_OF } from './registry';
+import { CATEGORY_ALIAS, CATEGORY_OF, categoryLabel, categoryOrder } from './registry';
 
 export interface ServerOptions {
   port: number;
@@ -315,8 +315,8 @@ export function startServer(opts: ServerOptions) {
           counts.set(k, (counts.get(k) ?? 0) + 1);
         }
         const categories = Array.from(counts.entries())
-          .map(([name, count]) => ({ name, label: name, count }))
-          .sort((a, b) => b.count - a.count);
+          .map(([name, count]) => ({ name, label: categoryLabel(name), count }))
+          .sort((a, b) => categoryOrder(a.name) - categoryOrder(b.name) || b.count - a.count);
         const commands = COMMANDS.map((c) => ({
           name: c.name,
           category: catOf(c),
