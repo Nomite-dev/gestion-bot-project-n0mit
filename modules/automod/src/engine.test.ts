@@ -18,7 +18,7 @@ describe('normalize et capsRatio', () => {
   it('calcule le pourcentage de majuscules', () => {
     expect(capsRatio('BONJOUR')).toBe(100);
     expect(capsRatio('bonjour')).toBe(0);
-    expect(capsRatio('BONjour')).toBe(50);
+    expect(capsRatio('BONjour')).toBe(43);
     expect(capsRatio('12345')).toBe(0);
   });
 });
