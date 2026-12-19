@@ -11,6 +11,13 @@ import type { SettingsStore } from './settings';
 const FAULT_LIMIT = 5;
 const FAULT_WINDOW_MS = 60_000;
 
+export interface ManagerOptions {
+  /** Bot propriétaire de ce gestionnaire (réglages préfixés par l'id du bot). */
+  botId?: string;
+  /** Noms de commandes déjà pris ailleurs : un module ne peut pas les remplacer. */
+  reserved?: (name: string) => boolean;
+}
+
 export interface FaultReport {
   moduleId: string;
   error: unknown;
@@ -33,6 +40,7 @@ export class ModuleManager {
     private logger: Logger,
     /** Phase 2 : branchement sur le manager pour envoyer l'alerte. */
     private onFault: (r: FaultReport) => void = () => {},
+    private options: ManagerOptions = {},
   ) {}
 
   register(manifests: ModuleManifest[]) {
@@ -43,6 +51,10 @@ export class ModuleManager {
       this.modules.set(m.id, m);
       for (const command of m.commands) {
         const name = command.data.name;
+        if (this.options.reserved?.(name)) {
+          this.logger.warn('Commande de module ignorée (nom déjà utilisé par le bot)', { module: m.id, command: name });
+          continue;
+        }
         if (this.commands.has(name)) {
           this.logger.error('Commande en conflit, ignorée', { module: m.id, command: name });
           continue;
@@ -66,7 +78,9 @@ export class ModuleManager {
       client: this.client,
       logger: this.logger.child(m.id),
       moduleId: m.id,
-      getSettings: (guildId) => this.store.getSettings(guildId, m) as Promise<never>,
+      botId: this.options.botId ?? 'default',
+      getSettings: (guildId) => this.store.getSettings(this.options.botId, guildId, m) as Promise<never>,
+      setSettings: (guildId, patch) => this.store.setSettings(this.options.botId, guildId, m, patch),
     };
   }
 
@@ -88,7 +102,7 @@ export class ModuleManager {
   private async active(guildId: string | null, m: ModuleManifest): Promise<boolean> {
     if (this.cut.has(m.id)) return false;
     if (!guildId) return m.defaultEnabled;
-    return this.store.isEnabled(guildId, m);
+    return this.store.isEnabled(this.options.botId, guildId, m);
   }
 
   async handleInteraction(interaction: Interaction) {

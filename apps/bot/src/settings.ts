@@ -9,11 +9,18 @@ interface Entry {
 
 const TTL_MS = 30_000;
 
-/** Lecture des réglages par serveur avec un petit cache mémoire. */
+/**
+ * Identifiant stocké en base. Avec plusieurs bots, il est préfixé par l'id du bot
+ * (même convention que le reste du code : `<botId>:antiraid`).
+ */
+const fullId = (botId: string | undefined, m: { id: string }) => (botId ? `${botId}:${m.id}` : m.id);
+
+/** Lecture et écriture des réglages par serveur, avec un petit cache mémoire. */
 export class SettingsStore {
   private cache = new Map<string, Entry>();
 
-  private async load(guildId: string, moduleId: string): Promise<Entry> {
+  private async load(botId: string | undefined, guildId: string, m: ModuleManifest): Promise<Entry> {
+    const moduleId = fullId(botId, m);
     const key = `${guildId}:${moduleId}`;
     const hit = this.cache.get(key);
     if (hit && Date.now() - hit.at < TTL_MS) return hit;
@@ -30,14 +37,34 @@ export class SettingsStore {
     return entry;
   }
 
-  async isEnabled(guildId: string, m: ModuleManifest): Promise<boolean> {
-    const e = await this.load(guildId, m.id);
+  async isEnabled(botId: string | undefined, guildId: string, m: ModuleManifest): Promise<boolean> {
+    const e = await this.load(botId, guildId, m);
     return e.enabled ?? m.defaultEnabled;
   }
 
-  async getSettings(guildId: string, m: ModuleManifest): Promise<Record<string, unknown>> {
-    const e = await this.load(guildId, m.id);
-    return m.settingsSchema ? (m.settingsSchema.parse(e.settings) as Record<string, unknown>) : e.settings;
+  /** Des réglages abîmés en base ne doivent jamais faire planter un module : on retombe sur les valeurs par défaut. */
+  async getSettings(botId: string | undefined, guildId: string, m: ModuleManifest): Promise<Record<string, unknown>> {
+    const e = await this.load(botId, guildId, m);
+    if (!m.settingsSchema) return e.settings;
+    const parsed = m.settingsSchema.safeParse(e.settings);
+    if (parsed.success) return parsed.data as Record<string, unknown>;
+    try {
+      return m.settingsSchema.parse({}) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  }
+
+  async setSettings(botId: string | undefined, guildId: string, m: ModuleManifest, patch: Record<string, unknown>) {
+    const moduleId = fullId(botId, m);
+    const current = await this.load(botId, guildId, m);
+    const next = { ...current.settings, ...patch };
+    await prisma.moduleSettings.upsert({
+      where: { guildId_moduleId: { guildId, moduleId } },
+      update: { settings: next as never },
+      create: { guildId, moduleId, enabled: true, settings: next as never },
+    });
+    this.cache.delete(`${guildId}:${moduleId}`);
   }
 
   invalidate(guildId?: string) {

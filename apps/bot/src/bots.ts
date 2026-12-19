@@ -1,7 +1,10 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
-import type { Logger } from '@nomite/core';
+import type { Logger, ModuleManifest } from '@nomite/core';
 import { prisma } from '@nomite/database';
-import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
+import { COMMANDS, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
+import { discoverModules } from './discover';
+import { ModuleManager } from './manager';
+import { SettingsStore } from './settings';
 import { buildHelp, searchHelp } from './help';
 import { CATEGORIES } from './registry';
 import { buildConfig, type ConfigState } from './config-ui';
@@ -15,9 +18,14 @@ interface RunningBot {
   client: Client;
   startedAt: number;
   prefixEnabled: boolean;
+  /** Intent « Server Members » accordé : arrivées, départs, accueil et anti-raid. */
+  membersEnabled: boolean;
   licence: string;
   plan: string;
+  modules?: ModuleManager;
 }
+
+const moduleStore = new SettingsStore();
 
 let giveawayTimer: ReturnType<typeof setInterval> | null = null;
 const prefixCache = new Map<string, string>();
@@ -214,10 +222,14 @@ async function antiraidState(botId: string, guildId: string): Promise<AntiraidSt
 }
 
 async function saveAntiraid(botId: string, guildId: string, state: AntiraidState): Promise<void> {
+  const where = { guildId_moduleId: { guildId, moduleId: botId + ':antiraid' } };
+  // On fusionne : le module antiraid stocke d'autres réglages (action, rôle, liste de confiance...).
+  const row = await (prisma as any).moduleSettings.findUnique({ where }).catch(() => null);
+  const merged = { ...((row?.settings ?? {}) as Record<string, unknown>), ...state };
   await (prisma as any).moduleSettings.upsert({
-    where: { guildId_moduleId: { guildId, moduleId: botId + ':antiraid' } },
-    update: { settings: state as any },
-    create: { guildId, moduleId: botId + ':antiraid', enabled: true, settings: state as any },
+    where,
+    update: { settings: merged as any },
+    create: { guildId, moduleId: botId + ':antiraid', enabled: true, settings: merged as any },
   });
   antiraidCache.set(botId + ':' + guildId, { state, at: Date.now() });
 }
@@ -268,6 +280,7 @@ export class BotRunner {
       ready: b.client.isReady(),
       startedAt: b.startedAt,
       prefixEnabled: b.prefixEnabled,
+      membersEnabled: b.membersEnabled,
       pingMs: Math.round(b.client.ws.ping),
       licence: b.licence,
       plan: b.plan,
@@ -486,15 +499,41 @@ export class BotRunner {
     return b.client.guilds.cache.map((g) => ({ id: g.id, name: g.name, members: g.memberCount }));
   }
 
-  private buildClient(withContent: boolean) {
+  private buildClient(flags: { content: boolean; members: boolean }) {
     const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages];
-    if (withContent) intents.push(GatewayIntentBits.MessageContent);
+    if (flags.content) intents.push(GatewayIntentBits.MessageContent);
+    // Sans cet intent, Discord n'envoie jamais les arrivées/départs : accueil, autorôle et anti-raid restent muets.
+    if (flags.members) intents.push(GatewayIntentBits.GuildMembers);
     return new Client({ intents });
+  }
+
+  private moduleManifests: ModuleManifest[] = [];
+  private manifestsLoaded = false;
+
+  /** Découvre les modules une seule fois pour tous les bots du processus. */
+  private async ensureManifests() {
+    if (this.manifestsLoaded) return;
+    this.manifestsLoaded = true;
+    try {
+      this.moduleManifests = await discoverModules(process.env.MODULES_DIR || './modules', this.logger);
+    } catch (err) {
+      this.logger.error('Decouverte des modules impossible', { error: String(err) });
+    }
   }
 
   private attach(bot: RunningBot) {
     const { client } = bot;
     const self = this;
+
+    // Modules : un gestionnaire par bot. Une erreur de module est isolee et ne touche pas le reste.
+    const modules = new ModuleManager(client, moduleStore, self.logger, undefined, {
+      botId: bot.id,
+      reserved: (name) => REGISTRY.has(name),
+    });
+    modules.register(self.moduleManifests);
+    modules.bindEvents();
+    client.on(Events.InteractionCreate, (i) => { void modules.handleInteraction(i); });
+    bot.modules = modules;
 
     const onReady = async (c: Client<true>) => {
       self.logger.info('Bot pret', { id: bot.id, tag: c.user.tag });
@@ -506,7 +545,7 @@ export class BotRunner {
         }).catch(() => {});
       }
       try {
-        const all = SLASH_JSON as unknown[];
+        const all = [...(SLASH_JSON as unknown[]), ...modules.commandsJson()];
         const global = all.slice(0, 100);
         const rest = all.slice(100);
         await c.application.commands.set(global as never);
@@ -556,7 +595,7 @@ export class BotRunner {
         await onJoin(bot.id, bot.name, guild, publicUrl);
       } catch { /* base indisponible : le balayage reprendra */ }
       try {
-        await guild.commands.set((SLASH_JSON as unknown[]).slice(100) as never);
+        await guild.commands.set([...(SLASH_JSON as unknown[]), ...(bot.modules?.commandsJson() ?? [])].slice(100) as never);
       } catch { /* slash de serveur indisponibles */ }
     });
 
@@ -571,24 +610,7 @@ export class BotRunner {
     }, 300000);
 
     client.on(Events.GuildMemberAdd, async (member) => {
-      void (async () => {
-        const raid = await antiraidState(bot.id, member.guild.id);
-        if (!raid.enabled) return;
-        const key = member.guild.id;
-        const now = Date.now();
-        const joins = (joinTracker.get(key) ?? []).filter((t) => now - t < 60000);
-        joins.push(now);
-        joinTracker.set(key, joins);
-        if (joins.length === raid.joinsPerMinute) {
-          const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } }).catch(() => null);
-          const ch = cfg?.logChannelId ? member.guild.channels.cache.get(cfg.logChannelId) : null;
-          if (ch && ch.isTextBased()) {
-            await ch.send({ embeds: [toEmbed({ title: 'Alerte raid', description: joins.length + ' arrivees en moins d une minute. Verifie les nouveaux comptes et monte le niveau de verification du serveur.', footer: 'Antiraid' })] }).catch(() => {});
-          }
-          void (prisma as any).botEvent.create({ data: { botId: bot.id, kind: 'antiraid', message: joins.length + ' arrivees en 60 s sur ' + member.guild.name } }).catch(() => {});
-          joinTracker.set(key, []);
-        }
-      })();
+      // Detection de raid : geree par le module « antiraid » (modules/antiraid).
 
       try {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
@@ -1417,8 +1439,8 @@ export class BotRunner {
     return { member, role: args[1], value: args.slice(1).join(' ') || undefined, number: Number.isFinite(number) ? number : undefined };
   }
 
-  private async attempt(token: string, withContent: boolean): Promise<{ client: Client; info: { tag: string; guilds: number } }> {
-    const client = this.buildClient(withContent);
+  private async attempt(token: string, flags: { content: boolean; members: boolean }): Promise<{ client: Client; info: { tag: string; guilds: number } }> {
+    const client = this.buildClient(flags);
     const ready = new Promise<{ tag: string; guilds: number }>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("Discord n'a pas repondu en 20 s")), 20000);
       client.once(Events.ClientReady, (c) => {
@@ -1520,21 +1542,34 @@ export class BotRunner {
     // La version affichee partout (panneau, /api/state, /health) suit la release reelle.
     if (row && row.version !== VERSION) await prisma.bot.update({ where: { id }, data: { version: VERSION } }).catch(() => {});
 
-    let prefixEnabled = true;
-    let result: { client: Client; info: { tag: string; guilds: number } };
-    try {
-      result = await this.attempt(token, true);
-    } catch (err) {
-      if (/disallowed intents|gateway ferme 4014/i.test(String(err))) {
-        this.logger.warn('Intent Message Content refuse : commandes prefixe desactivees', { id });
-        prefixEnabled = false;
-        result = await this.attempt(token, false);
-      } else {
+    // Les intents « Message Content » et « Server Members » sont a activer dans le portail Discord.
+    // S'ils manquent, on retombe sur une combinaison plus modeste plutot que de ne pas demarrer.
+    const tiers = [
+      { content: true, members: true },
+      { content: true, members: false },
+      { content: false, members: true },
+      { content: false, members: false },
+    ];
+    let result: { client: Client; info: { tag: string; guilds: number } } | undefined;
+    let flags = tiers[tiers.length - 1]!;
+    for (let i = 0; i < tiers.length; i++) {
+      try {
+        result = await this.attempt(token, tiers[i]!);
+        flags = tiers[i]!;
+        break;
+      } catch (err) {
+        if (i < tiers.length - 1 && /disallowed intents|gateway ferme 4014/i.test(String(err))) continue;
         throw err;
       }
     }
+    if (!result) throw new Error('connexion impossible');
+    const prefixEnabled = flags.content;
+    const membersEnabled = flags.members;
+    if (!prefixEnabled) this.logger.warn('Intent Message Content refuse : commandes prefixe desactivees', { id });
+    if (!membersEnabled) this.logger.warn('Intent Server Members refuse : accueil, autorole et antiraid inactifs', { id });
 
-    const bot: RunningBot = { id, name, client: result.client, startedAt: Date.now(), prefixEnabled, licence, plan };
+    await this.ensureManifests();
+    const bot: RunningBot = { id, name, client: result.client, startedAt: Date.now(), prefixEnabled, membersEnabled, licence, plan };
     this.running.set(id, bot);
     this.attach(bot);
     if (!prefixEnabled) await this.warnIntents(bot).catch(() => {});
