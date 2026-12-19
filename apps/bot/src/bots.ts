@@ -67,6 +67,41 @@ async function saveAutomodRules(botId: string, guildId: string, rules: AutomodRu
   ruleCache.set(botId + ':' + guildId, { rules, at: Date.now() });
 }
 
+export interface LevelsConfig { min: number; max: number }
+const DEFAULT_LEVELS: LevelsConfig = { min: 5, max: 15 };
+const levelsCache = new Map<string, { cfg: LevelsConfig; at: number }>();
+
+function normalizeLevels(raw: unknown): LevelsConfig {
+  const r = (raw ?? {}) as Partial<LevelsConfig>;
+  const min = typeof r.min === 'number' ? Math.max(1, Math.min(100, r.min)) : DEFAULT_LEVELS.min;
+  const max = typeof r.max === 'number' ? Math.max(min, Math.min(100, r.max)) : Math.max(min, DEFAULT_LEVELS.max);
+  return { min, max };
+}
+
+async function levelsConfig(botId: string, guildId: string): Promise<LevelsConfig> {
+  const key = botId + ':' + guildId;
+  const hit = levelsCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.cfg;
+  try {
+    const row = await (prisma as any).moduleSettings.findUnique({ where: { guildId_moduleId: { guildId, moduleId: botId + ':levels' } } });
+    const cfg = normalizeLevels(row?.settings);
+    levelsCache.set(key, { cfg, at: Date.now() });
+    return cfg;
+  } catch {
+    return DEFAULT_LEVELS;
+  }
+}
+
+async function saveLevelsConfig(botId: string, guildId: string, cfg: LevelsConfig): Promise<void> {
+  const clean = normalizeLevels(cfg);
+  await (prisma as any).moduleSettings.upsert({
+    where: { guildId_moduleId: { guildId, moduleId: botId + ':levels' } },
+    update: { settings: clean as any },
+    create: { guildId, moduleId: botId + ':levels', enabled: true, settings: clean as any },
+  });
+  levelsCache.set(botId + ':' + guildId, { cfg: clean, at: Date.now() });
+}
+
 export type JournalKind = 'messages' | 'members' | 'salons' | 'moderation';
 
 export interface JournalFlags {
@@ -566,7 +601,8 @@ export class BotRunner {
         }
       }
       if (msg.guild && !msg.author.bot && (await moduleOn(bot.id, msg.guild.id, 'niveaux'))) {
-        const gain = 5 + Math.floor(Math.random() * 11);
+        const lv = await levelsConfig(bot.id, msg.guild.id);
+        const gain = lv.min + Math.floor(Math.random() * (lv.max - lv.min + 1));
         const key = { botId_guildId_userId: { botId: bot.id, guildId: msg.guild.id, userId: msg.author.id } };
         void prisma.level.upsert({
           where: key,
@@ -859,6 +895,31 @@ export class BotRunner {
         if (payload) await i.update(payload).catch(() => {});
         return;
       }
+      if (i.isButton() && (i.customId === 'cfg:nv:min' || i.customId === 'cfg:nv:max') && i.guild) {
+        const lv = await levelsConfig(bot.id, i.guild.id);
+        const isMin = i.customId === 'cfg:nv:min';
+        const modal = new ModalBuilder().setCustomId(isMin ? 'cfg:nv:min_modal' : 'cfg:nv:max_modal').setTitle(isMin ? 'Gain XP minimum' : 'Gain XP maximum');
+        modal.addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId('value').setLabel('XP par message (1 a 100)').setStyle(TextInputStyle.Short).setMaxLength(3).setValue(String(isMin ? lv.min : lv.max)),
+          ),
+        );
+        await i.showModal(modal).catch(() => {});
+        return;
+      }
+      if (i.isModalSubmit() && (i.customId === 'cfg:nv:min_modal' || i.customId === 'cfg:nv:max_modal') && i.guild) {
+        const lv = await levelsConfig(bot.id, i.guild.id);
+        const n = Number(i.fields.getTextInputValue('value').replace(/[^0-9]/g, ''));
+        if (!Number.isFinite(n) || n < 1) {
+          await i.reply({ content: 'Valeur invalide.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        const next = i.customId === 'cfg:nv:min_modal' ? { ...lv, min: n } : { ...lv, max: n };
+        await saveLevelsConfig(bot.id, i.guild.id, next).catch(() => {});
+        const payload = await self.cfgPayload(bot, i.guild, 'niveaux').catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
       if (i.isButton() && i.customId.startsWith('cfg:lg:') && i.guild) {
         const kind = i.customId.slice('cfg:lg:'.length) as JournalKind;
         if (kind === 'messages' || kind === 'members' || kind === 'salons' || kind === 'moderation') {
@@ -1137,6 +1198,7 @@ export class BotRunner {
       automodRules: await automodRules(bot.id, guild.id),
       antiraid: await antiraidState(bot.id, guild.id),
       logFlags: await journalFlags(bot.id, guild.id),
+      xp: await levelsConfig(bot.id, guild.id),
     };
     return buildConfig(state, rubric);
   }
