@@ -1148,14 +1148,14 @@ const FR_WORDS: Array<[RegExp, string]> = [
 /** Nettoie un texte affiché : accents français, espaces, ponctuation. */
 export function polishFr(text: string): string {
   let t = String(text ?? '').replace(/\s+/g, ' ').trim();
-  for (const [re, rep] of FR_WORDS) t = t.replace(re, (m) => (m[0] === m[0].toUpperCase() && m[0] !== m[0].toLowerCase() ? rep[0].toUpperCase() + rep.slice(1) : rep));
+  for (const [re, rep] of FR_WORDS) t = t.replace(re, (m) => (m.charAt(0) === m.charAt(0).toUpperCase() && m.charAt(0) !== m.charAt(0).toLowerCase() ? rep[0].toUpperCase() + rep.slice(1) : rep));
   return t.replace(/\.\.\.$/, '…');
 }
 
 /** Met une majuscule initiale à un titre ou un nom de champ, sans toucher aux sigles. */
 function capFirst(text: string): string {
   const t = polishFr(text).replace(/:$/, '');
-  return t ? t[0].toUpperCase() + t.slice(1) : t;
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
 }
 
 export function toEmbed(spec: EmbedSpec, color = 0x2f62f0): EmbedBuilder {
