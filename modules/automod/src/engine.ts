@@ -27,6 +27,35 @@ export function normalize(text: string): string {
     .toLowerCase();
 }
 
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const wordCache = new Map<string, RegExp | null>();
+
+/**
+ * Cherche un mot interdit dans un texte déjà normalisé (sans accents, en minuscules).
+ * Par défaut c'est un MOT ENTIER (un pluriel en « s » ou « x » est toléré) : « con »
+ * ne bloque donc pas « contact ». Un « * » final accepte n'importe quelle suite : « arnaq* ».
+ */
+export function matchesWord(flatText: string, rawWord: string): boolean {
+  let re = wordCache.get(rawWord);
+  if (re === undefined) {
+    let needle = normalize(rawWord).trim().replace(/\s+/g, ' ');
+    const prefix = needle.endsWith('*');
+    if (prefix) needle = needle.slice(0, -1).trim();
+    if (!needle) re = null;
+    else {
+      const body = escapeRegex(needle).replace(/ /g, '\\s+');
+      const tail = prefix ? '' : '[sx]?(?![\\p{L}\\p{N}])';
+      re = new RegExp('(?<![\\p{L}\\p{N}])' + body + tail, 'u');
+    }
+    if (wordCache.size > 500) wordCache.clear();
+    wordCache.set(rawWord, re);
+  }
+  return re ? re.test(flatText) : false;
+}
+
 /** Pourcentage de lettres en majuscules (0 si le message n'a aucune lettre). */
 export function capsRatio(text: string): number {
   const letters = text.match(/\p{L}/gu) ?? [];
@@ -46,8 +75,7 @@ export function checkMessage(content: string, mentions: number, rules: AutomodRu
   if (rules.bannedWords.length) {
     const flat = normalize(text);
     for (const word of rules.bannedWords) {
-      const needle = normalize(word).trim();
-      if (needle && flat.includes(needle)) return { rule: 'mot', reason: 'mot interdit « ' + word + ' »' };
+      if (matchesWord(flat, word)) return { rule: 'mot', reason: 'mot interdit « ' + word + ' »' };
     }
   }
 

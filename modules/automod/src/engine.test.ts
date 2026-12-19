@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RepeatTracker, capsRatio, checkMessage, normalize, type AutomodRules } from './engine';
+import { RepeatTracker, capsRatio, checkMessage, matchesWord, normalize, type AutomodRules } from './engine';
 
 const base: AutomodRules = {
   blockInvites: true,
@@ -94,5 +94,38 @@ describe('RepeatTracker', () => {
     expect(t.hit('a', 'x', 1)).toBe(1);
     t.prune(5_000);
     expect(t.hit('a', 'x', 5_001)).toBe(1);
+  });
+});
+
+describe('mots interdits : mots entiers', () => {
+  const flat = (t: string) => normalize(t);
+
+  it('ne bloque pas un mot qui en contient un autre', () => {
+    expect(matchesWord(flat('Voici mon contact'), 'con')).toBe(false);
+    expect(matchesWord(flat('un classique'), 'ass')).toBe(false);
+  });
+  it('bloque le mot seul, avec ponctuation ou pluriel', () => {
+    expect(matchesWord(flat('quel con!'), 'con')).toBe(true);
+    expect(matchesWord(flat('des cons'), 'con')).toBe(true);
+    expect(matchesWord(flat('Arnaques en vue'), 'arnaque')).toBe(true);
+  });
+  it('ignore accents et majuscules', () => {
+    expect(matchesWord(flat('une ARNAQUÉE'), 'arnaquee')).toBe(true);
+  });
+  it('accepte une expression de plusieurs mots', () => {
+    expect(matchesWord(flat('du  crypto   gratuit ici'), 'crypto gratuit')).toBe(true);
+  });
+  it('le joker * accepte toute suite', () => {
+    expect(matchesWord(flat('arnaqueur'), 'arnaq*')).toBe(true);
+    expect(matchesWord(flat('bonjour'), 'arnaq*')).toBe(false);
+  });
+  it('un mot vide ou réduit à * ne bloque rien', () => {
+    expect(matchesWord(flat('bonjour'), '   ')).toBe(false);
+    expect(matchesWord(flat('bonjour'), '*')).toBe(false);
+  });
+  it('les caractères spéciaux sont cherchés tels quels, sans casser la recherche', () => {
+    expect(matchesWord(flat('a (b) c'), '(b')).toBe(true);
+    expect(matchesWord(flat('c++ est un langage'), 'c++')).toBe(true);
+    expect(matchesWord(flat('bonjour'), '(b')).toBe(false);
   });
 });
