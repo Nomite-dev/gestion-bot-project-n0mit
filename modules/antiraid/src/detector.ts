@@ -44,7 +44,88 @@ export class RaidState {
     return true;
   }
 
+  /** Temps restant en millisecondes (0 si le mode raid est inactif). */
+  remaining(key: string, now = Date.now()): number {
+    const end = this.until.get(key);
+    if (end === undefined) return 0;
+    if (end <= now) {
+      this.until.delete(key);
+      return 0;
+    }
+    return end - now;
+  }
+
   end(key: string) {
     this.until.delete(key);
   }
+}
+
+export type RuleKind = 'joins' | 'channels' | 'roles' | 'webhooks';
+export type RaidAction = 'alert' | 'quarantine' | 'timeout' | 'kick';
+export type Urgency = 'calme' | 'vigilance' | 'alerte' | 'critique';
+
+export const ACTION_LABELS: Record<RaidAction, string> = {
+  alert: 'alerte seule',
+  quarantine: 'quarantaine',
+  timeout: 'exclusion temporaire',
+  kick: 'expulsion',
+};
+
+export const RULE_LABELS: Record<RuleKind, string> = {
+  joins: 'arrivées massives',
+  channels: 'suppressions de salons',
+  roles: 'suppressions de rôles',
+  webhooks: 'suppressions de webhooks',
+};
+
+export interface Assessment {
+  hit: boolean;
+  urgency: Urgency;
+  count: number;
+  limit: number;
+  ratio: number;
+}
+
+/**
+ * Évalue une rafale par rapport à son seuil.
+ * - en dessous de 75 % du seuil : calme (aucun faux positif possible) ;
+ * - de 75 % à 99 % : vigilance (simple signal, aucune sanction) ;
+ * - au seuil : alerte (règle déclenchée) ;
+ * - à deux fois le seuil : critique (urgence, mesure graduée renforcée).
+ */
+export function assess(count: number, limit: number): Assessment {
+  const safeLimit = Math.max(1, Math.floor(limit));
+  const safeCount = Math.max(0, Math.floor(count));
+  const ratio = safeCount / safeLimit;
+  let urgency: Urgency = 'calme';
+  if (ratio >= 2) urgency = 'critique';
+  else if (ratio >= 1) urgency = 'alerte';
+  else if (ratio >= 0.75) urgency = 'vigilance';
+  return { hit: safeCount >= safeLimit, urgency, count: safeCount, limit: safeLimit, ratio };
+}
+
+/** Action graduée : en urgence critique, la sanction configurée monte d'un cran. */
+export function escalate(action: RaidAction, urgency: Urgency): RaidAction {
+  if (urgency !== 'critique') return action;
+  if (action === 'quarantine') return 'timeout';
+  if (action === 'timeout') return 'kick';
+  return action;
+}
+
+/**
+ * Action réellement appliquée. Sans rôle de quarantaine configuré, la quarantaine
+ * retombe sur une simple alerte : jamais de sanction automatique incomplète.
+ */
+export function effectiveAction(configured: RaidAction, urgency: Urgency, opts: { hasQuarantineRole: boolean }): RaidAction {
+  const action = escalate(configured, urgency);
+  if (action === 'quarantine' && !opts.hasQuarantineRole) return 'alert';
+  return action;
+}
+
+/** Indique si une cible doit être épargnée (bot, propriétaire, membre de confiance). */
+export function isExempt(target: { id: string; isBot?: boolean }, opts: { ownerId?: string; botId?: string; whitelist: string[] }): boolean {
+  if (target.isBot) return true;
+  if (opts.botId && target.id === opts.botId) return true;
+  if (opts.ownerId && target.id === opts.ownerId) return true;
+  return opts.whitelist.includes(target.id);
 }

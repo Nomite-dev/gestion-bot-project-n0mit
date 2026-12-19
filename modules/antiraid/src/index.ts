@@ -9,11 +9,11 @@ import {
   type GuildMember,
 } from 'discord.js';
 import { z } from 'zod';
-import { RaidState, SlidingCounter } from './detector';
+import { ACTION_LABELS, RaidState, SlidingCounter, assess, effectiveAction, isExempt } from './detector';
 
 /**
- * Réglages. Les clés `enabled` et `joinsPerMinute` sont celles que le panneau
- * `!config` écrivait déjà : les serveurs existants gardent leur configuration.
+ * Réglages par serveur. Les clés historiques (enabled, joinsPerMinute) restent
+ * compatibles avec ce que le panneau `!config` écrivait déjà.
  */
 const settingsSchema = z.object({
   enabled: z.boolean().default(false),
@@ -23,6 +23,10 @@ const settingsSchema = z.object({
   raidMinutes: z.number().min(1).max(120).default(10),
   nukeEnabled: z.boolean().default(false),
   nukeLimit: z.number().min(2).max(20).default(3),
+  webhookLimit: z.number().min(2).max(20).default(3),
+  ruleChannels: z.boolean().default(true),
+  ruleRoles: z.boolean().default(true),
+  ruleWebhooks: z.boolean().default(true),
   whitelist: z.array(z.string()).default([]),
 });
 type Settings = z.infer<typeof settingsSchema>;
@@ -44,6 +48,7 @@ setInterval(() => {
   }
 }, 120_000).unref();
 
+/** Clé isolée par bot ET par serveur : aucun compteur partagé entre deux guildes. */
 const key = (ctx: ModuleContext, guildId: string) => `${ctx.botId}:${guildId}`;
 
 async function alert(ctx: ModuleContext, guild: Guild, title: string, description: string) {
@@ -52,7 +57,7 @@ async function alert(ctx: ModuleContext, guild: Guild, title: string, descriptio
     .catch(() => null);
   const ch = cfg?.logChannelId ? guild.channels.cache.get(cfg.logChannelId) : null;
   if (ch && ch.isTextBased() && 'send' in ch) {
-    const embed = new EmbedBuilder().setColor(0xd93f3f).setTitle(title).setDescription(description).setFooter({ text: 'Antiraid' });
+    const embed = new EmbedBuilder().setColor(0xd93f3f).setTitle(title).setDescription(description).setFooter({ text: 'AntiRaid' }).setTimestamp();
     await ch.send({ embeds: [embed] }).catch(() => {});
   }
   await prisma.botEvent
@@ -60,18 +65,30 @@ async function alert(ctx: ModuleContext, guild: Guild, title: string, descriptio
     .catch(() => {});
 }
 
-async function applyAction(ctx: ModuleContext, member: GuildMember, s: Settings) {
+/**
+ * Applique l'action graduée à un membre. Ne sanctionne jamais un bot, le
+ * propriétaire ou un membre de confiance ; sans rôle de quarantaine, retombe
+ * sur une alerte. Renvoie un libellé lisible de ce qui a été fait.
+ */
+async function applyAction(ctx: ModuleContext, member: GuildMember, s: Settings, urgency: 'calme' | 'vigilance' | 'alerte' | 'critique'): Promise<string> {
+  if (isExempt({ id: member.id, isBot: member.user.bot }, { ownerId: member.guild.ownerId, botId: ctx.client.user?.id, whitelist: s.whitelist })) {
+    return 'membre protégé';
+  }
+  const act = effectiveAction(s.action, urgency, { hasQuarantineRole: Boolean(s.quarantineRoleId) });
+  if (act === 'alert') return ACTION_LABELS.alert;
   try {
-    if (s.whitelist.includes(member.id)) return;
-    if (s.action === 'quarantine' && s.quarantineRoleId) {
-      await member.roles.add(s.quarantineRoleId, 'Antiraid : quarantaine');
-    } else if (s.action === 'timeout') {
-      await member.timeout(s.raidMinutes * 60_000, 'Antiraid : exclusion temporaire');
-    } else if (s.action === 'kick') {
-      await member.kick('Antiraid : expulsion pendant un raid');
+    if (act === 'quarantine' && s.quarantineRoleId) {
+      await member.roles.add(s.quarantineRoleId, 'AntiRaid : quarantaine');
+    } else if (act === 'timeout') {
+      await member.timeout(s.raidMinutes * 60_000, 'AntiRaid : exclusion temporaire');
+    } else if (act === 'kick') {
+      await member.kick('AntiRaid : expulsion pendant un raid');
     }
+    ctx.logger.info('Action AntiRaid appliquée', { member: member.id, action: act, urgency });
+    return ACTION_LABELS[act];
   } catch (err) {
-    ctx.logger.warn('Action antiraid impossible (permissions ou hiérarchie)', { member: member.id, error: String(err) });
+    ctx.logger.warn('Action AntiRaid impossible (permissions ou hiérarchie)', { member: member.id, error: String(err) });
+    return 'échec (permissions ou hiérarchie)';
   }
 }
 
@@ -79,6 +96,7 @@ const onJoin: EventDefinition<'guildMemberAdd'> = {
   event: 'guildMemberAdd',
   async execute(ctx, member) {
     const s = await ctx.getSettings<Settings>(member.guild.id);
+    // Aucune règle active : aucune sanction, aucun comptage.
     if (!s.enabled || member.user.bot) return;
 
     const k = key(ctx, member.guild.id);
@@ -87,63 +105,119 @@ const onJoin: EventDefinition<'guildMemberAdd'> = {
     recent.set(k, list.slice(-50));
 
     const count = joins.hit(k);
-    if (!raids.active(k) && count >= s.joinsPerMinute) {
+    const verdict = assess(count, s.joinsPerMinute);
+    if (!raids.active(k) && verdict.hit) {
       raids.start(k, s.raidMinutes * 60_000);
       joins.reset(k);
-      const actionLabel = { alert: 'alerte seule', quarantine: 'quarantaine', timeout: 'exclusion temporaire', kick: 'expulsion' }[s.action];
+      const label = ACTION_LABELS[effectiveAction(s.action, verdict.urgency, { hasQuarantineRole: Boolean(s.quarantineRoleId) })];
       await alert(
         ctx,
         member.guild,
-        'Raid détecté',
-        `${count} arrivées en moins d'une minute. Mode raid actif ${s.raidMinutes} min, réaction : ${actionLabel}.\n` +
-          'Utilise `/antiraid lever` pour le terminer, et pense à monter le niveau de vérification du serveur.',
+        verdict.urgency === 'critique' ? 'Raid critique détecté' : 'Raid détecté',
+        `${count} arrivées en moins d'une minute (seuil ${s.joinsPerMinute}, urgence : ${verdict.urgency}). Mode raid actif ${s.raidMinutes} min, réaction : ${label}.` +
+          '\nUtilise `/antiraid lever` pour le terminer, et pense à monter le niveau de vérification du serveur.',
       );
-      for (const x of recent.get(k) ?? []) await applyAction(ctx, x.member, s);
+      const results = new Map<string, number>();
+      for (const x of recent.get(k) ?? []) {
+        const done = await applyAction(ctx, x.member, s, verdict.urgency);
+        results.set(done, (results.get(done) ?? 0) + 1);
+      }
+      ctx.logger.info('Raid traité', { guild: member.guild.id, count, urgency: verdict.urgency, actions: Object.fromEntries(results) });
       return;
     }
-    if (raids.active(k)) await applyAction(ctx, member, s);
+    if (raids.active(k)) await applyAction(ctx, member, s, 'alerte');
   },
 };
 
-/** Anti-saccage : trop de salons ou de rôles supprimés par la même personne en une minute. */
-async function onDestruction(ctx: ModuleContext, guild: Guild, type: AuditLogEvent, what: string) {
+type DestructionKind = 'channels' | 'roles' | 'webhooks';
+
+/** Anti-saccage : suppressions en série de salons, rôles ou webhooks par la même personne. */
+async function handleDestructor(ctx: ModuleContext, guild: Guild, who: string, kind: DestructionKind, what: string) {
   const s = await ctx.getSettings<Settings>(guild.id);
   if (!s.nukeEnabled) return;
+  const ruleActive = kind === 'channels' ? s.ruleChannels : kind === 'roles' ? s.ruleRoles : s.ruleWebhooks;
+  if (!ruleActive) return;
+  const limit = kind === 'webhooks' ? s.webhookLimit : s.nukeLimit;
+  if (isExempt({ id: who }, { ownerId: guild.ownerId, botId: ctx.client.user?.id, whitelist: s.whitelist })) return;
 
+  const k = `${key(ctx, guild.id)}:${who}:${kind}`;
+  const count = nukes.hit(k);
+  const verdict = assess(count, limit);
+  if (!verdict.hit) return;
+  nukes.reset(k);
+
+  let result = 'membre introuvable ou non sanctionnable (hiérarchie ou permissions)';
+  const member = await guild.members.fetch(who).catch(() => null);
+  if (member?.manageable) {
+    const reason = 'AntiRaid : suppressions en série';
+    try {
+      await member.roles.set([], reason);
+      result = 'tous ses rôles ont été retirés';
+      if (verdict.urgency === 'critique') {
+        await member.timeout(s.raidMinutes * 60_000, reason).catch(() => {});
+        result += ` et exclusion temporaire de ${s.raidMinutes} min`;
+      }
+    } catch (err) {
+      ctx.logger.warn('Sanction anti-saccage impossible', { member: who, error: String(err) });
+    }
+  }
+  await alert(
+    ctx,
+    guild,
+    verdict.urgency === 'critique' ? 'Saccage critique détecté' : 'Saccage détecté',
+    `<@${who}> a supprimé ${count} ${what} en moins d'une minute (seuil ${limit}, urgence : ${verdict.urgency}) : ${result}.`,
+  );
+  ctx.logger.info('Saccage traité', { guild: guild.id, who, kind, count, urgency: verdict.urgency });
+}
+
+async function onDestruction(ctx: ModuleContext, guild: Guild, type: AuditLogEvent, kind: DestructionKind, what: string) {
   const logs = await guild.fetchAuditLogs({ type, limit: 1 }).catch(() => null);
   const entry = logs?.entries.first();
   if (!entry?.executorId || Date.now() - entry.createdTimestamp > 5_000) return;
+  await handleDestructor(ctx, guild, entry.executorId, kind, what);
+}
 
-  const who = entry.executorId;
-  if (who === ctx.client.user?.id || who === guild.ownerId || s.whitelist.includes(who)) return;
+/** Les suppressions de webhooks n'ont pas d'événement gateway : on lit les logs d'audit toutes les 30 s. */
+const webhookSeen = new Map<string, number>();
+const pollers = new Map<string, ReturnType<typeof setInterval>>();
 
-  const k = `${key(ctx, guild.id)}:${who}`;
-  const count = nukes.hit(k);
-  if (count < s.nukeLimit) return;
-  nukes.reset(k);
-
-  let result = 'impossible de le sanctionner (introuvable ou hiérarchie)';
-  const member = await guild.members.fetch(who).catch(() => null);
-  if (member?.manageable) {
-    result = await member.roles
-      .set([], 'Antisaccage : suppressions en série')
-      .then(() => 'tous ses rôles ont été retirés')
-      .catch(() => result);
+async function pollWebhookAudit(ctx: ModuleContext) {
+  for (const guild of ctx.client.guilds.cache.values()) {
+    const k = key(ctx, guild.id);
+    const since = webhookSeen.get(k);
+    if (since === undefined) {
+      webhookSeen.set(k, Date.now());
+      continue;
+    }
+    const s = await ctx.getSettings<Settings>(guild.id);
+    if (!s.nukeEnabled || !s.ruleWebhooks) continue;
+    const logs = await guild.fetchAuditLogs({ type: AuditLogEvent.WebhookDelete, limit: 25 }).catch(() => null);
+    if (!logs) continue;
+    let max = since;
+    const entries = [...logs.entries.values()]
+      .filter((e) => e.createdTimestamp > since)
+      .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+    for (const e of entries) {
+      if (e.createdTimestamp > max) max = e.createdTimestamp;
+      if (e.executorId && Date.now() - e.createdTimestamp < 120_000) {
+        await handleDestructor(ctx, guild, e.executorId, 'webhooks', 'webhooks');
+      }
+    }
+    webhookSeen.set(k, max);
   }
-  await alert(ctx, guild, 'Saccage détecté', `<@${who}> a supprimé ${count} ${what} en moins d'une minute : ${result}.`);
 }
 
 const onChannelDelete: EventDefinition<'channelDelete'> = {
   event: 'channelDelete',
   async execute(ctx, channel) {
-    if ('guild' in channel) await onDestruction(ctx, channel.guild, AuditLogEvent.ChannelDelete, 'salons');
+    if ('guild' in channel) await onDestruction(ctx, channel.guild, AuditLogEvent.ChannelDelete, 'channels', 'salons');
   },
 };
 
 const onRoleDelete: EventDefinition<'roleDelete'> = {
   event: 'roleDelete',
   async execute(ctx, role) {
-    await onDestruction(ctx, role.guild, AuditLogEvent.RoleDelete, 'rôles');
+    await onDestruction(ctx, role.guild, AuditLogEvent.RoleDelete, 'roles', 'rôles');
   },
 };
 
@@ -189,7 +263,8 @@ const command = {
         .setName('saccage')
         .setDescription('Active ou désactive la protection contre les suppressions en série')
         .addBooleanOption((o) => o.setName('actif').setDescription('Oui pour activer').setRequired(true))
-        .addIntegerOption((o) => o.setName('limite').setDescription('Suppressions par minute avant sanction (2 à 20)').setMinValue(2).setMaxValue(20)),
+        .addIntegerOption((o) => o.setName('limite').setDescription('Suppressions par minute avant sanction (2 à 20)').setMinValue(2).setMaxValue(20))
+        .addBooleanOption((o) => o.setName('webhooks').setDescription('Activer ou désactiver la règle webhooks')),
     )
     .addSubcommand((s) =>
       s
@@ -213,14 +288,15 @@ const command = {
     let message = '';
 
     if (sub === 'statut') {
+      const rest = Math.ceil(raids.remaining(k) / 60_000);
       const embed = new EmbedBuilder()
         .setColor(0x2f62f0)
-        .setTitle('Antiraid')
+        .setTitle('AntiRaid')
         .addFields(
           { name: 'Détection de raid', value: s.enabled ? `activée, seuil ${s.joinsPerMinute} arrivées/min` : 'désactivée', inline: true },
-          { name: 'Réaction', value: s.action + (s.action === 'quarantine' ? (s.quarantineRoleId ? ` (<@&${s.quarantineRoleId}>)` : ' (rôle manquant !)') : ''), inline: true },
-          { name: 'Mode raid', value: raids.active(k) ? 'en cours' : 'inactif', inline: true },
-          { name: 'Anti-saccage', value: s.nukeEnabled ? `activé, limite ${s.nukeLimit}/min` : 'désactivé', inline: true },
+          { name: 'Réaction', value: ACTION_LABELS[s.action] + (s.action === 'quarantine' ? (s.quarantineRoleId ? ` (<@&${s.quarantineRoleId}>)` : ' (rôle manquant : alerte seule)') : ''), inline: true },
+          { name: 'Mode raid', value: raids.active(k) ? `en cours (${rest} min restantes)` : 'inactif', inline: true },
+          { name: 'Anti-saccage', value: s.nukeEnabled ? `activé, seuil ${s.nukeLimit}/min — salons ${s.ruleChannels ? 'oui' : 'non'}, rôles ${s.ruleRoles ? 'oui' : 'non'}, webhooks ${s.ruleWebhooks ? `oui (${s.webhookLimit}/min)` : 'non'}` : 'désactivé', inline: false },
           { name: 'Membres de confiance', value: s.whitelist.length ? s.whitelist.map((id) => `<@${id}>`).join(', ') : 'aucun' },
         );
       await interaction.reply({ embeds: [embed], ephemeral: true });
@@ -238,18 +314,19 @@ const command = {
       patch = { joinsPerMinute: n };
       message = `Seuil réglé sur ${n} arrivées par minute.`;
     } else if (sub === 'action') {
-      const type = interaction.options.getString('type', true);
+      const type = interaction.options.getString('type', true) as 'alert' | 'quarantine' | 'timeout' | 'kick';
       const role = interaction.options.getRole('role');
       if (type === 'quarantine' && !role && !s.quarantineRoleId) {
         await interaction.reply({ content: 'Choisis aussi le rôle de quarantaine (option « role »).', ephemeral: true });
         return;
       }
       patch = { action: type, ...(role ? { quarantineRoleId: role.id } : {}) };
-      message = `Réaction réglée sur « ${type} ».`;
+      message = `Réaction réglée sur « ${ACTION_LABELS[type]} ».`;
     } else if (sub === 'saccage') {
       const actif = interaction.options.getBoolean('actif', true);
       const limite = interaction.options.getInteger('limite');
-      patch = { nukeEnabled: actif, ...(limite ? { nukeLimit: limite } : {}) };
+      const webhooks = interaction.options.getBoolean('webhooks');
+      patch = { nukeEnabled: actif, ...(limite ? { nukeLimit: limite } : {}), ...(webhooks !== null ? { ruleWebhooks: webhooks } : {}) };
       message = actif ? 'Protection anti-saccage activée. Le bot a besoin de « Voir les logs du serveur » et de « Gérer les rôles ».' : 'Protection anti-saccage désactivée.';
     } else if (sub === 'confiance') {
       const user = interaction.options.getUser('membre', true);
@@ -258,7 +335,7 @@ const command = {
       if (ajouter) list.add(user.id);
       else list.delete(user.id);
       patch = { whitelist: [...list] };
-      message = ajouter ? `<@${user.id}> est maintenant de confiance.` : `<@${user.id}> n’est plus de confiance.`;
+      message = ajouter ? `<${user.id}> est maintenant de confiance.` : `<${user.id}> n’est plus de confiance.`;
     }
 
     if (patch) {
@@ -274,9 +351,18 @@ const command = {
 export default defineModule({
   id: 'antiraid',
   name: 'Antiraid',
-  version: '1.0.0',
+  version: '1.1.0',
   settingsSchema,
   permissions: ['antiraid.manage'],
   commands: [command],
   events: [onJoin as EventDefinition, onChannelDelete as EventDefinition, onRoleDelete as EventDefinition],
+  setup(ctx) {
+    const id = ctx.botId;
+    if (pollers.has(id)) return;
+    const timer = setInterval(() => {
+      void pollWebhookAudit(ctx).catch((err) => ctx.logger.warn('Audit webhooks impossible', { error: String(err) }));
+    }, 30_000);
+    timer.unref?.();
+    pollers.set(id, timer);
+  },
 });

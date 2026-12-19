@@ -1119,6 +1119,36 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ManageRoles,
     run: async () => ({ title: 'Menu de rôles', description: 'Utilise /rolemenu pour publier le menu dans ce salon.' }),
   },
+  {
+    name: 'raid',
+    alias: ['anti-raid', 'antiraid-statut'],
+    category: CAT.admin,
+    description: "Affiche l'état de la protection AntiRaid du serveur.",
+    permission: PermissionFlagsBits.ManageGuild,
+    run: async (ctx) => {
+      if (!ctx.guild) return { title: 'AntiRaid', description: 'Commande réservée à un serveur.' };
+      const row = await prisma.moduleSettings
+        .findUnique({ where: { guildId_moduleId: { guildId: ctx.guild.id, moduleId: ctx.botId + ':antiraid' } } })
+        .catch(() => null);
+      const s = (row?.settings ?? {}) as Record<string, unknown>;
+      const enabled = s.enabled === true;
+      const seuil = typeof s.joinsPerMinute === 'number' ? s.joinsPerMinute : 8;
+      const action = typeof s.action === 'string' ? s.action : 'alert';
+      const labels: Record<string, string> = { alert: 'alerte seule', quarantine: 'quarantaine', timeout: 'exclusion temporaire', kick: 'expulsion' };
+      const nuke = s.nukeEnabled === true;
+      const limite = typeof s.nukeLimit === 'number' ? s.nukeLimit : 3;
+      return {
+        title: 'AntiRaid',
+        description: enabled ? 'Protection contre les raids activée.' : 'Protection contre les raids désactivée.',
+        fields: [
+          { name: 'Détection de raid', value: enabled ? seuil + ' arrivées par minute' : 'désactivée', inline: true },
+          { name: 'Réaction', value: labels[action] ?? action, inline: true },
+          { name: 'Anti-saccage', value: nuke ? 'activé, seuil ' + limite + ' par minute' : 'désactivé', inline: true },
+          { name: 'Réglage complet', value: 'Utilise /antiraid statut pour la configuration détaillée.' },
+        ],
+      };
+    },
+  },
 ];
 
 for (const extra of EXTRA_PACKS) {
