@@ -39,6 +39,7 @@ export interface ConfigState {
   modules: Record<string, boolean>;
   automodRules: AutomodRulesView;
   antiraid: AntiraidView;
+  logFlags: { messages: boolean; members: boolean; salons: boolean; moderation: boolean };
 }
 
 export const CONFIG_RUBRICS = [
@@ -78,9 +79,20 @@ export function buildConfig(state: ConfigState, rubric = 'prefixe') {
     components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:role:auto').setPlaceholder('Role automatique a l arrivee').setMinValues(0).setMaxValues(1)));
     components.push(row(new ButtonBuilder().setCustomId('cfg:btn:welcometext').setLabel('Modifier le texte d accueil').setStyle(ButtonStyle.Secondary)));
   } else if (chosen.id === 'logs') {
+    const lf = state.logFlags;
     lines.push('Salon de journal : ' + (state.logChannelId ? '<#' + state.logChannelId + '>' : '**non defini**'));
-    lines.push('Recoit arrivees, departs, messages supprimes et modifies.');
+    lines.push('');
+    lines.push((lf.members ? '🟢' : '🔴') + '  Arrivees et departs');
+    lines.push((lf.messages ? '🟢' : '🔴') + '  Messages supprimes et modifies');
+    lines.push((lf.salons ? '🟢' : '🔴') + '  Salons et roles crees ou supprimes');
+    lines.push((lf.moderation ? '🟢' : '🔴') + '  Sanctions et actions de moderation');
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Choisir le salon de journal').setMinValues(0).setMaxValues(1)));
+    components.push(row(
+      new ButtonBuilder().setCustomId('cfg:lg:members').setLabel('Membres').setStyle(lf.members ? ButtonStyle.Primary : ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('cfg:lg:messages').setLabel('Messages').setStyle(lf.messages ? ButtonStyle.Primary : ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('cfg:lg:salons').setLabel('Salons').setStyle(lf.salons ? ButtonStyle.Primary : ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('cfg:lg:moderation').setLabel('Moderation').setStyle(lf.moderation ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    ));
   } else if (chosen.id === 'automod') {
     const r = state.automodRules;
     lines.push('Automod : ' + (state.automod ? '**actif**' : '**coupe**'));
