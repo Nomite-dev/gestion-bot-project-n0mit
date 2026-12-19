@@ -10,18 +10,18 @@ export interface CategoryMeta {
 
 /** Ordre d affichage et libelles des familles de commandes. */
 export const CATEGORIES: CategoryMeta[] = [
-  { name: 'Moderation', label: 'Moderation', emoji: '🛡️', order: 1, description: 'Sanctions, purges, verrouillages, mode lent' },
-  { name: 'Administration', label: 'Administration', emoji: '⚙️', order: 2, description: 'Roles, salons, permissions, prefixe' },
-  { name: 'Membres', label: 'Membres', emoji: '👥', order: 3, description: 'Profils, avatars, roles des membres' },
-  { name: 'Serveur', label: 'Serveur', emoji: '🏠', order: 4, description: 'Statistiques et details du serveur' },
-  { name: 'Accueil', label: 'Bienvenue et departs', emoji: '👋', order: 5, description: 'Message d accueil, autorole, journal' },
-  { name: 'Automod', label: 'Automod et anti-spam', emoji: '🤖', order: 6, description: 'Invitations, spam, liens' },
-  { name: 'Tickets', label: 'Tickets', emoji: '🎫', order: 7, description: 'Assistance et formulaires' },
-  { name: 'Tirages', label: 'Tirages', emoji: '🎉', order: 8, description: 'Giveaways et evenements' },
-  { name: 'Activite', label: 'Activite et classements', emoji: '📊', order: 9, description: 'Niveaux, XP, statistiques' },
-  { name: 'Outils', label: 'Outils', emoji: '🧰', order: 10, description: 'Texte, calculs, conversions' },
-  { name: 'Jeux', label: 'Jeux', emoji: '🎲', order: 11, description: 'Des, blagues, citations, defis' },
-  { name: 'Owner', label: 'Proprietaire', emoji: '🔑', order: 12, description: 'Licence, plan et reglages du bot' },
+  { name: 'Moderation', label: 'Modération', emoji: '🛡️', order: 1, description: 'Sanctions, purges, verrouillages, mode lent' },
+  { name: 'Administration', label: 'Administration', emoji: '⚙️', order: 2, description: 'Rôles, salons, permissions, préfixe' },
+  { name: 'Membres', label: 'Membres', emoji: '👥', order: 3, description: 'Profils, avatars, rôles des membres' },
+  { name: 'Serveur', label: 'Serveur', emoji: '🏠', order: 4, description: 'Statistiques et détails du serveur' },
+  { name: 'Accueil', label: 'Accueil et départs', emoji: '👋', order: 5, description: 'Message d\'accueil, autorôle, journal' },
+  { name: 'Automod', label: 'Automod et anti-spam', emoji: '🤖', order: 6, description: 'Invitations, spam, liens, mots interdits' },
+  { name: 'Tickets', label: 'Tickets et assistance', emoji: '🎫', order: 7, description: 'Tickets, modmail, formulaires' },
+  { name: 'Tirages', label: 'Tirages et événements', emoji: '🎉', order: 8, description: 'Giveaways et événements' },
+  { name: 'Activite', label: 'Activité et classements', emoji: '📊', order: 9, description: 'Niveaux, XP, statistiques' },
+  { name: 'Outils', label: 'Outils', emoji: '🧰', order: 10, description: 'Conversions, texte, calculs, références' },
+  { name: 'Jeux', label: 'Jeux et fun', emoji: '🎲', order: 11, description: 'Dés, blagues, citations, défis' },
+  { name: 'Owner', label: 'Propriétaire', emoji: '🔑', order: 12, description: 'Licence, plan et réglages du bot' },
 ];
 
 export const CATEGORY_ALIAS: Record<string, string> = {
