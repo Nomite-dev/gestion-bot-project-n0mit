@@ -1,4 +1,5 @@
 import { defineModule, type ModuleContext } from '@nomite/core';
+import { normalizeLocale, translate } from '@nomite/core';
 import { prisma, sanctionEvents } from '@nomite/database';
 import {
   EmbedBuilder,
@@ -72,6 +73,15 @@ function botPermissionSet(guild: Guild, ladder: Step[]): Set<StepPermission> | n
 
 const permissionList = (permissions: StepPermission[]) => permissions.map((p) => `« ${PERMISSION_LABEL[p]} »`).join(', ');
 
+async function guildLocale(ctx: ModuleContext, guildId: string): Promise<'fr' | 'en'> {
+  try {
+    const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } }, select: { locale: true } });
+    return normalizeLocale(cfg?.locale);
+  } catch {
+    return 'fr';
+  }
+}
+
 async function notify(ctx: ModuleContext, guildId: string, description: string) {
   const guild = ctx.client.guilds.cache.get(guildId);
   if (!guild) {
@@ -79,9 +89,11 @@ async function notify(ctx: ModuleContext, guildId: string, description: string) 
     return;
   }
   let logChannelId: string | null = null;
+  let locale: 'fr' | 'en' = 'fr';
   try {
     const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } } });
     logChannelId = cfg?.logChannelId ?? null;
+    locale = normalizeLocale(cfg?.locale);
   } catch (err) {
     ctx.logger.warn('Sanction automatique : configuration du serveur illisible', { guildId, error: String(err) });
     return;
@@ -91,7 +103,7 @@ async function notify(ctx: ModuleContext, guildId: string, description: string) 
     ctx.logger.debug('Sanction automatique : salon de journal non configuré ou introuvable', { guildId, channelId: logChannelId });
     return;
   }
-  const embed = new EmbedBuilder().setColor(0xe0a800).setTitle('Sanction automatique').setDescription(description).setFooter({ text: 'Paliers' });
+  const embed = new EmbedBuilder().setColor(0xe0a800).setTitle(translate(locale, 'sanctions.auto.title')).setDescription(description).setFooter({ text: translate(locale, 'sanctions.auto.footer') });
   try {
     await ch.send({ embeds: [embed] });
   } catch (err) {
@@ -185,8 +197,8 @@ async function escalate(ctx: ModuleContext, row: SanctionRow) {
   await notify(ctx, row.guildId, `<@${row.userId}> : ` + escalationMessage(step, { applied, recorded, why }));
 }
 
-const permissionError = (interaction: ChatInputCommandInteraction, what: string) =>
-  interaction.reply({ content: `Il faut la permission « ${what} ».`, ephemeral: true });
+const permissionError = (interaction: ChatInputCommandInteraction, what: string, locale: 'fr' | 'en' = 'fr') =>
+  interaction.reply({ content: translate(locale, 'sanctions.permission.missing', { permission: what }), ephemeral: true });
 
 const dossiers = {
   data: new SlashCommandBuilder()
@@ -209,8 +221,9 @@ const dossiers = {
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
     const guild = interaction.guild;
+    const locale = guild ? await guildLocale(ctx, guild.id) : 'fr';
     if (!guild || !interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) {
-      await permissionError(interaction, PERMISSION_LABEL.ModerateMembers);
+      await permissionError(interaction, PERMISSION_LABEL.ModerateMembers, locale);
       return;
     }
     const sub = interaction.options.getSubcommand();
@@ -223,7 +236,7 @@ const dossiers = {
         prisma.sanction.groupBy({ by: ['type'], where, _count: { _all: true } }),
       ]);
       if (!rows.length) {
-        await interaction.reply({ content: `Le dossier de <@${user.id}> est vide.`, ephemeral: true });
+        await interaction.reply({ content: translate(locale, 'sanctions.record.empty', { user: '<@' + user.id + '>' }), ephemeral: true });
         return;
       }
       const summary = groups.map((g) => `${g.type} : ${g._count._all}`).join(' · ');
@@ -232,7 +245,7 @@ const dossiers = {
       );
       const embed = new EmbedBuilder()
         .setColor(0x2f62f0)
-        .setTitle(`Dossier de ${user.username}`)
+        .setTitle(translate(locale, 'sanctions.record.title', { user: user.username }))
         .setDescription(`${summary}\n\n${lines.join('\n')}`.slice(0, 4000))
         .setFooter({ text: rows.length === 15 ? '15 dernières sanctions affichées' : 'Dossier complet' });
       await interaction.reply({ embeds: [embed], ephemeral: true });
@@ -243,7 +256,7 @@ const dossiers = {
     const candidates = await prisma.sanction.findMany({ where: { botId: ctx.botId, guildId: guild.id }, orderBy: { createdAt: 'desc' }, take: 500, select: { id: true, userId: true, type: true } });
     const hit = findByShortId(candidates, wanted);
     if (!hit) {
-      await interaction.reply({ content: 'Aucune sanction unique ne correspond à cet identifiant.', ephemeral: true });
+      await interaction.reply({ content: translate(locale, 'sanctions.record.not_found'), ephemeral: true });
       return;
     }
     await prisma.sanction.delete({ where: { id: hit.id } });
@@ -252,7 +265,7 @@ const dossiers = {
       .catch((err) =>
         ctx.logger.warn('Retrait de sanction non inscrit au journal d’audit', { guildId: guild.id, sanction: hit.id, error: String(err) }),
       );
-    await interaction.reply({ content: `Sanction « ${hit.type} » de <@${hit.userId}> retirée du dossier.`, ephemeral: true });
+    await interaction.reply({ content: translate(locale, 'sanctions.record.removed', { type: hit.type, user: '<@' + hit.userId + '>' }), ephemeral: true });
   },
 };
 
@@ -298,8 +311,9 @@ const escalade = {
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
     const guild = interaction.guild;
+    const locale = guild ? await guildLocale(ctx, guild.id) : 'fr';
     if (!guild || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-      await permissionError(interaction, 'Gérer le serveur');
+      await permissionError(interaction, 'Gérer le serveur', locale);
       return;
     }
     const s = await ctx.getSettings<Settings>(guild.id);
@@ -311,7 +325,7 @@ const escalade = {
     if (sub === 'statut') {
       const embed = new EmbedBuilder()
         .setColor(0x2f62f0)
-        .setTitle('Sanctions automatiques')
+        .setTitle(translate(locale, 'sanctions.auto.status_title'))
         .addFields(
           { name: 'État', value: s.enabled ? 'activées' : 'désactivées', inline: true },
           { name: 'Avertissements comptés', value: s.windowDays ? `ceux des ${s.windowDays} derniers jours` : 'tous', inline: true },

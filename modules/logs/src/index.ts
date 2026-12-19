@@ -1,4 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/core';
+import { normalizeLocale, translate } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import {
   AuditLogEvent,
@@ -30,6 +31,7 @@ type Settings = z.infer<typeof settingsSchema>;
 
 interface Gate extends LogGate {
   at: number;
+  locale: 'fr' | 'en';
 }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -75,6 +77,7 @@ async function gate(ctx: ModuleContext, guildId: string): Promise<Gate | null> {
       moderation: raw.moderation !== false,
     },
     logChannelId: cfgRes.value?.logChannelId ?? null,
+    locale: normalizeLocale(cfgRes.value?.locale),
     at: Date.now(),
   };
   gates.set(key, g);
@@ -140,7 +143,7 @@ async function log(
   }
 
   try {
-    await channel.send({ embeds: [embed.setFooter({ text: 'Journal' }).setTimestamp()] });
+    await channel.send({ embeds: [embed.setFooter({ text: translate(g.locale, 'logs.footer') }).setTimestamp()] });
     return 'sent';
   } catch (err) {
     ctx.logger.error('Journal : échec de l’envoi du message', {
@@ -183,12 +186,13 @@ const onMemberUpdate: EventDefinition<'guildMemberUpdate'> = {
   event: 'guildMemberUpdate',
   async execute(ctx, before, after) {
     if (before.partial || after.user.bot) return;
+    const locale = (await gate(ctx, after.guild.id))?.locale ?? 'fr';
     const lines: string[] = [];
 
     const roles = diffSets(before.roles.cache.keys(), after.roles.cache.keys());
-    if (roles.added.length) lines.push('Rôles ajoutés : ' + roles.added.map((r) => `<@&${r}>`).join(', '));
-    if (roles.removed.length) lines.push('Rôles retirés : ' + roles.removed.map((r) => `<@&${r}>`).join(', '));
-    if (before.nickname !== after.nickname) lines.push('Pseudo : ' + change(before.nickname, after.nickname));
+    if (roles.added.length) lines.push(translate(locale, 'logs.member.roles_added') + ' ' + roles.added.map((r) => `<@&${r}>`).join(', '));
+    if (roles.removed.length) lines.push(translate(locale, 'logs.member.roles_removed') + ' ' + roles.removed.map((r) => `<@&${r}>`).join(', '));
+    if (before.nickname !== after.nickname) lines.push(translate(locale, 'logs.member.nickname') + ' ' + change(before.nickname, after.nickname));
 
     const timeout = timeoutChange(
       before.communicationDisabledUntilTimestamp,
@@ -197,7 +201,7 @@ const onMemberUpdate: EventDefinition<'guildMemberUpdate'> = {
     if (timeout) lines.push(timeout);
 
     if (!lines.length) return;
-    await log(ctx, after.guild, 'members', box('Membre modifié', `<@${after.id}> (${after.user.username})\n` + lines.join('\n')));
+    await log(ctx, after.guild, 'members', box(translate(locale, 'logs.member.updated'), `<@${after.id}> (${after.user.username})\n` + lines.join('\n')));
   },
 };
 
@@ -206,8 +210,10 @@ const onBanAdd: EventDefinition<'guildBanAdd'> = {
   async execute(ctx, ban) {
     const who = await executorOf(ctx, ban.guild, AuditLogEvent.MemberBanAdd, ban.user.id);
     if (who?.id === ctx.client.user?.id) return; // le bot journalise déjà ses propres sanctions
-    const by = who?.id ? `\nPar : <@${who.id}>` : '';
-    await log(ctx, ban.guild, 'moderation', box('Bannissement', `${ban.user.username} (<@${ban.user.id}>)${by}\nRaison : ${clip(who?.reason ?? ban.reason, 200)}`, 0xd93f3f));
+    const locale = (await gate(ctx, ban.guild.id))?.locale ?? 'fr';
+    const by = who?.id ? '\n' + translate(locale, 'logs.ban.by') + ' <@' + who.id + '>' : '';
+    const reason = translate(locale, 'logs.ban.reason') + ' ' + clip(who?.reason ?? ban.reason, 200);
+    await log(ctx, ban.guild, 'moderation', box(translate(locale, 'logs.ban.added'), `${ban.user.username} (<@${ban.user.id}>)${by}\n${reason}`, 0xd93f3f));
   },
 };
 
@@ -216,8 +222,9 @@ const onBanRemove: EventDefinition<'guildBanRemove'> = {
   async execute(ctx, ban) {
     const who = await executorOf(ctx, ban.guild, AuditLogEvent.MemberBanRemove, ban.user.id);
     if (who?.id === ctx.client.user?.id) return;
-    const by = who?.id ? `\nPar : <@${who.id}>` : '';
-    await log(ctx, ban.guild, 'moderation', box('Débannissement', `${ban.user.username} (<@${ban.user.id}>)${by}`, 0x2e9e5b));
+    const locale = (await gate(ctx, ban.guild.id))?.locale ?? 'fr';
+    const by = who?.id ? '\n' + translate(locale, 'logs.ban.by') + ' <@' + who.id + '>' : '';
+    await log(ctx, ban.guild, 'moderation', box(translate(locale, 'logs.ban.removed'), `${ban.user.username} (<@${ban.user.id}>)${by}`, 0x2e9e5b));
   },
 };
 
@@ -226,7 +233,8 @@ const onBulkDelete: EventDefinition<'messageDeleteBulk'> = {
   async execute(ctx, messages, channel) {
     const s = await settingsOf(ctx, channel.guild.id);
     if (!s) return;
-    await log(ctx, channel.guild, 'messages', box('Suppression en masse', `${messages.size} messages supprimés dans <#${channel.id}>.`, 0xe0a800), {
+    const locale = (await gate(ctx, channel.guild.id))?.locale ?? 'fr';
+    await log(ctx, channel.guild, 'messages', box(translate(locale, 'logs.bulk_deleted'), translate(locale, 'logs.bulk_deleted_desc', { count: messages.size, channel: '<#' + channel.id + '>' }), 0xe0a800), {
       channels: [channel.id],
       ignoredChannels: s.ignoredChannels,
     });

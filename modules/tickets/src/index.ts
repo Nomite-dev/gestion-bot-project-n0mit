@@ -1,4 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/sdk';
+import { normalizeLocale, translate } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import {
   ChannelType,
@@ -20,6 +21,15 @@ const settingsSchema = z.object({
 });
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+async function guildLocale(ctx: ModuleContext, guildId: string): Promise<'fr' | 'en'> {
+  try {
+    const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } }, select: { locale: true } });
+    return normalizeLocale(cfg?.locale);
+  } catch {
+    return 'fr';
+  }
+}
 
 async function audit(ctx: ModuleContext, actorId: string, action: string, guildId: string, details: Record<string, unknown>) {
   await prisma.auditLog
@@ -64,25 +74,26 @@ const command = {
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
     const guild = interaction.guild;
     if (!guild) {
-      await interaction.reply({ content: 'Commande réservée à un serveur.', ephemeral: true });
+      await interaction.reply({ content: translate('fr', 'tickets.only_guild'), ephemeral: true });
       return;
     }
+    const locale = await guildLocale(ctx, guild.id);
     const sub = interaction.options.getSubcommand();
     const s = await ctx.getSettings<TicketSettings>(guild.id);
 
     if (sub === 'configurer') {
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-        await interaction.reply({ content: 'Il faut la permission « Gérer le serveur ».', ephemeral: true });
+        await interaction.reply({ content: translate(locale, 'tickets.permission.manage_guild'), ephemeral: true });
         return;
       }
       const category = interaction.options.getChannel('categorie');
       const archive = interaction.options.getChannel('archive');
       if (category && category.type !== ChannelType.GuildCategory) {
-        await interaction.reply({ content: 'La catégorie des tickets doit être une catégorie Discord.', ephemeral: true });
+        await interaction.reply({ content: translate(locale, 'tickets.config.bad_category'), ephemeral: true });
         return;
       }
       if (archive && archive.type !== ChannelType.GuildCategory) {
-        await interaction.reply({ content: 'L’archive des tickets doit être une catégorie Discord.', ephemeral: true });
+        await interaction.reply({ content: translate(locale, 'tickets.config.bad_archive'), ephemeral: true });
         return;
       }
       const role = interaction.options.getRole('role-staff');
@@ -93,14 +104,18 @@ const command = {
       if (role) patch.supportRoleId = role.id;
       if (max !== null) patch.maxOpenPerUser = max;
       if (!Object.keys(patch).length) {
-        await interaction.reply({ content: 'Choisis au moins une option à modifier.', ephemeral: true });
+        await interaction.reply({ content: translate(locale, 'tickets.config.no_change'), ephemeral: true });
         return;
       }
       await ctx.setSettings(guild.id, patch);
       await audit(ctx, interaction.user.id, 'tickets.configurer', guild.id, patch);
       const next = await ctx.getSettings<TicketSettings>(guild.id);
       await interaction.reply({
-        content: `Tickets configurés : catégorie ${next.categoryId ? '<#' + next.categoryId + '>' : 'aucune'}, staff ${next.supportRoleId ? '<@&' + next.supportRoleId + '>' : 'non défini'}, maximum ${next.maxOpenPerUser} par membre.`,
+        content: translate(locale, 'tickets.config.saved', {
+          category: next.categoryId ? '<#' + next.categoryId + '>' : translate(locale, 'tickets.status.unset_category'),
+          staff: next.supportRoleId ? '<@&' + next.supportRoleId + '>' : translate(locale, 'tickets.status.unset_staff'),
+          max: next.maxOpenPerUser ?? 1,
+        }),
         ephemeral: true,
       });
       return;
@@ -113,13 +128,13 @@ const command = {
       ]);
       const embed = new EmbedBuilder()
         .setColor(0x2f62f0)
-        .setTitle('Tickets')
+        .setTitle(translate(locale, 'tickets.status.title'))
         .addFields(
-          { name: 'Ouverts', value: String(open), inline: true },
-          { name: 'Fermés', value: String(closed), inline: true },
-          { name: 'Maximum par membre', value: String(s.maxOpenPerUser), inline: true },
-          { name: 'Catégorie', value: s.categoryId ? '<#' + s.categoryId + '>' : 'non définie', inline: true },
-          { name: 'Rôle staff', value: s.supportRoleId ? '<@&' + s.supportRoleId + '>' : 'non défini', inline: true },
+          { name: translate(locale, 'tickets.status.open'), value: String(open), inline: true },
+          { name: translate(locale, 'tickets.status.closed'), value: String(closed), inline: true },
+          { name: translate(locale, 'tickets.status.max'), value: String(s.maxOpenPerUser), inline: true },
+          { name: translate(locale, 'tickets.status.category'), value: s.categoryId ? '<#' + s.categoryId + '>' : translate(locale, 'tickets.status.unset_category'), inline: true },
+          { name: translate(locale, 'tickets.status.staff'), value: s.supportRoleId ? '<@&' + s.supportRoleId + '>' : translate(locale, 'tickets.status.unset_staff'), inline: true },
         );
       await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
@@ -130,7 +145,7 @@ const command = {
       const max = Math.max(1, Math.min(5, s.maxOpenPerUser ?? 1));
       const opened = await prisma.ticket.count({ where: { botId: ctx.botId, guildId: guild.id, userId, status: 'open' } });
       if (opened >= max) {
-        await interaction.reply({ content: `Tu as déjà ${opened} ticket(s) ouvert(s) (maximum ${max}). Ferme-le avant d’en ouvrir un autre.`, ephemeral: true });
+        await interaction.reply({ content: translate(locale, 'tickets.limit', { opened, max }), ephemeral: true });
         return;
       }
       const subject = cleanTicketSubject(interaction.options.getString('sujet'));
@@ -158,17 +173,17 @@ const command = {
           embeds: [
             new EmbedBuilder()
               .setColor(0x2f62f0)
-              .setTitle('Ticket ouvert')
+              .setTitle(translate(locale, 'tickets.open.title'))
               .setDescription(ticketWelcomeText({ userId, subject, supportRoleId: s.supportRoleId }))
               .setFooter({ text: 'Ticket ' + ticket.id.slice(-6) }),
           ],
         });
         await audit(ctx, userId, 'tickets.ouvrir', guild.id, { ticket: ticket.id, channelId: channel.id, subject });
-        await interaction.reply({ content: `Ticket ouvert dans <#${channel.id}>.`, ephemeral: true });
+        await interaction.reply({ content: translate(locale, 'tickets.opened', { channel: '<#' + channel.id + '>' }), ephemeral: true });
       } catch (err) {
         ctx.logger.error('Ouverture du ticket impossible', { guildId: guild.id, userId, error: errorText(err) });
         if (channel) await channel.delete('Échec de création du ticket').catch(() => {});
-        await interaction.reply({ content: 'Impossible d’ouvrir le ticket : permissions ou configuration à vérifier.', ephemeral: true });
+        await interaction.reply({ content: translate(locale, 'tickets.create_failed'), ephemeral: true });
       }
       return;
     }
@@ -177,7 +192,7 @@ const command = {
       where: { botId: ctx.botId, guildId: guild.id, channelId: interaction.channelId ?? '', status: 'open' },
     });
     if (!ticket) {
-      await interaction.reply({ content: 'Ce salon n’est pas un ticket ouvert.', ephemeral: true });
+      await interaction.reply({ content: translate(locale, 'tickets.not_open'), ephemeral: true });
       return;
     }
     const allowed = canCloseTicket({
@@ -188,7 +203,7 @@ const command = {
       actorRoleIds: await memberRoleIds(interaction),
     });
     if (!allowed) {
-      await interaction.reply({ content: 'Seul l’auteur du ticket ou le staff peut le fermer.', ephemeral: true });
+      await interaction.reply({ content: translate(locale, 'tickets.close_forbidden'), ephemeral: true });
       return;
     }
     const reason = interaction.options.getString('raison')?.trim() || 'Fermeture du ticket';
@@ -199,10 +214,10 @@ const command = {
         if (ch && 'setParent' in ch) await ch.setParent(s.archiveCategoryId, { lockPermissions: false }).catch((err) => ctx.logger.warn('Archive du ticket non déplacée', { error: errorText(err) }));
       }
       await audit(ctx, interaction.user.id, 'tickets.fermer', guild.id, { ticket: ticket.id, reason });
-      await interaction.reply({ content: `Ticket fermé (${ticketStatusLabel('closed')}) : ${reason}.`, ephemeral: true });
+      await interaction.reply({ content: translate(locale, 'tickets.closed_reply', { status: ticketStatusLabel('closed'), reason }), ephemeral: true });
     } catch (err) {
       ctx.logger.error('Fermeture du ticket impossible', { guildId: guild.id, ticket: ticket.id, error: errorText(err) });
-      await interaction.reply({ content: 'Impossible de fermer le ticket pour le moment.', ephemeral: true });
+      await interaction.reply({ content: translate(locale, 'tickets.close_failed'), ephemeral: true });
     }
   },
 };
