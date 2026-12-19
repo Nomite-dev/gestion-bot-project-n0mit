@@ -24,6 +24,14 @@ export const CATEGORIES: CategoryMeta[] = [
   { name: 'Owner', label: 'Proprietaire', emoji: '🔑', order: 12, description: 'Licence, plan et reglages du bot' },
 ];
 
+export const CATEGORY_ALIAS: Record<string, string> = {
+  Utilite: 'Outils',
+  Moderation: 'Moderation',
+  Administration: 'Administration',
+  Jeux: 'Jeux',
+  Owner: 'Owner',
+};
+
 export const CATEGORY_OF: Record<string, string> = {
   aide: 'Outils', ping: 'Outils', infos: 'Outils', uptime: 'Outils', horloge: 'Outils', calcul: 'Outils', invite: 'Outils',
   avatar: 'Membres', banniere: 'Membres', id: 'Membres', utilisateur: 'Membres', joinedat: 'Membres', userage: 'Membres', permissions: 'Membres',
@@ -69,7 +77,7 @@ export class CommandRegistry {
         this.duplicates.push(c.name);
         continue;
       }
-      const cat = CATEGORY_OF[c.name] ?? c.category;
+      const cat = CATEGORY_OF[c.name] ?? CATEGORY_ALIAS[c.category] ?? c.category;
       const cmd = cat === c.category ? c : { ...c, category: cat };
       this.byName.set(cmd.name, cmd);
       for (const a of cmd.alias ?? []) if (!this.byName.has(a) && !this.byAlias.has(a)) this.byAlias.set(a, cmd);
