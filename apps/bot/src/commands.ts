@@ -949,6 +949,15 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ManageGuild,
     run: async (ctx) => ({ title: 'Configuration', description: 'Utilise le menu interactif : /config ou !config.', footer: ctx.botName }),
   },
+
+  {
+    name: 'modpanel',
+    alias: ['sanctions', 'moderation'],
+    category: CAT.mod,
+    description: 'Ouvre le panneau de sanctions rapides.',
+    permission: PermissionFlagsBits.ModerateMembers,
+    run: async (ctx) => ({ title: 'Moderation', description: 'Utilise le panneau interactif : /modpanel ou !modpanel.', footer: ctx.botName }),
+  },
 ];
 
 export const REGISTRY = new CommandRegistry().register(COMMANDS);
