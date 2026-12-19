@@ -6,6 +6,7 @@ import {
   type GuildMember,
   type Message,
 } from 'discord.js';
+import { createHash } from 'node:crypto';
 import { prisma } from '@nomite/database';
 import { PACKS } from './packs';
 import { CommandRegistry } from './registry';
@@ -959,6 +960,107 @@ export const COMMANDS: Command[] = [
     run: async (ctx) => ({ title: 'Moderation', description: 'Utilise le panneau interactif : /modpanel ou !modpanel.', footer: ctx.botName }),
   },
 
+  {
+    name: 'base64',
+    category: CAT.util,
+    description: 'Encode un texte en base64.',
+    options: [{ name: 'texte', description: 'Texte a encoder', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const text = target?.value || ctx.args.join(' ');
+      if (!text) return { title: 'Texte manquant' };
+      const out = Buffer.from(text, 'utf8').toString('base64');
+      return { title: 'Base64', description: out.slice(0, 1800) };
+    },
+  },
+  {
+    name: 'unbase64',
+    alias: ['debase64'],
+    category: CAT.util,
+    description: 'Decode un texte base64.',
+    options: [{ name: 'texte', description: 'Texte encode', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const text = (target?.value || ctx.args.join(' ')).trim();
+      if (!text) return { title: 'Texte manquant' };
+      const out = Buffer.from(text, 'base64').toString('utf8');
+      if (!out || out.indexOf('\uFFFD') >= 0) return { title: 'Base64 invalide' };
+      return { title: 'Texte decode', description: out.slice(0, 1800) };
+    },
+  },
+  {
+    name: 'sha256',
+    alias: ['hash'],
+    category: CAT.util,
+    description: 'Empreinte SHA-256 d un texte.',
+    options: [{ name: 'texte', description: 'Texte a hacher', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const text = target?.value || ctx.args.join(' ');
+      if (!text) return { title: 'Texte manquant' };
+      const out = createHash('sha256').update(text, 'utf8').digest('hex');
+      return { title: 'SHA-256', description: out };
+    },
+  },
+  {
+    name: 'timestamp',
+    alias: ['horodatage'],
+    category: CAT.util,
+    description: 'Convertit une date ou un horodatage.',
+    options: [{ name: 'texte', description: 'Date lisible ou nombre epoch', type: 'string', required: true }],
+    run: async (ctx, target) => {
+      const raw = (target?.value || ctx.args.join(' ')).trim();
+      if (!raw) return { title: 'Valeur manquante' };
+      const ms = /^[0-9]{9,13}$/.test(raw) ? (raw.length <= 10 ? Number(raw) * 1000 : Number(raw)) : Date.parse(raw);
+      if (!Number.isFinite(ms) || ms <= 0) return { title: 'Date non reconnue', description: 'Exemple : 2026-12-25 18:00 ou 1798000000' };
+      const sec = Math.floor(ms / 1000);
+      return {
+        title: 'Horodatage',
+        fields: [
+          { name: 'Discord', value: '<t:' + sec + ':F> (<t:' + sec + ':R>)' },
+          { name: 'Epoch', value: String(sec) },
+          { name: 'ISO', value: new Date(ms).toISOString() },
+        ],
+      };
+    },
+  },
+  {
+    name: 'permissions',
+    alias: ['perms'],
+    category: CAT.util,
+    description: 'Liste les permissions d un membre.',
+    options: [{ name: 'membre', description: 'Membre vise', type: 'member' }],
+    run: async (ctx, target) => {
+      const m = target?.member ?? ctx.member;
+      if (!m) return { title: 'Membre introuvable' };
+      const list = m.permissions.toArray();
+      return {
+        title: 'Permissions de ' + m.user.tag,
+        description: list.length ? list.slice(0, 40).join(', ') : 'Aucune permission notable.',
+        footer: list.length + ' permission(s)',
+      };
+    },
+  },
+  {
+    name: 'renommer',
+    alias: ['nick', 'surnom'],
+    category: CAT.util,
+    permission: PermissionFlagsBits.ManageNicknames,
+    description: 'Change le surnom d un membre.',
+    options: [
+      { name: 'membre', description: 'Membre vise', type: 'member', required: true },
+      { name: 'nom', description: 'Nouveau surnom', type: 'string', required: true },
+    ],
+    run: async (ctx, target) => {
+      const m = target?.member;
+      const nom = (target?.value || '').trim().slice(0, 32);
+      if (!m) return { title: 'Membre introuvable' };
+      if (!nom) return { title: 'Nom manquant' };
+      try {
+        await m.setNickname(nom);
+        return { title: 'Surnom change', description: m.user.tag + ' est maintenant ' + nom + '.' };
+      } catch {
+        return { title: 'Impossible', description: 'Le bot doit avoir Gerer les pseudonymes et un role superieur.' };
+      }
+    },
+  },
   {
     name: 'rolemenu',
     alias: ['rolesmenu', 'menu-role'],
