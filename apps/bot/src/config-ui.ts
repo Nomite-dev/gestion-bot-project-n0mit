@@ -33,6 +33,7 @@ export interface ConfigState {
   welcomeText: string | null;
   logChannelId: string | null;
   autoRoleId: string | null;
+  ticketCategoryId: string | null;
   tickets: number;
   giveaways: number;
   levels: number;
@@ -75,7 +76,7 @@ export function setupChecks(state: ConfigState): Check[] {
     { ok: state.automod, text: 'Automod : ' + (state.automod ? 'actif' : 'coupé') },
     { ok: state.antiraid.enabled, text: 'Antiraid : ' + (state.antiraid.enabled ? 'actif, seuil ' + state.antiraid.joinsPerMinute + ' par minute' : 'coupé') },
     { ok: actifs === total && total > 0, text: 'Modules : ' + actifs + ' sur ' + total + ' actifs' },
-    { ok: state.tickets >= 0 && !!state.logChannelId, text: 'Tickets : ' + state.tickets + ' ouvert' + (state.tickets > 1 ? 's' : '') },
+    { ok: !!state.ticketCategoryId, text: 'Catégorie des tickets : ' + (state.ticketCategoryId ? 'définie' : 'racine du serveur') },
   ];
 }
 
@@ -173,10 +174,12 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     )));
   } else if (chosen.id === 'tickets') {
     lines.push('Tickets ouverts : **' + state.tickets + '**');
+    lines.push('Catégorie des tickets : ' + (state.ticketCategoryId ? '<#' + state.ticketCategoryId + '>' : '**racine du serveur**'));
     lines.push('Ouverture : /ticket ou le bouton du panneau. Fermeture : /close, avec transcription dans le journal.');
     lines.push('Chaque ticket crée un salon privé, visible par son auteur et le staff.');
     if (!state.logChannelId) lines.push('');
     if (!state.logChannelId) lines.push('⚠️  Sans salon de journal, les transcriptions n’ont nulle part où aller.');
+    components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:ticketcat').setPlaceholder('Catégorie où ranger les tickets').setMinValues(0).setMaxValues(1)));
     components.push(row(new ButtonBuilder().setCustomId('cfg:btn:ticketpanel').setLabel('Publier le panneau de tickets ici').setStyle(ButtonStyle.Primary)));
   } else if (chosen.id === 'tirages') {
     lines.push('Tirages en cours : **' + state.giveaways + '**');

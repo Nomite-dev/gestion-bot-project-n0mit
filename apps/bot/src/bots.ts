@@ -72,6 +72,22 @@ async function saveAutomodRules(botId: string, guildId: string, rules: AutomodRu
   ruleCache.set(botId + ':' + guildId, { rules, at: Date.now() });
 }
 
+const ticketCache = new Map<string, { categoryId: string | null; at: number }>();
+
+/** Réglages du module tickets, stockés dans ModuleSettings pour éviter une migration. */
+async function ticketSettings(botId: string, guildId: string): Promise<{ categoryId: string | null }> {
+  const key = botId + ':' + guildId;
+  const hit = ticketCache.get(key);
+  if (hit && Date.now() - hit.at < 15000) return { categoryId: hit.categoryId };
+  const row = await (prisma as any).moduleSettings
+    .findUnique({ where: { guildId_moduleId: { guildId, moduleId: botId + ':tickets' } } })
+    .catch(() => null);
+  const raw = (row?.settings ?? {}) as Record<string, unknown>;
+  const categoryId = typeof raw.categoryId === 'string' && raw.categoryId ? raw.categoryId : null;
+  ticketCache.set(key, { categoryId, at: Date.now() });
+  return { categoryId };
+}
+
 export interface LevelsConfig { min: number; max: number }
 const DEFAULT_LEVELS: LevelsConfig = { min: 5, max: 15 };
 const levelsCache = new Map<string, { cfg: LevelsConfig; at: number }>();
@@ -815,8 +831,10 @@ export class BotRunner {
         }
         await i.deferReply({ ephemeral: true }).catch(() => {});
         const staff = i.guild.roles.cache.filter((r) => r.permissions.has(PermissionFlagsBits.ManageChannels) && !r.managed).map((r) => ({ id: r.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }));
+        const tcfg = await ticketSettings(bot.id, i.guild.id);
         const channel = await i.guild.channels.create({
           name: 'ticket-' + member.user.username.slice(0, 20),
+          parent: tcfg.categoryId ?? undefined,
           permissionOverwrites: [
             { id: i.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
             { id: member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
@@ -1166,6 +1184,22 @@ export class BotRunner {
         if (payload) await i.update(payload).catch(() => {});
         return;
       }
+      if (i.isChannelSelectMenu() && i.customId === 'cfg:ch:ticketcat' && i.guild) {
+        const chosen = i.values[0] ?? null;
+        const current = await (prisma as any).moduleSettings
+          .findUnique({ where: { guildId_moduleId: { guildId: i.guild.id, moduleId: bot.id + ':tickets' } } })
+          .catch(() => null);
+        const settings = { ...((current?.settings as Record<string, unknown>) ?? {}), categoryId: chosen };
+        await (prisma as any).moduleSettings.upsert({
+          where: { guildId_moduleId: { guildId: i.guild.id, moduleId: bot.id + ':tickets' } },
+          update: { settings },
+          create: { guildId: i.guild.id, moduleId: bot.id + ':tickets', settings },
+        }).catch(() => {});
+        ticketCache.delete(bot.id + ':' + i.guild.id);
+        const payload = await self.cfgPayload(bot, i.guild, 'tickets').catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
       if (i.isStringSelectMenu() && i.customId === 'cfg:rubric' && i.guild) {
         const payload = await self.cfgPayload(bot, i.guild, i.values[0]).catch(() => null);
         if (payload) await i.update(payload).catch(() => {});
@@ -1317,6 +1351,7 @@ export class BotRunner {
       welcomeText: cfg?.welcomeText ?? null,
       logChannelId: cfg?.logChannelId ?? null,
       autoRoleId: cfg?.autoRoleId ?? null,
+      ticketCategoryId: ((await ticketSettings(bot.id, guild.id)).categoryId ?? null) as string | null,
       tickets: await (prisma as any).ticket.count({ where: { botId: bot.id, guildId: guild.id, status: 'open' } }).catch(() => 0),
       giveaways: await (prisma as any).giveaway.count({ where: { botId: bot.id, guildId: guild.id, ended: false } }).catch(() => 0),
       levels: await (prisma as any).level.count({ where: { botId: bot.id, guildId: guild.id } }).catch(() => 0),
