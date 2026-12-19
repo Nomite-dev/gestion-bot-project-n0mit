@@ -467,9 +467,9 @@ export function startServer(opts: ServerOptions) {
           return send(res, 200, { owner: null });
         }
         const body = await readJson(req).catch(() => ({}));
-        const raw = String(body.discordId ?? '').replace(/[^0-9]/g, '');
+        const raw = String(body.discordId ?? url.searchParams.get('discordId') ?? '').replace(/[^0-9]/g, '');
         if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 à 20 chiffres de la personne' });
-        const tag = String(body.tag ?? '').trim().slice(0, 64) || null;
+        const tag = String(body.tag ?? url.searchParams.get('tag') ?? '').trim().slice(0, 64) || null;
         const owner = { discordId: raw, tag, at: Date.now() };
         await prisma.moduleSettings.upsert({
           where: { guildId_moduleId: { guildId: OWNER_SCOPE, moduleId: id } },
