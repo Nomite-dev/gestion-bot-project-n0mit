@@ -287,6 +287,20 @@ export class BotRunner {
     }));
   }
 
+  /** Modules réellement chargés par les gestionnaires des bots en ligne (lu par /health). */
+  loadedModules(): Array<{ id: string; version: string; cut: boolean }> {
+    const out: Array<{ id: string; version: string; cut: boolean }> = [];
+    const seen = new Set<string>();
+    for (const b of this.running.values()) {
+      for (const m of b.modules?.list() ?? []) {
+        if (seen.has(m.id)) continue;
+        seen.add(m.id);
+        out.push({ id: m.id, version: m.version, cut: m.cut });
+      }
+    }
+    return out;
+  }
+
   isRunning(id: string) {
     return this.running.has(id);
   }
