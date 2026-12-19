@@ -5,6 +5,7 @@ import { COMMANDS, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands
 import { buildHelp, searchHelp } from './help';
 import { CATEGORIES } from './registry';
 import { buildConfig, type ConfigState } from './config-ui';
+import { readTempRoles, writeTempRoles } from './temproles';
 
 interface RunningBot {
   id: string;
@@ -406,6 +407,29 @@ export class BotRunner {
     };
     if (client.isReady() && client.user) void onReady(client as Client<true>);
     else client.once(Events.ClientReady, onReady);
+
+    const sweepTempRoles = async () => {
+      try {
+        const items = await readTempRoles(bot.id);
+        if (!items.length) return;
+        const now = Date.now();
+        const keep: typeof items = [];
+        let changed = false;
+        for (const it of items) {
+          if (it.expiresAt > now) { keep.push(it); continue; }
+          changed = true;
+          const g = client.guilds.cache.get(it.guildId);
+          if (!g) continue;
+          const role = g.roles.cache.get(it.roleId);
+          if (!role) continue;
+          const member = await g.members.fetch(it.userId).catch(() => null);
+          if (member) await member.roles.remove(role, 'Role temporaire expire').catch(() => {});
+        }
+        if (changed) await writeTempRoles(bot.id, keep);
+      } catch { /* registre indisponible */ }
+    };
+    void sweepTempRoles();
+    setInterval(() => { void sweepTempRoles(); }, 120000);
 
     client.on(Events.GuildCreate, async (guild: Guild) => {
       try {
