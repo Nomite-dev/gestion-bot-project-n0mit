@@ -90,7 +90,7 @@ describe('SDK — dépendances', () => {
   });
 
   it('assertValidDependencies lève une erreur seulement si le graphe est invalide', () => {
-    expect(assertValidDependencies([mod('b', ['a']), mod('a')]).map((m) => m.id)).toEqual(['a', 'b']);
+    expect(assertValidDependencies([mod('bb', ['aa']), mod('aa')]).map((m) => m.id)).toEqual(['aa', 'bb']);
     expect(() => assertValidDependencies([mod('a', ['missing'])])).toThrow(ModuleContractError);
   });
 });
