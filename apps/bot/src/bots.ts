@@ -284,6 +284,20 @@ export class BotRunner {
       .map((r) => ({ id: r.id, name: r.name, members: r.members.size, color: r.hexColor }));
   }
 
+  async announce(botId: string, guildId: string, channelId: string, text: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new Error('bot hors ligne');
+    const guild = bot.client.guilds.cache.get(guildId);
+    if (!guild) throw new Error('serveur introuvable');
+    const ch = guild.channels.cache.get(channelId);
+    if (!ch || !ch.isTextBased() || !('send' in ch)) throw new Error('salon introuvable ou non textuel');
+    const clean = String(text ?? '').trim().slice(0, 1900);
+    if (!clean) throw new Error('message vide');
+    await (ch as any).send({ embeds: [toEmbed({ title: 'Annonce', description: clean, footer: guild.name })] });
+    void prisma.botEvent.create({ data: { botId, kind: 'admin', message: 'annonce publiee dans #' + ch.name } }).catch(() => {});
+    return { channel: '#' + ch.name };
+  }
+
   async setRole(botId: string, guildId: string, userId: string, roleId: string, action: 'add' | 'remove') {
     const bot = this.running.get(botId);
     if (!bot) throw new Error('bot hors ligne');
