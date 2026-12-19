@@ -1,5 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/sdk';
-import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type Message, type MessageReaction, type PartialMessageReaction, type TextChannel, type User } from 'discord.js';
+import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type Message, type MessageReaction, type PartialMessageReaction, type PartialUser, type TextChannel, type User } from 'discord.js';
 import { z } from 'zod';
 import { isPanelReactionMatch, normalizeRoleEmoji, rolePanelText, type RolePanelSettings } from './helpers';
 
@@ -13,7 +13,7 @@ const settingsSchema = z.object({
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-async function handleReaction(ctx: ModuleContext, reaction: MessageReaction | PartialMessageReaction, user: User, add: boolean) {
+async function handleReaction(ctx: ModuleContext, reaction: MessageReaction | PartialMessageReaction, user: User | PartialUser, add: boolean) {
   if (user.bot) return;
   const message = reaction.message as Message;
   const guild = message.guild;
