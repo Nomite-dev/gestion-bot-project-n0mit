@@ -42,7 +42,7 @@ export const CATEGORY_OF: Record<string, string> = {
   autorole: 'Accueil', bienvenue: 'Accueil',
   automod: 'Automod',
   ban: 'Moderation', kick: 'Moderation', mute: 'Moderation', unmute: 'Moderation', tempmute: 'Moderation', avertir: 'Moderation', avertissements: 'Moderation', clearwarns: 'Moderation', purge: 'Moderation', lock: 'Moderation', unlock: 'Moderation', slowmode: 'Moderation', unban: 'Moderation', banlist: 'Moderation', softban: 'Moderation',
-  roleadd: 'Administration', roledel: 'Administration', createrole: 'Administration', delrole: 'Administration', renamerole: 'Administration', rolecolor: 'Administration', rolehoist: 'Administration', rolemention: 'Administration', createchannel: 'Administration', delchannel: 'Administration', renamechannel: 'Administration', settopic: 'Administration', cacher: 'Administration', montrer: 'Administration', prefixe: 'Administration', annonce: 'Administration', say: 'Administration', embed: 'Administration', sondage: 'Administration',
+  licence: 'Owner', roleadd: 'Administration', roledel: 'Administration', createrole: 'Administration', delrole: 'Administration', renamerole: 'Administration', rolecolor: 'Administration', rolehoist: 'Administration', rolemention: 'Administration', createchannel: 'Administration', delchannel: 'Administration', renamechannel: 'Administration', settopic: 'Administration', cacher: 'Administration', montrer: 'Administration', prefixe: 'Administration', annonce: 'Administration', say: 'Administration', embed: 'Administration', sondage: 'Administration',
 };
 
 export function categoryLabel(name: string): string {
