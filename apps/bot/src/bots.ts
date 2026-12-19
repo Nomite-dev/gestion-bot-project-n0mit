@@ -826,6 +826,15 @@ export class BotRunner {
           else if (action === 'warn') { done = 'averti'; }
           if (action === 'warn' || action === 'ban' || action === 'kick' || action === 'timeout') {
             await (prisma as any).sanction.create({ data: { botId: bot.id, guildId: i.guild.id, userId, moderatorId: i.member.id, type: action, reason } }).catch(() => {});
+            try {
+              const cfg2 = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } });
+              if (cfg2?.logChannelId && (await journalOn(bot.id, i.guild.id, 'moderation'))) {
+                const lch = i.guild.channels.cache.get(cfg2.logChannelId);
+                if (lch && lch.isTextBased()) {
+                  await (lch as any).send({ embeds: [toEmbed({ title: 'Sanction', description: '<@' + userId + '> ' + done + ' par <@' + i.member.id + '> (' + action + ')', footer: 'Journal moderation' })] }).catch(() => {});
+                }
+              }
+            } catch { /* journal indisponible */ }
           }
         } catch {
           await i.reply({ content: 'Action impossible sur ce membre (role trop haut ou membre absent).', ephemeral: true }).catch(() => {});
