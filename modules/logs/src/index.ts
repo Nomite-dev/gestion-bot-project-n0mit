@@ -9,7 +9,9 @@ import {
   type Guild,
 } from 'discord.js';
 import { z } from 'zod';
-import { change, clip, diffSets, isEmptyDiff, voiceMove } from './diff';
+import { change, clip, diffFields, diffSets, isEmptyDiff, voiceMove } from './diff';
+import { decideLog, pickAuditEntry, timeoutChange } from './policy';
+import type { LogGate, LogKind } from './types';
 
 /**
  * Complète le journal intégré au bot (messages, arrivées/départs, création et suppression
@@ -24,38 +26,54 @@ const settingsSchema = z.object({
   ignoredChannels: z.array(z.string()).default([]),
 });
 type Settings = z.infer<typeof settingsSchema>;
-type Kind = 'messages' | 'members' | 'salons' | 'moderation';
 
-interface Gate {
-  on: boolean;
-  flags: Record<Kind, boolean>;
-  logChannelId: string | null;
+interface Gate extends LogGate {
   at: number;
 }
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const gates = new Map<string, Gate>();
 const GATE_TTL_MS = 60_000;
 
-async function gate(ctx: ModuleContext, guildId: string): Promise<Gate> {
+type Read<T> = { ok: true; value: T } | { ok: false; error: unknown };
+async function read<T>(promise: Promise<T>): Promise<Read<T>> {
+  try {
+    return { ok: true, value: await promise };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
+function settingsUnavailable(ctx: ModuleContext, guildId: string, error: unknown): null {
+  ctx.logger.warn('Journal : réglages indisponibles, événement ignoré', { guildId, error: errorText(error) });
+  return null;
+}
+
+async function gate(ctx: ModuleContext, guildId: string): Promise<Gate | null> {
   const key = `${ctx.botId}:${guildId}`;
   const hit = gates.get(key);
   if (hit && Date.now() - hit.at < GATE_TTL_MS) return hit;
 
   const id = (suffix: string) => ({ guildId_moduleId: { guildId, moduleId: `${ctx.botId}:${suffix}` } });
-  const [moduleRow, flagsRow, cfg] = await Promise.all([
-    prisma.moduleSettings.findUnique({ where: id('journal') }).catch(() => null),
-    prisma.moduleSettings.findUnique({ where: id('journalfl') }).catch(() => null),
-    prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } } }).catch(() => null),
+  const [moduleRes, flagsRes, cfgRes] = await Promise.all([
+    read(prisma.moduleSettings.findUnique({ where: id('journal') })),
+    read(prisma.moduleSettings.findUnique({ where: id('journalfl') })),
+    read(prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } } })),
   ]);
-  const raw = (flagsRow?.settings ?? {}) as Record<string, unknown>;
+  if (!moduleRes.ok) return settingsUnavailable(ctx, guildId, moduleRes.error);
+  if (!flagsRes.ok) return settingsUnavailable(ctx, guildId, flagsRes.error);
+  if (!cfgRes.ok) return settingsUnavailable(ctx, guildId, cfgRes.error);
+
+  const raw = (flagsRes.value?.settings ?? {}) as Record<string, unknown>;
   const g: Gate = {
-    on: moduleRow ? moduleRow.enabled : true,
+    on: moduleRes.value ? moduleRes.value.enabled : true,
     flags: {
       messages: raw.messages !== false,
       members: raw.members !== false,
       salons: raw.salons !== false,
       moderation: raw.moderation !== false,
     },
-    logChannelId: cfg?.logChannelId ?? null,
+    logChannelId: cfgRes.value?.logChannelId ?? null,
     at: Date.now(),
   };
   gates.set(key, g);
@@ -67,22 +85,70 @@ setInterval(() => {
   for (const [k, g] of gates) if (now - g.at > GATE_TTL_MS * 5) gates.delete(k);
 }, 300_000).unref();
 
-/** Envoie un embed dans le salon de journal si la catégorie est active. */
-async function log(ctx: ModuleContext, guild: Guild, kind: Kind, embed: EmbedBuilder) {
+type Filter = { channels?: readonly (string | null | undefined)[]; ignoredChannels?: readonly string[] };
+type SendResult = 'sent' | 'skipped' | 'failed';
+
+/** Envoie un embed dans le salon de journal si la décision de filtrage l'autorise. */
+async function log(
+  ctx: ModuleContext,
+  guild: Guild,
+  kind: LogKind,
+  embed: EmbedBuilder,
+  filter: Filter = {},
+): Promise<SendResult> {
   const g = await gate(ctx, guild.id);
-  if (!g.on || !g.flags[kind] || !g.logChannelId) return;
-  const ch = guild.channels.cache.get(g.logChannelId);
-  if (ch && ch.isTextBased() && 'send' in ch) await ch.send({ embeds: [embed.setFooter({ text: 'Journal' }).setTimestamp()] }).catch(() => {});
+  if (!g) return 'skipped';
+  const decision = decideLog(g, kind, filter);
+  if (!decision.log) {
+    ctx.logger.debug('Journal : envoi ignoré', { guildId: guild.id, kind, reason: decision.reason });
+    return 'skipped';
+  }
+
+  let channel = guild.channels.cache.get(decision.channelId) ?? null;
+  if (!channel) channel = await guild.channels.fetch(decision.channelId).catch(() => null);
+  if (!channel || !channel.isTextBased() || !('send' in channel)) {
+    ctx.logger.warn('Journal : salon introuvable ou non textuel', {
+      guildId: guild.id,
+      channelId: decision.channelId,
+      kind,
+    });
+    return 'failed';
+  }
+
+  try {
+    await channel.send({ embeds: [embed.setFooter({ text: 'Journal' }).setTimestamp()] });
+    return 'sent';
+  } catch (err) {
+    ctx.logger.error('Journal : échec de l’envoi du message', {
+      guildId: guild.id,
+      channelId: decision.channelId,
+      kind,
+      error: errorText(err),
+    });
+    return 'failed';
+  }
+}
+
+async function settingsOf(ctx: ModuleContext, guildId: string): Promise<Settings | null> {
+  try {
+    return await ctx.getSettings<Settings>(guildId);
+  } catch (err) {
+    ctx.logger.error('Journal : lecture des réglages impossible', { guildId, error: errorText(err) });
+    return null;
+  }
 }
 
 const box = (title: string, description: string, color = 0x2f62f0) =>
   new EmbedBuilder().setColor(color).setTitle(title).setDescription(description);
 
 /** Qui a fait l'action, d'après le journal d'audit (nécessite « Voir les logs du serveur »). */
-async function executorOf(guild: Guild, type: AuditLogEvent, targetId: string) {
-  const logs = await guild.fetchAuditLogs({ type, limit: 5 }).catch(() => null);
-  const entry = logs?.entries.find((e) => e.targetId === targetId && Date.now() - e.createdTimestamp < 10_000);
-  return entry ? { id: entry.executorId, reason: entry.reason } : null;
+async function executorOf(ctx: ModuleContext, guild: Guild, type: AuditLogEvent, targetId: string) {
+  const logs = await guild.fetchAuditLogs({ type, limit: 5 }).catch((err) => {
+    ctx.logger.warn('Journal : journal d’audit inaccessible', { guildId: guild.id, type, error: errorText(err) });
+    return null;
+  });
+  const entry = logs ? pickAuditEntry([...logs.entries.values()], targetId) : null;
+  return entry ? { id: entry.executorId as string, reason: entry.reason ?? null } : null;
 }
 
 const prop = (obj: unknown, key: string): unknown => (obj as Record<string, unknown>)[key];
@@ -100,11 +166,11 @@ const onMemberUpdate: EventDefinition<'guildMemberUpdate'> = {
     if (roles.removed.length) lines.push('Rôles retirés : ' + roles.removed.map((r) => `<@&${r}>`).join(', '));
     if (before.nickname !== after.nickname) lines.push('Pseudo : ' + change(before.nickname, after.nickname));
 
-    const t0 = before.communicationDisabledUntilTimestamp;
-    const t1 = after.communicationDisabledUntilTimestamp;
-    const now = Date.now();
-    if ((t1 ?? 0) > now && (t0 ?? 0) <= now) lines.push(`Exclu temporairement jusqu'au <t:${Math.floor((t1 as number) / 1000)}:f>`);
-    else if ((t0 ?? 0) > now && (t1 ?? 0) <= now) lines.push('Exclusion temporaire levée');
+    const timeout = timeoutChange(
+      before.communicationDisabledUntilTimestamp,
+      after.communicationDisabledUntilTimestamp,
+    );
+    if (timeout) lines.push(timeout);
 
     if (!lines.length) return;
     await log(ctx, after.guild, 'members', box('Membre modifié', `<@${after.id}> (${after.user.username})\n` + lines.join('\n')));
@@ -114,7 +180,7 @@ const onMemberUpdate: EventDefinition<'guildMemberUpdate'> = {
 const onBanAdd: EventDefinition<'guildBanAdd'> = {
   event: 'guildBanAdd',
   async execute(ctx, ban) {
-    const who = await executorOf(ban.guild, AuditLogEvent.MemberBanAdd, ban.user.id);
+    const who = await executorOf(ctx, ban.guild, AuditLogEvent.MemberBanAdd, ban.user.id);
     if (who?.id === ctx.client.user?.id) return; // le bot journalise déjà ses propres sanctions
     const by = who?.id ? `\nPar : <@${who.id}>` : '';
     await log(ctx, ban.guild, 'moderation', box('Bannissement', `${ban.user.username} (<@${ban.user.id}>)${by}\nRaison : ${clip(who?.reason ?? ban.reason, 200)}`, 0xd93f3f));
@@ -124,7 +190,7 @@ const onBanAdd: EventDefinition<'guildBanAdd'> = {
 const onBanRemove: EventDefinition<'guildBanRemove'> = {
   event: 'guildBanRemove',
   async execute(ctx, ban) {
-    const who = await executorOf(ban.guild, AuditLogEvent.MemberBanRemove, ban.user.id);
+    const who = await executorOf(ctx, ban.guild, AuditLogEvent.MemberBanRemove, ban.user.id);
     if (who?.id === ctx.client.user?.id) return;
     const by = who?.id ? `\nPar : <@${who.id}>` : '';
     await log(ctx, ban.guild, 'moderation', box('Débannissement', `${ban.user.username} (<@${ban.user.id}>)${by}`, 0x2e9e5b));
@@ -134,9 +200,12 @@ const onBanRemove: EventDefinition<'guildBanRemove'> = {
 const onBulkDelete: EventDefinition<'messageDeleteBulk'> = {
   event: 'messageDeleteBulk',
   async execute(ctx, messages, channel) {
-    const s = await ctx.getSettings<Settings>(channel.guild.id);
-    if (s.ignoredChannels.includes(channel.id)) return;
-    await log(ctx, channel.guild, 'messages', box('Suppression en masse', `${messages.size} messages supprimés dans <#${channel.id}>.`, 0xe0a800));
+    const s = await settingsOf(ctx, channel.guild.id);
+    if (!s) return;
+    await log(ctx, channel.guild, 'messages', box('Suppression en masse', `${messages.size} messages supprimés dans <#${channel.id}>.`, 0xe0a800), {
+      channels: [channel.id],
+      ignoredChannels: s.ignoredChannels,
+    });
   },
 };
 
@@ -144,11 +213,25 @@ const onChannelUpdate: EventDefinition<'channelUpdate'> = {
   event: 'channelUpdate',
   async execute(ctx, before, after) {
     if (!('guild' in after)) return;
-    const lines: string[] = [];
-    if (prop(before, 'name') !== after.name) lines.push('Nom : ' + change(prop(before, 'name'), after.name));
-    if (prop(before, 'topic') !== prop(after, 'topic')) lines.push('Sujet : ' + change(clip(prop(before, 'topic') as string, 80), clip(prop(after, 'topic') as string, 80)));
-    if (prop(before, 'parentId') !== prop(after, 'parentId')) lines.push('Catégorie : ' + change(prop(before, 'parentId') ? `<#${prop(before, 'parentId')}>` : null, prop(after, 'parentId') ? `<#${prop(after, 'parentId')}>` : null));
-    if (prop(before, 'nsfw') !== prop(after, 'nsfw')) lines.push('Salon sensible : ' + change(prop(before, 'nsfw'), prop(after, 'nsfw')));
+    const parent = (value: unknown) => (value ? `<#${value}>` : null);
+    const topic = (value: unknown) => {
+      const text = clip(typeof value === 'string' ? value : null, 80);
+      return text === '(vide)' ? null : text;
+    };
+    const lines = diffFields([
+      { label: 'Nom', before: prop(before, 'name'), after: after.name },
+      {
+        label: 'Sujet',
+        before: topic(prop(before, 'topic')),
+        after: topic(prop(after, 'topic')),
+      },
+      {
+        label: 'Catégorie',
+        before: parent(prop(before, 'parentId')),
+        after: parent(prop(after, 'parentId')),
+      },
+      { label: 'Salon sensible', before: prop(before, 'nsfw'), after: prop(after, 'nsfw') },
+    ]);
     if (!lines.length) return;
     await log(ctx, after.guild, 'salons', box('Salon modifié', `<#${after.id}>\n` + lines.join('\n')));
   },
@@ -178,16 +261,18 @@ const onVoice: EventDefinition<'voiceStateUpdate'> = {
     const move = voiceMove(before.channelId, after.channelId);
     if (!move) return;
 
-    const s = await ctx.getSettings<Settings>(after.guild.id);
-    if (!s.voice) return;
+    const s = await settingsOf(ctx, after.guild.id);
+    if (!s || !s.voice) return;
     const watched = [before.channelId, after.channelId].filter((c): c is string => Boolean(c));
-    if (watched.some((c) => s.ignoredChannels.includes(c))) return;
 
     const text =
       move.kind === 'join' ? `<@${member.id}> a rejoint <#${move.to}>`
       : move.kind === 'leave' ? `<@${member.id}> a quitté <#${move.from}>`
       : `<@${member.id}> est passé de <#${move.from}> à <#${move.to}>`;
-    await log(ctx, after.guild, 'members', box('Vocal', text, 0x7a8aa0));
+    await log(ctx, after.guild, 'members', box('Vocal', text, 0x7a8aa0), {
+      channels: watched,
+      ignoredChannels: s.ignoredChannels,
+    });
   },
 };
 
@@ -225,6 +310,10 @@ const command = {
 
     if (sub === 'statut') {
       const g = await gate(ctx, guild.id);
+      if (!g) {
+        await interaction.reply({ content: 'Réglages du journal momentanément indisponibles. Réessaie dans un instant.', ephemeral: true });
+        return;
+      }
       const yn = (v: boolean) => (v ? 'oui' : 'non');
       const embed = new EmbedBuilder()
         .setColor(0x2f62f0)
@@ -262,7 +351,13 @@ const command = {
     await ctx.setSettings(guild.id, patch);
     await prisma.auditLog
       .create({ data: { actorId: interaction.user.id, action: `logs.${sub}`, target: guild.id, details: patch as never } })
-      .catch(() => {});
+      .catch((err) =>
+        ctx.logger.warn('Journal : réglage non inscrit au journal d’audit', {
+          guildId: guild.id,
+          action: `logs.${sub}`,
+          error: errorText(err),
+        }),
+      );
     await interaction.reply({ content: message, ephemeral: true });
   },
 };
@@ -270,7 +365,7 @@ const command = {
 export default defineModule({
   id: 'logs',
   name: 'Journal avancé',
-  version: '1.0.0',
+  version: '1.1.0',
   settingsSchema,
   permissions: ['logs.manage'],
   commands: [command],
