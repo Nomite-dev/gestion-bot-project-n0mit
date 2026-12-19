@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Logger, ModuleManifest } from '@nomite/core';
@@ -12,6 +12,8 @@ export async function discoverModules(dir: string, logger: Logger): Promise<Modu
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const folder = join(root, entry.name);
+    // Les extensions « manifest.json » (sans code) sont gérées ailleurs : on les saute sans bruit.
+    if (!(await access(join(folder, 'package.json')).then(() => true, () => false))) continue;
     try {
       const pkg = JSON.parse(await readFile(join(folder, 'package.json'), 'utf8')) as { main?: string };
       const file = join(folder, pkg.main ?? 'src/index.ts');

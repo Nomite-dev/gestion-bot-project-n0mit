@@ -7,8 +7,12 @@ export interface ModuleContext {
   client: Client;
   logger: Logger;
   moduleId: string;
+  /** Identifiant du bot qui exécute le module (plusieurs bots peuvent partager un processus). */
+  botId: string;
   /** Réglages du module pour un serveur (validés par settingsSchema, valeurs par défaut incluses). */
   getSettings<T = Record<string, unknown>>(guildId: string): Promise<T>;
+  /** Fusionne `patch` dans les réglages du module pour ce serveur. */
+  setSettings(guildId: string, patch: Record<string, unknown>): Promise<void>;
 }
 
 export interface CommandDefinition {
