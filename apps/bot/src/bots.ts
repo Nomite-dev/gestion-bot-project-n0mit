@@ -67,6 +67,42 @@ async function saveAutomodRules(botId: string, guildId: string, rules: AutomodRu
   ruleCache.set(botId + ':' + guildId, { rules, at: Date.now() });
 }
 
+export interface AntiraidState {
+  enabled: boolean;
+  joinsPerMinute: number;
+}
+
+const DEFAULT_ANTIRAID: AntiraidState = { enabled: false, joinsPerMinute: 8 };
+const antiraidCache = new Map<string, { state: AntiraidState; at: number }>();
+const joinTracker = new Map<string, number[]>();
+
+async function antiraidState(botId: string, guildId: string): Promise<AntiraidState> {
+  const key = botId + ':' + guildId;
+  const hit = antiraidCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.state;
+  try {
+    const row = await (prisma as any).moduleSettings.findUnique({ where: { guildId_moduleId: { guildId, moduleId: botId + ':antiraid' } } });
+    const s = (row?.settings ?? {}) as Partial<AntiraidState>;
+    const state: AntiraidState = {
+      enabled: s.enabled === true,
+      joinsPerMinute: typeof s.joinsPerMinute === 'number' ? Math.max(3, Math.min(50, s.joinsPerMinute)) : DEFAULT_ANTIRAID.joinsPerMinute,
+    };
+    antiraidCache.set(key, { state, at: Date.now() });
+    return state;
+  } catch {
+    return DEFAULT_ANTIRAID;
+  }
+}
+
+async function saveAntiraid(botId: string, guildId: string, state: AntiraidState): Promise<void> {
+  await (prisma as any).moduleSettings.upsert({
+    where: { guildId_moduleId: { guildId, moduleId: botId + ':antiraid' } },
+    update: { settings: state as any },
+    create: { guildId, moduleId: botId + ':antiraid', enabled: true, settings: state as any },
+  });
+  antiraidCache.set(botId + ':' + guildId, { state, at: Date.now() });
+}
+
 async function moduleOn(botId: string, guildId: string, name: string): Promise<boolean> {
   const key = botId + ':' + guildId + ':' + name;
   const hit = moduleCache.get(key);
@@ -284,6 +320,25 @@ export class BotRunner {
     const publicUrl = process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com';
 
     client.on(Events.GuildMemberAdd, async (member) => {
+      void (async () => {
+        const raid = await antiraidState(bot.id, member.guild.id);
+        if (!raid.enabled) return;
+        const key = member.guild.id;
+        const now = Date.now();
+        const joins = (joinTracker.get(key) ?? []).filter((t) => now - t < 60000);
+        joins.push(now);
+        joinTracker.set(key, joins);
+        if (joins.length === raid.joinsPerMinute) {
+          const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } }).catch(() => null);
+          const ch = cfg?.logChannelId ? member.guild.channels.cache.get(cfg.logChannelId) : null;
+          if (ch && ch.isTextBased()) {
+            await ch.send({ embeds: [toEmbed({ title: 'Alerte raid', description: joins.length + ' arrivees en moins d une minute. Verifie les nouveaux comptes et monte le niveau de verification du serveur.', footer: 'Antiraid' })] }).catch(() => {});
+          }
+          void (prisma as any).botEvent.create({ data: { botId: bot.id, kind: 'antiraid', message: joins.length + ' arrivees en 60 s sur ' + member.guild.name } }).catch(() => {});
+          joinTracker.set(key, []);
+        }
+      })();
+
       try {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
         if (!cfg) return;
@@ -592,6 +647,31 @@ export class BotRunner {
         await i.reply({ embeds: out.embeds, ephemeral: true }).catch(() => {});
         return;
       }
+      if (i.isButton() && i.customId === 'cfg:ar:toggle' && i.guild) {
+        const st = await antiraidState(bot.id, i.guild.id);
+        await saveAntiraid(bot.id, i.guild.id, { ...st, enabled: !st.enabled }).catch(() => {});
+        const payload = await self.cfgPayload(bot, i.guild, 'antiraid').catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'cfg:ar:threshold' && i.guild) {
+        const st = await antiraidState(bot.id, i.guild.id);
+        const modal = new ModalBuilder().setCustomId('cfg:ar:threshold_modal').setTitle('Seuil antiraid');
+        modal.addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder().setCustomId('value').setLabel('Arrivees par minute avant alerte').setStyle(TextInputStyle.Short).setMaxLength(2).setValue(String(st.joinsPerMinute)),
+          ),
+        );
+        await i.showModal(modal).catch(() => {});
+        return;
+      }
+      if (i.isModalSubmit() && i.customId === 'cfg:ar:threshold_modal' && i.guild) {
+        const st = await antiraidState(bot.id, i.guild.id);
+        const n = Number(i.fields.getTextInputValue('value').replace(/[^0-9]/g, ''));
+        await saveAntiraid(bot.id, i.guild.id, { ...st, joinsPerMinute: Number.isFinite(n) ? Math.max(3, Math.min(50, n)) : st.joinsPerMinute }).catch(() => {});
+        await i.reply({ content: 'Seuil antiraid enregistre.', ephemeral: true }).catch(() => {});
+        return;
+      }
       if (i.isButton() && (i.customId === 'cfg:am:invites' || i.customId === 'cfg:am:links') && i.guild) {
         const rules = await automodRules(bot.id, i.guild.id);
         const key = i.customId === 'cfg:am:invites' ? 'invites' : 'links';
@@ -825,6 +905,7 @@ export class BotRunner {
       levels: await (prisma as any).level.count({ where: { botId: bot.id, guildId: guild.id } }).catch(() => 0),
       modules: Object.fromEntries(await Promise.all(MODULES.map(async (m) => [m, await moduleOn(bot.id, guild.id, m)] as [string, boolean]))),
       automodRules: await automodRules(bot.id, guild.id),
+      antiraid: await antiraidState(bot.id, guild.id),
     };
     return buildConfig(state, rubric);
   }
