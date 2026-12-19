@@ -415,6 +415,95 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "aide-sondages"
       ]
     }
+  ],
+  "Moderation": [
+    {
+      "id": "sanctions",
+      "label": "Sanctions et accès",
+      "emoji": "🔨",
+      "names": [
+        "ban",
+        "kick",
+        "mute",
+        "tempmute",
+        "unmute",
+        "unban",
+        "softban",
+        "avertir",
+        "avertir2",
+        "exclusion-temp",
+        "fin-exclusion",
+        "clearwarns",
+        "banlist",
+        "debannir",
+        "renvoyer",
+        "modpanel",
+        "role"
+      ]
+    },
+    {
+      "id": "salons",
+      "label": "Messages et salons",
+      "emoji": "🧹",
+      "names": [
+        "clean",
+        "purge",
+        "nettoyer",
+        "slowmode",
+        "mode-lent",
+        "lock",
+        "unlock",
+        "verrouiller",
+        "deverrouiller",
+        "masquer",
+        "afficher"
+      ]
+    },
+    {
+      "id": "suivi",
+      "label": "Dossiers et procédures",
+      "emoji": "📋",
+      "names": [
+        "avertissements",
+        "sanctions-recentes",
+        "comment-signaler",
+        "garde",
+        "info-sanction",
+        "recidive",
+        "procedure-ban",
+        "procedure-unban",
+        "procedure-signalement"
+      ]
+    }
+  ],
+  "Tickets": [
+    {
+      "id": "suivi",
+      "label": "Ouvrir et suivre",
+      "emoji": "🎫",
+      "names": [
+        "ticket",
+        "ticket-ajouter",
+        "ticket-retirer",
+        "ticket-renommer",
+        "tickets-ouverts",
+        "close",
+        "ticket-fermer2"
+      ]
+    },
+    {
+      "id": "aide",
+      "label": "Aide et procédures",
+      "emoji": "📘",
+      "names": [
+        "comment-ticket",
+        "guide-tickets",
+        "qui-contacter",
+        "aide-tickets",
+        "aide-modmail",
+        "aide-formulaires"
+      ]
+    }
   ]
 };
 
@@ -491,22 +580,26 @@ function mainMenu(available: Array<{ value: string; label: string; description?:
     );
 }
 
+/** Menu : toutes les familles d abord, puis les sous-familles, dans la limite Discord de 25. */
+function entriesFor(allowed: Command[], cats: string[]) {
+  const base: Array<{ value: string; label: string; description?: string; emoji?: string }> = [];
+  const extra: Array<{ value: string; label: string; description?: string; emoji?: string }> = [];
+  for (const c of cats) {
+    const m = metaOf(c);
+    base.push({ value: c, label: (m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length, description: m?.description, emoji: m?.emoji });
+    for (const g of SUBGROUPS[c] ?? []) {
+      const n = allowed.filter((x) => g.names.includes(x.name)).length;
+      if (n) extra.push({ value: c + '~' + g.id, label: (m ? m.label : c) + ' · ' + g.label + ' (' + n + ')', emoji: g.emoji });
+    }
+  }
+  return [...base, ...extra].slice(0, 25);
+}
+
 function homePayload(ctx: HelpContext) {
   const allowed = visible(ctx);
   const cats = categoriesOf(allowed);
-  const entries: Array<{ value: string; label: string; description?: string; emoji?: string }> = [];
-  let total = 0;
-  const blocs = cats.map((c) => {
-    const m = metaOf(c);
-    const n = allowed.filter((x) => x.category === c).length;
-    total += n;
-    entries.push({ value: c, label: (m ? m.label : c) + ' · ' + n + ' commandes', description: m?.description, emoji: m?.emoji });
-    for (const g of SUBGROUPS[c] ?? []) {
-      const gn = allowed.filter((x) => g.names.includes(x.name)).length;
-      if (gn) entries.push({ value: c + '~' + g.id, label: (m ? m.label : c) + ' · ' + g.label + ' (' + gn + ')', emoji: g.emoji });
-    }
-    return (m ? m.emoji : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
-  });
+  const entries = entriesFor(allowed, cats);
+;
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
     .setTitle('📚 Centre d\'aide · ' + total + ' commandes')
@@ -529,15 +622,7 @@ export function buildHelp(ctx: HelpContext, category?: string, _page = 0) {
   let list = allowed.filter((c) => c.category === chosen);
   if (group) list = list.filter((c) => group.names.includes(c.name));
 
-  const entries: Array<{ value: string; label: string; description?: string; emoji?: string }> = [];
-  for (const c of cats) {
-    const m = metaOf(c);
-    entries.push({ value: c, label: (m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length + ' commandes', description: m?.description, emoji: m?.emoji });
-    for (const g of SUBGROUPS[c] ?? []) {
-      const gn = allowed.filter((x) => g.names.includes(x.name)).length;
-      if (gn) entries.push({ value: c + '~' + g.id, label: (m ? m.label : c) + ' · ' + g.label + ' (' + gn + ')', emoji: g.emoji });
-    }
-  }
+  const entries = entriesFor(allowed, cats);
 
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
