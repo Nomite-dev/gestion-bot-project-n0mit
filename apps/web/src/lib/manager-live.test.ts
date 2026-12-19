@@ -54,7 +54,6 @@ describe('web — manager live (rate-limit, hello, heartbeat, ack, reconnexion)'
     const first = session.disconnect({ closeCode: 1006 });
     expect(first.ok).toBe(true);
     if (first.ok) expect(first.message).toMatchObject({ canRetry: true, attempt: 1, delayMs: 1000, reason: 'reconnexion programmée' });
-    session.open(0, 0);
     const second = session.disconnect({ closeCode: 1006 });
     if (second.ok) expect(second.message).toMatchObject({ canRetry: true, attempt: 2, delayMs: 2000 });
     const revoked = session.disconnect({ tokenRevoked: true });
