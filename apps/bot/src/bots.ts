@@ -24,7 +24,7 @@ const prefixCache = new Map<string, string>();
 const automodCache = new Map<string, { automod: boolean; at: number }>();
 const moduleCache = new Map<string, { on: boolean; at: number }>();
 const ownerCache = new Map<string, { id: string | null; at: number }>();
-/** Propriétaire attribué au bot depuis le panneau (portée sentinelle, hors serveur). */
+/** PropriÃ©taire attribuÃ© au bot depuis le panneau (portÃ©e sentinelle, hors serveur). */
 async function botOwner(botId: string): Promise<string | null> {
   const hit = ownerCache.get(botId);
   if (hit && Date.now() - hit.at < 15_000) return hit.id;
@@ -87,7 +87,7 @@ async function saveAutomodRules(botId: string, guildId: string, rules: AutomodRu
 
 const ticketCache = new Map<string, { categoryId: string | null; at: number }>();
 
-/** Réglages du module tickets, stockés dans ModuleSettings pour éviter une migration. */
+/** RÃ©glages du module tickets, stockÃ©s dans ModuleSettings pour Ã©viter une migration. */
 async function ticketSettings(botId: string, guildId: string): Promise<{ categoryId: string | null }> {
   const key = botId + ':' + guildId;
   const hit = ticketCache.get(key);
@@ -628,7 +628,7 @@ export class BotRunner {
       void journal(ch.guild, 'Salon cree', '<#' + ch.id + '> (' + ch.name + ')');
     });
     client.on(Events.ChannelDelete, (ch) => {
-      if (!ch.guild) return;
+      if (!('guild' in ch) || !ch.guild) return;
       void journal(ch.guild, 'Salon supprime', ch.name);
     });
     client.on(Events.GuildRoleCreate, (role) => {
@@ -727,7 +727,7 @@ export class BotRunner {
             : spam ? 'Merci de ralentir, tu ecris trop vite.' : '';
           if (!exempt && reason) {
             await msg.delete().catch(() => {});
-            const warn = await msg.channel.send({ embeds: [toEmbed({ title: 'Message supprime', description: reason })] }).catch(() => null);
+            const warn = await (msg.channel as any).send({ embeds: [toEmbed({ title: 'Message supprime', description: reason })] }).catch(() => null);
             if (warn) setTimeout(() => { void warn.delete().catch(() => {}); }, 4000);
             void (prisma as any).botEvent.create({ data: { botId: bot.id, kind: 'automod', message: reason + ' (' + msg.author.tag + ')' } }).catch(() => {});
             return;
@@ -775,7 +775,7 @@ export class BotRunner {
       }
       if (cmd.name === 'rolemenu' && msg.guild) {
         const menu = self.roleMenuPayload(msg.guild);
-        if (menu) await msg.channel.send(menu).catch(() => {});
+        if (menu) await (msg.channel as any).send(menu).catch(() => {});
         return;
       }
       if (cmd.name === 'aide' || cmd.name === 'help') {
@@ -790,7 +790,7 @@ export class BotRunner {
           const p = (args[0] ?? '').trim();
           if (p && p.length <= 3 && msg.member?.permissions.has(cmd.permission ?? 0n)) {
             if (isPending(bot.id, msg.guild.id) && msg.guild.ownerId !== msg.author.id && msg.author.id !== authorOwner) {
-              await msg.reply('Seul le propriétaire du bot ou du serveur peut terminer la configuration. Demande-lui de taper ' + prefix + 'prefixe ' + p).catch(() => {});
+              await msg.reply('Seul le propriÃ©taire du bot ou du serveur peut terminer la configuration. Demande-lui de taper ' + prefix + 'prefixe ' + p).catch(() => {});
               return;
             }
             await prisma.guildConfig.upsert({
@@ -819,7 +819,7 @@ export class BotRunner {
       if (i.isButton() && i.customId === 'cfg:btn:ticketpanel' && i.guild && i.channel && 'send' in i.channel) {
         const panel = {
           embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Assistance').setDescription('Besoin d aide ? Ouvre un ticket prive.\nUn membre du staff te repondra dans le salon cree.')],
-          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('ticket:open').setLabel('Ouvrir un ticket').setEmoji('🎫').setStyle(ButtonStyle.Primary))],
+          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('ticket:open').setLabel('Ouvrir un ticket').setEmoji('ð«').setStyle(ButtonStyle.Primary))],
         };
         await (i.channel as any).send(panel).catch(() => {});
         await i.reply({ content: 'Panneau de tickets publie.', ephemeral: true }).catch(() => {});
@@ -903,7 +903,7 @@ export class BotRunner {
         return;
       }
       if (i.isButton() && i.customId === 'ticket:claim' && i.guild && i.member) {
-        await i.reply({ content: 'Ticket pris en charge par <@' + i.member.id + '>.', ephemeral: false }).catch(() => {});
+        await i.reply({ content: 'Ticket pris en charge par <@' + (i.member as any).id + '>.', ephemeral: false }).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId === 'ticket:close' && i.guild && i.member) {
@@ -966,19 +966,19 @@ export class BotRunner {
         const reason = 'Panneau de moderation';
         let done = '';
         try {
-          const member = await i.guild.members.fetch(userId);
+          const member = await i.guild.members.fetch(String(userId));
           if (action === 'ban') { await member.ban({ reason }); done = 'banni'; }
           else if (action === 'kick') { await member.kick(reason); done = 'expulse'; }
           else if (action === 'timeout') { await member.timeout(600000, reason); done = 'en timeout 10 minutes'; }
           else if (action === 'warn') { done = 'averti'; }
           if (action === 'warn' || action === 'ban' || action === 'kick' || action === 'timeout') {
-            await (prisma as any).sanction.create({ data: { botId: bot.id, guildId: i.guild.id, userId, moderatorId: i.member.id, type: action, reason } }).catch(() => {});
+            await (prisma as any).sanction.create({ data: { botId: bot.id, guildId: i.guild.id, userId, moderatorId: (i.member as any).id, type: action, reason } }).catch(() => {});
             try {
               const cfg2 = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } });
               if (cfg2?.logChannelId && (await journalOn(bot.id, i.guild.id, 'moderation'))) {
                 const lch = i.guild.channels.cache.get(cfg2.logChannelId);
                 if (lch && lch.isTextBased()) {
-                  await (lch as any).send({ embeds: [toEmbed({ title: 'Sanction', description: '<@' + userId + '> ' + done + ' par <@' + i.member.id + '> (' + action + ')', footer: 'Journal moderation' })] }).catch(() => {});
+                  await (lch as any).send({ embeds: [toEmbed({ title: 'Sanction', description: '<@' + userId + '> ' + done + ' par <@' + (i.member as any).id + '> (' + action + ')', footer: 'Journal moderation' })] }).catch(() => {});
                 }
               }
             } catch { /* journal indisponible */ }
@@ -1073,7 +1073,7 @@ export class BotRunner {
         const next = i.customId === 'cfg:nv:min_modal' ? { ...lv, min: n } : { ...lv, max: n };
         await saveLevelsConfig(bot.id, i.guild.id, next).catch(() => {});
         const payload = await self.cfgPayload(bot, i.guild, 'niveaux').catch(() => null);
-        if (payload) await i.update(payload).catch(() => {});
+        if (payload) await (i as any).update(payload).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId.startsWith('cfg:lg:') && i.guild) {
@@ -1295,7 +1295,7 @@ export class BotRunner {
           const p = target.value.trim().slice(0, 3);
           if (p) {
             if (isPending(bot.id, i.guild.id) && i.guild.ownerId !== i.user.id && i.user.id !== userOwner) {
-              await i.reply({ content: 'Seul le propriétaire du bot ou du serveur peut terminer la configuration.', ephemeral: true }).catch(() => {});
+              await i.reply({ content: 'Seul le propriÃ©taire du bot ou du serveur peut terminer la configuration.', ephemeral: true }).catch(() => {});
               return;
             }
             await prisma.guildConfig.upsert({
@@ -1460,7 +1460,7 @@ export class BotRunner {
           continue;
         }
         const msg = await (channel as { messages: { fetch: (id: string) => Promise<Message> } }).messages.fetch(g.messageId).catch(() => null);
-        const reaction = msg?.reactions.cache.get('🎉') ?? null;
+        const reaction = msg?.reactions.cache.get('ð') ?? null;
         const users = reaction ? [...(await reaction.users.fetch()).values()].filter((u) => !u.bot) : [];
         const gagnants = users.sort(() => Math.random() - 0.5).slice(0, g.winners);
         const texte = gagnants.length ? 'Gagnant(s) : ' + gagnants.map((u) => '<@' + u.id + '>').join(', ') : 'Personne n a participe.';
@@ -1557,13 +1557,13 @@ export class BotRunner {
       if (!owner) continue;
       const embed = new EmbedBuilder()
         .setColor(0xe0a800)
-        .setTitle('Un réglage Discord manque')
-        .setDescription('Les commandes avec préfixe ne fonctionnent pas encore sur **' + g.name + '**, parce que l’intent « Message Content » n’est pas activé sur l’application du bot.')
+        .setTitle('Un rÃ©glage Discord manque')
+        .setDescription('Les commandes avec prÃ©fixe ne fonctionnent pas encore sur **' + g.name + '**, parce que lâintent Â« Message Content Â» nâest pas activÃ© sur lâapplication du bot.')
         .addFields(
-          { name: 'À faire, une seule fois', value: 'Portail développeur Discord → ton application → Bot → active **Message Content Intent**, puis enregistre.' },
+          { name: 'Ã faire, une seule fois', value: 'Portail dÃ©veloppeur Discord â ton application â Bot â active **Message Content Intent**, puis enregistre.' },
           { name: 'En attendant', value: 'Les commandes slash fonctionnent normalement : /aide, /config, /prefixe.' },
         )
-        .setFooter({ text: 'Ce message n’est envoyé qu’une fois.' });
+        .setFooter({ text: 'Ce message nâest envoyÃ© quâune fois.' });
       const ok = await owner.send({ embeds: [embed] }).then(() => true).catch(() => false);
       if (ok) sent += 1;
     }

@@ -1,5 +1,6 @@
 import { PermissionFlagsBits } from 'discord.js';
 import type { Command } from './commands';
+import { prisma } from '@nomite/database';
 
 const U = 'Utilite';
 const F = 'Jeux';
@@ -31,7 +32,7 @@ const TEXTS: Array<{ n: string; d: string; f: (s: string) => string }> = [
   { n: 'titre', d: 'Met la premiere lettre de chaque mot en majuscule.', f: (s) => s.replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()) },
   { n: 'slug', d: 'Transforme un texte en identifiant sans espaces.', f: (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') },
   { n: 'mots', d: 'Compte les mots et caracteres d un texte.', f: (s) => (s.trim().match(/\S+/g) || []).length + ' mots, ' + s.length + ' caracteres' },
-  { n: 'voyelles', d: 'Compte les voyelles d un texte.', f: (s) => (s.match(/[aeiouyàâéêëîïôöùûü]/gi) || []).length + ' voyelles sur ' + s.length + ' caracteres' },
+  { n: 'voyelles', d: 'Compte les voyelles d un texte.', f: (s) => (s.match(/[aeiouyÃ Ã¢Ã©ÃªÃ«Ã®Ã¯Ã´Ã¶Ã¹Ã»Ã¼]/gi) || []).length + ' voyelles sur ' + s.length + ' caracteres' },
   { n: 'palindrome', d: 'Dit si un texte se lit dans les deux sens.', f: (s) => { const c = s.toLowerCase().replace(/[^a-z0-9]/g, ''); return c === Array.from(c).reverse().join('') ? 'Oui, palindrome.' : 'Non, pas un palindrome.'; } },
   { n: 'tri', d: 'Trie les lettres d un texte.', f: (s) => Array.from(s).sort().join('') },
   { n: 'unique', d: 'Supprime les lettres en double.', f: (s) => Array.from(new Set(Array.from(s))).join('') },
@@ -106,7 +107,7 @@ const pick = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)]!;
 const FUNS: Array<{ n: string; d: string; f: () => string; opt?: string }> = [
   { n: 'couleur', d: 'Donne une couleur au hasard.', f: () => pick(['rouge', 'bleu', 'vert', 'jaune', 'violet', 'orange', 'rose', 'turquoise', 'noir', 'blanc']) },
   { n: 'animal', d: 'Donne un animal au hasard.', f: () => pick(['loup', 'renard', 'panda', 'tigre', 'dauphin', 'aigle', 'hibou', 'loutre', 'lynx', 'corbeau']) },
-  { n: 'emoji', d: 'Donne un emoji au hasard.', f: () => pick(['🎉', '🔥', '🚀', '🌊', '🍀', '⚡', '🌙', '🍕', '🎲', '🦊']) },
+  { n: 'emoji', d: 'Donne un emoji au hasard.', f: () => pick(['ð', 'ð¥', 'ð', 'ð', 'ð', 'â¡', 'ð', 'ð', 'ð²', 'ð¦']) },
   { n: 'compliment', d: 'Envoie un compliment.', f: () => pick(['Tu es quelqu un de fiable.', 'Ton energie fait du bien au serveur.', 'Tu expliques bien les choses.', 'Tu es plus utile que tu ne le penses.', 'Ton humour passe toujours.']) },
   { n: 'devinette', d: 'Pose une devinette.', f: () => pick(['Qu est-ce qui a des dents mais ne mord pas ? Un peigne.', 'Plus j en prends, plus j en laisse. Qu est-ce que c est ? Des pas.', 'Qu est-ce qui monte et descend sans bouger ? Un escalier.']) },
   { n: 'conseil', d: 'Donne un conseil du jour.', f: () => pick(['Fais la chose la plus difficile en premier.', 'Reponds aux messages importants avant de scroller.', 'Un petit pas vaut mieux qu un grand plan.', 'Note tes idees avant de les oublier.', 'Coupe les notifications une heure par jour.']) },
@@ -116,7 +117,7 @@ const FUNS: Array<{ n: string; d: string; f: () => string; opt?: string }> = [
   { n: 'piece', d: 'Lance une piece.', f: () => pick(['Pile', 'Face']) },
   { n: 'de20', d: 'Lance un de a 20 faces.', f: () => String(Math.floor(Math.random() * 20) + 1) },
   { n: 'de100', d: 'Lance un de a 100 faces.', f: () => String(Math.floor(Math.random() * 100) + 1) },
-  { n: 'equipe', d: 'Sépare des noms en deux équipes.', f: () => 'Donne des noms separes par des virgules.', opt: 'texte' },
+  { n: 'equipe', d: 'SÃ©pare des noms en deux Ã©quipes.', f: () => 'Donne des noms separes par des virgules.', opt: 'texte' },
   { n: 'amour', d: 'Calcule une compatibilite amoureuse imaginaire.', f: () => String(Math.floor(Math.random() * 101)) + ' %' },
   { n: 'quote', d: 'Affiche une citation courte.', f: () => pick(['Fais simple, fais juste.', 'Le temps est le seul luxe.', 'On apprend en faisant.', 'Rien ne remplace la pratique.']) },
   { n: 'signe-zodiaque', d: 'Donne un signe du zodiaque au hasard.', f: () => pick(['Belier', 'Taureau', 'Gemaux', 'Cancer', 'Lion', 'Vierge', 'Balance', 'Scorpion', 'Sagittaire', 'Capricorne', 'Verseau', 'Poissons']) },
@@ -149,20 +150,20 @@ for (const f of FUNS) {
 const g = (ctx: { guild: unknown }) => ctx.guild as any;
 
 const INFOS: Array<{ n: string; d: string; f: (ctx: any) => string | Record<string, unknown> }> = [
-  { n: 'botinfo', d: 'Résumé du bot et de son hébergement.', f: (ctx) => 'Nom : ' + ctx.botName + ' | Plan : ' + ctx.plan + ' | Licence : ' + ctx.licence + ' | Ping : ' + ctx.pingMs + ' ms | Serveurs : ' + ctx.guildCount },
+  { n: 'botinfo', d: 'RÃ©sumÃ© du bot et de son hÃ©bergement.', f: (ctx) => 'Nom : ' + ctx.botName + ' | Plan : ' + ctx.plan + ' | Licence : ' + ctx.licence + ' | Ping : ' + ctx.pingMs + ' ms | Serveurs : ' + ctx.guildCount },
   { n: 'saloncount', d: 'Nombre de salons du serveur.', f: (ctx) => String(g(ctx).channels.cache.size) + ' salons' },
-  { n: 'rolecount', d: 'Nombre de rôles du serveur.', f: (ctx) => String(g(ctx).roles.cache.size) + ' rôles' },
+  { n: 'rolecount', d: 'Nombre de rÃ´les du serveur.', f: (ctx) => String(g(ctx).roles.cache.size) + ' rÃ´les' },
   { n: 'emojicount', d: 'Nombre d emojis du serveur.', f: (ctx) => String(g(ctx).emojis.cache.size) + ' emojis' },
   { n: 'boosters', d: 'Liste des boosters du serveur.', f: (ctx) => { const l = g(ctx).members.cache.filter((m: any) => m.premiumSince).map((m: any) => m.user.tag); return l.length ? l.slice(0, 25).join(', ') : 'Aucun booster.'; } },
   { n: 'stickers', d: 'Liste les stickers du serveur.', f: (ctx) => { const l = Array.from(g(ctx).stickers.cache.values()).map((s: any) => s.name); return l.length ? l.join(', ') : 'Aucun sticker.'; } },
-  { n: 'serveurage', d: 'Date de création du serveur.', f: (ctx) => g(ctx).createdAt.toLocaleString('fr-FR') },
+  { n: 'serveurage', d: 'Date de crÃ©ation du serveur.', f: (ctx) => g(ctx).createdAt.toLocaleString('fr-FR') },
   { n: 'vanity', d: 'Lien personnalise du serveur.', f: (ctx) => g(ctx).vanityURLCode ? 'discord.gg/' + g(ctx).vanityURLCode : 'Aucun lien personnalise.' },
   { n: 'region', d: 'Region vocale du serveur.', f: (ctx) => String(g(ctx).preferredLocale || 'inconnue') },
-  { n: 'verification', d: 'Niveau de vérification du serveur.', f: (ctx) => String(g(ctx).verificationLevel) },
-  { n: 'proprietaire', d: 'Propriétaire du serveur.', f: (ctx) => '<@' + g(ctx).ownerId + '>' },
+  { n: 'verification', d: 'Niveau de vÃ©rification du serveur.', f: (ctx) => String(g(ctx).verificationLevel) },
+  { n: 'proprietaire', d: 'PropriÃ©taire du serveur.', f: (ctx) => '<@' + g(ctx).ownerId + '>' },
   { n: 'permissions', d: 'Permissions d un membre dans le serveur.', f: (ctx) => { const m = (ctx.member as any); return m ? m.permissions.toArray().slice(0, 40).join(', ') : 'Membre inconnu.'; } },
   { n: 'joinedat', d: 'Date d arrivee d un membre.', f: (ctx) => { const m = (ctx.member as any); return m && m.joinedAt ? m.joinedAt.toLocaleString('fr-FR') : 'Inconnue.'; } },
-  { n: 'userage', d: 'Age du compte Discord d un membre.', f: (ctx) => { const m = (ctx.member as any); if (!m) return 'Membre inconnu.'; const d = Math.floor((Date.now() - m.user.createdTimestamp) / 86400000); return 'Compte crée il y a ' + d + ' jours.'; } },
+  { n: 'userage', d: 'Age du compte Discord d un membre.', f: (ctx) => { const m = (ctx.member as any); if (!m) return 'Membre inconnu.'; const d = Math.floor((Date.now() - m.user.createdTimestamp) / 86400000); return 'Compte crÃ©e il y a ' + d + ' jours.'; } },
 ];
 
 for (const i of INFOS) {
@@ -186,34 +187,34 @@ PACKS.push(
   {
     name: 'createrole',
     category: A,
-    description: 'Crée un rôle sur le serveur.',
+    description: 'CrÃ©e un rÃ´le sur le serveur.',
     permission: PermissionFlagsBits.ManageRoles,
-    options: [{ name: 'texte', description: 'Nom du rôle', type: 'string', required: true }],
+    options: [{ name: 'texte', description: 'Nom du rÃ´le', type: 'string', required: true }],
     run: async (ctx, target) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
-      const name = txt(ctx, target) || 'nouveau-rôle';
-      const role = await g(ctx).roles.create({ name, reason: 'Création par commande' });
-      return { title: 'Rôle crée', description: role.name + ' (' + role.id + ')' };
+      const name = txt(ctx, target) || 'nouveau-rÃ´le';
+      const role = await g(ctx).roles.create({ name, reason: 'CrÃ©ation par commande' });
+      return { title: 'RÃ´le crÃ©e', description: role.name + ' (' + role.id + ')' };
     },
   },
   {
     name: 'delrole',
     category: A,
-    description: 'Supprime un rôle du serveur.',
+    description: 'Supprime un rÃ´le du serveur.',
     permission: PermissionFlagsBits.ManageRoles,
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const key = ctx.args.join(' ').toLowerCase();
       const role = g(ctx).roles.cache.find((r: any) => r.name.toLowerCase() === key || r.id === key);
-      if (!role) return { title: 'Rôle introuvable' };
+      if (!role) return { title: 'RÃ´le introuvable' };
       await role.delete('Suppression par commande');
-      return { title: 'Rôle supprime', description: role.name };
+      return { title: 'RÃ´le supprime', description: role.name };
     },
   },
   {
     name: 'renamerole',
     category: A,
-    description: 'Renomme un rôle.',
+    description: 'Renomme un rÃ´le.',
     permission: PermissionFlagsBits.ManageRoles,
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
@@ -222,13 +223,13 @@ PACKS.push(
       const role = g(ctx).roles.cache.find((r: any) => r.name.toLowerCase() === key || r.id === key);
       if (!role || !nouveau) return { title: 'Usage', description: 'renamerole ancien-nom nouveau-nom' };
       await role.setName(nouveau, 'Renommage par commande');
-      return { title: 'Rôle renomme', description: nouveau };
+      return { title: 'RÃ´le renomme', description: nouveau };
     },
   },
   {
     name: 'rolecolor',
     category: A,
-    description: 'Change la couleur d un rôle.',
+    description: 'Change la couleur d un rÃ´le.',
     permission: PermissionFlagsBits.ManageRoles,
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
@@ -243,42 +244,42 @@ PACKS.push(
   {
     name: 'rolehoist',
     category: A,
-    description: 'Affiche ou masque un rôle séparément dans la liste.',
+    description: 'Affiche ou masque un rÃ´le sÃ©parÃ©ment dans la liste.',
     permission: PermissionFlagsBits.ManageRoles,
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const key = ctx.args.join(' ').toLowerCase();
       const role = g(ctx).roles.cache.find((r: any) => r.name.toLowerCase() === key || r.id === key);
-      if (!role) return { title: 'Rôle introuvable' };
+      if (!role) return { title: 'RÃ´le introuvable' };
       await role.setHoist(!role.hoist, 'Affichage par commande');
-      return { title: 'Rôle ' + (role.hoist ? 'affiche' : 'masque'), description: role.name };
+      return { title: 'RÃ´le ' + (role.hoist ? 'affiche' : 'masque'), description: role.name };
     },
   },
   {
     name: 'rolemention',
     category: A,
-    description: 'Autorise ou interdit la mention d un rôle.',
+    description: 'Autorise ou interdit la mention d un rÃ´le.',
     permission: PermissionFlagsBits.ManageRoles,
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const key = ctx.args.join(' ').toLowerCase();
       const role = g(ctx).roles.cache.find((r: any) => r.name.toLowerCase() === key || r.id === key);
-      if (!role) return { title: 'Rôle introuvable' };
+      if (!role) return { title: 'RÃ´le introuvable' };
       await role.setMentionable(!role.mentionable, 'Mention par commande');
-      return { title: 'Rôle ' + (role.mentionable ? 'mentionnable' : 'non mentionnable'), description: role.name };
+      return { title: 'RÃ´le ' + (role.mentionable ? 'mentionnable' : 'non mentionnable'), description: role.name };
     },
   },
   {
     name: 'createchannel',
     category: A,
-    description: 'Crée un salon textuel.',
+    description: 'CrÃ©e un salon textuel.',
     permission: PermissionFlagsBits.ManageChannels,
     options: [{ name: 'texte', description: 'Nom du salon', type: 'string', required: true }],
     run: async (ctx, target) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const name = (txt(ctx, target) || 'nouveau-salon').toLowerCase().replace(/\s+/g, '-').slice(0, 90);
       const ch = await g(ctx).channels.create({ name, type: 0 });
-      return { title: 'Salon crée', description: '<#' + ch.id + '>' };
+      return { title: 'Salon crÃ©e', description: '<#' + ch.id + '>' };
     },
   },
   {
@@ -372,14 +373,14 @@ PACKS.push(
     run: async (ctx, target) => {
       const m = (target?.member as any) ?? null;
       if (!m || !ctx.guild) return { title: 'Membre introuvable' };
-      const r = await prisma.sanction.deleteMany({ where: { botId: ctx.botId, guildId: ctx.guild.id, targetId: m.id, type: 'warn' } }).catch(() => ({ count: 0 }));
+      const r = await prisma.sanction.deleteMany({ where: { botId: ctx.botId, guildId: ctx.guild.id, userId: m.id, type: 'warn' } }).catch(() => ({ count: 0 }));
       return { title: 'Avertissements effaces', description: r.count + ' avertissement(s) supprime(s) pour ' + m.user.tag + '.' };
     },
   },
   {
     name: 'modstats',
     category: M,
-    description: 'Statistiques de modération du serveur.',
+    description: 'Statistiques de modÃ©ration du serveur.',
     permission: PermissionFlagsBits.ModerateMembers,
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };

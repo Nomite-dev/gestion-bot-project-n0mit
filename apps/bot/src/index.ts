@@ -80,7 +80,9 @@ async function main() {
     logger.info('Serveur rejoint', { guild: guild.id });
   });
   bot.once(Events.ClientReady, async (c) => {
-    await c.application.commands.set(manager.commandsJson() as never, env.DEV_GUILD_ID);
+    const guildId = env.DEV_GUILD_ID;
+    if (guildId) await c.application.commands.set(manager.commandsJson() as never, guildId);
+    else await c.application.commands.set(manager.commandsJson() as never);
     logger.info('Bot pret', { tag: c.user.tag, guilds: c.guilds.cache.size });
   });
 

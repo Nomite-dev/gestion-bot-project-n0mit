@@ -19,7 +19,7 @@ export interface ServerOptions {
 }
 
 interface Ev { at: number; level: 'info' | 'ok' | 'error'; text: string }
-/** Portée sentinelle : le propriétaire attribué à un bot est stocké hors serveur. */
+/** PortÃ©e sentinelle : le propriÃ©taire attribuÃ© Ã  un bot est stockÃ© hors serveur. */
 const OWNER_SCOPE = '__owner__';
 const events: Ev[] = [];
 function log(level: Ev['level'], text: string) {
@@ -180,7 +180,7 @@ export function startServer(opts: ServerOptions) {
         const v = (r.settings ?? {}) as any;
         if (v && typeof v.discordId === 'string') owners.set(r.moduleId, { discordId: v.discordId, tag: typeof v.tag === 'string' ? v.tag : null, at: Number(v.at) || 0 });
       }
-    } catch { /* base indisponible : aucun propriétaire affiché */ }
+    } catch { /* base indisponible : aucun propriÃ©taire affichÃ© */ }
     const list = rows.map((b) => {
       const r = live.get(b.id);
       const invite = opts.encryptionKey && b.tokenEncrypted ? inviteUrl(decryptSecret(b.tokenEncrypted, opts.encryptionKey)) : null;
@@ -235,7 +235,7 @@ export function startServer(opts: ServerOptions) {
       const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() || 'inconnu';
       if (blocked(ip)) return send(res, 429, { error: 'trop de tentatives, reessayez dans 15 minutes' });
       const body = await readJson(req).catch(() => ({}));
-      const token = String(body.token ?? '');
+      const token = String((body as Record<string, unknown>).token ?? '');
       if (!opts.adminToken || !sameSecret(token, opts.adminToken)) { noteFail(ip); return send(res, 401, { error: 'cle invalide' }); }
       attempts.delete(ip);
       log('info', 'connexion au tableau de bord');
@@ -324,7 +324,7 @@ export function startServer(opts: ServerOptions) {
         for (const b of bots.list()) {
           try {
             const d = await diagnostics(bots, b.id);
-            out.push({ bot: b.name, ...d });
+            out.push({ ...d, bot: b.name });
           } catch (err) {
             out.push({ bot: b.name, error: String(err instanceof Error ? err.message : err), checks: [] });
           }
@@ -474,20 +474,20 @@ export function startServer(opts: ServerOptions) {
         if (!bot) return send(res, 404, { error: 'bot inconnu' });
         if (req.method === 'DELETE') {
           await prisma.moduleSettings.delete({ where: { guildId_moduleId: { guildId: OWNER_SCOPE, moduleId: id } } }).catch(() => {});
-          log('info', 'propriétaire retiré de ' + bot.name);
+          log('info', 'propriÃ©taire retirÃ© de ' + bot.name);
           return send(res, 200, { owner: null });
         }
         const body = await readJson(req).catch(() => ({}));
-        const raw = String(body.discordId ?? url.searchParams.get('discordId') ?? '').replace(/[^0-9]/g, '');
-        if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 à 20 chiffres de la personne' });
-        const tag = String(body.tag ?? url.searchParams.get('tag') ?? '').trim().slice(0, 64) || null;
+        const raw = String((body as Record<string, unknown>).discordId ?? url.searchParams.get('discordId') ?? '').replace(/[^0-9]/g, '');
+        if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 Ã  20 chiffres de la personne' });
+        const tag = String((body as Record<string, unknown>).tag ?? url.searchParams.get('tag') ?? '').trim().slice(0, 64) || null;
         const owner = { discordId: raw, tag, at: Date.now() };
         await prisma.moduleSettings.upsert({
           where: { guildId_moduleId: { guildId: OWNER_SCOPE, moduleId: id } },
           update: { settings: owner as any, enabled: true },
           create: { guildId: OWNER_SCOPE, moduleId: id, enabled: true, settings: owner as any },
         });
-        log('ok', 'propriétaire de ' + bot.name + ' : ' + (tag ? tag + ' ' : '') + raw);
+        log('ok', 'propriÃ©taire de ' + bot.name + ' : ' + (tag ? tag + ' ' : '') + raw);
         return send(res, 200, { owner });
       }
 
