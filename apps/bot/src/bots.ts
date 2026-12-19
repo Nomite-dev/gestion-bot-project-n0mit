@@ -67,6 +67,56 @@ async function saveAutomodRules(botId: string, guildId: string, rules: AutomodRu
   ruleCache.set(botId + ':' + guildId, { rules, at: Date.now() });
 }
 
+export type JournalKind = 'messages' | 'members' | 'salons' | 'moderation';
+
+export interface JournalFlags {
+  messages: boolean;
+  members: boolean;
+  salons: boolean;
+  moderation: boolean;
+}
+
+const DEFAULT_JOURNAL: JournalFlags = { messages: true, members: true, salons: true, moderation: true };
+const journalCache = new Map<string, { flags: JournalFlags; at: number }>();
+
+function normalizeJournal(raw: unknown): JournalFlags {
+  const r = (raw ?? {}) as Partial<JournalFlags>;
+  return {
+    messages: r.messages !== false,
+    members: r.members !== false,
+    salons: r.salons !== false,
+    moderation: r.moderation !== false,
+  };
+}
+
+async function journalFlags(botId: string, guildId: string): Promise<JournalFlags> {
+  const key = botId + ':' + guildId;
+  const hit = journalCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.flags;
+  try {
+    const row = await (prisma as any).moduleSettings.findUnique({ where: { guildId_moduleId: { guildId, moduleId: botId + ':journalfl' } } });
+    const flags = normalizeJournal(row?.settings);
+    journalCache.set(key, { flags, at: Date.now() });
+    return flags;
+  } catch {
+    return DEFAULT_JOURNAL;
+  }
+}
+
+async function saveJournalFlags(botId: string, guildId: string, flags: JournalFlags): Promise<void> {
+  await (prisma as any).moduleSettings.upsert({
+    where: { guildId_moduleId: { guildId, moduleId: botId + ':journalfl' } },
+    update: { settings: flags as any },
+    create: { guildId, moduleId: botId + ':journalfl', enabled: true, settings: flags as any },
+  });
+  journalCache.set(botId + ':' + guildId, { flags, at: Date.now() });
+}
+
+export async function journalOn(botId: string, guildId: string, kind: JournalKind): Promise<boolean> {
+  const flags = await journalFlags(botId, guildId);
+  return flags[kind];
+}
+
 export interface AntiraidState {
   enabled: boolean;
   joinsPerMinute: number;
@@ -355,7 +405,7 @@ export class BotRunner {
             })] }).catch(() => {});
           }
         }
-        if (cfg.logChannelId) {
+        if (cfg.logChannelId && (await journalOn(bot.id, member.guild.id, 'members'))) {
           const ch = member.guild.channels.cache.get(cfg.logChannelId);
           if (ch && ch.isTextBased()) {
             await ch.send({ embeds: [toEmbed({ title: 'Arrivee', description: member.user.tag + ' a rejoint le serveur.', footer: 'Journal' })] }).catch(() => {});
@@ -364,8 +414,9 @@ export class BotRunner {
       } catch { /* ignore */ }
     });
 
-    const journal = async (guild: Guild, title: string, description: string) => {
+    const journal = async (guild: Guild, title: string, description: string, kind: JournalKind = 'salons') => {
       if (!(await moduleOn(bot.id, guild.id, 'journal'))) return;
+      if (!(await journalOn(bot.id, guild.id, kind))) return;
       const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: guild.id } } }).catch(() => null);
       const ch = cfg?.logChannelId ? guild.channels.cache.get(cfg.logChannelId) : null;
       if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title, description })] }).catch(() => {});
@@ -391,6 +442,7 @@ export class BotRunner {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
         if (!cfg || !cfg.logChannelId) return;
       if (!(await moduleOn(bot.id, member.guild.id, 'journal'))) return;
+      if (!(await journalOn(bot.id, member.guild.id, 'members'))) return;
         const ch = member.guild.channels.cache.get(cfg.logChannelId);
         if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title: 'Depart', description: member.user.tag + ' a quitte le serveur.', footer: 'Journal' })] }).catch(() => {});
       } catch { /* ignore */ }
@@ -424,6 +476,7 @@ export class BotRunner {
         if (!msg.guild || msg.author?.bot) return;
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } } });
         if (!cfg || !cfg.logChannelId) return;
+        if (!(await journalOn(bot.id, msg.guild.id, 'messages'))) return;
         const ch = msg.guild.channels.cache.get(cfg.logChannelId);
         if (ch && ch.isTextBased()) {
           await ch.send({ embeds: [toEmbed({ title: 'Message supprime', description: (msg.author ? msg.author.tag : 'auteur inconnu') + ' dans <#' + msg.channelId + '> : ' + (msg.content ? msg.content.slice(0, 300) : 'contenu non disponible'), footer: 'Journal' })] }).catch(() => {});
@@ -436,6 +489,7 @@ export class BotRunner {
         if (!msg.guild || msg.author?.bot || !msg.content) return;
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } } });
         if (!cfg || !cfg.logChannelId) return;
+        if (!(await journalOn(bot.id, msg.guild.id, 'messages'))) return;
         const ch = msg.guild.channels.cache.get(cfg.logChannelId);
         if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title: 'Message modifie', description: (msg.author ? msg.author.tag : '') + ' dans <#' + msg.channelId + '> : ' + msg.content.slice(0, 300), footer: 'Journal' })] }).catch(() => {});
       } catch { /* ignore */ }
@@ -773,6 +827,16 @@ export class BotRunner {
         if (payload) await i.update(payload).catch(() => {});
         return;
       }
+      if (i.isButton() && i.customId.startsWith('cfg:lg:') && i.guild) {
+        const kind = i.customId.slice('cfg:lg:'.length) as JournalKind;
+        if (kind === 'messages' || kind === 'members' || kind === 'salons' || kind === 'moderation') {
+          const flags = await journalFlags(bot.id, i.guild.id);
+          await saveJournalFlags(bot.id, i.guild.id, { ...flags, [kind]: !flags[kind] }).catch(() => {});
+          const payload = await self.cfgPayload(bot, i.guild, 'logs').catch(() => null);
+          if (payload) await i.update(payload).catch(() => {});
+        }
+        return;
+      }
       if (i.isButton() && i.customId === 'cfg:am:mentions' && i.guild) {
         const rules = await automodRules(bot.id, i.guild.id);
         const modal = new ModalBuilder().setCustomId('cfg:am:mentions_modal').setTitle('Seuil de mentions');
@@ -1040,6 +1104,7 @@ export class BotRunner {
       modules: Object.fromEntries(await Promise.all(MODULES.map(async (m) => [m, await moduleOn(bot.id, guild.id, m)] as [string, boolean]))),
       automodRules: await automodRules(bot.id, guild.id),
       antiraid: await antiraidState(bot.id, guild.id),
+      logFlags: await journalFlags(bot.id, guild.id),
     };
     return buildConfig(state, rubric);
   }
