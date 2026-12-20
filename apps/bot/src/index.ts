@@ -10,10 +10,13 @@ import { startServer } from './http';
 import { moduleHealth } from './diagnostics';
 import { computeHealthState } from './health-policy';
 import { VERSION } from './changelog';
+import { createAutomationCenter, bindAutomationEvents } from './automation-center';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
 const runner = new BotRunner(logger);
+/** Centre admin des automatisations : moteur, exécuteur isolé et journal consultable. */
+const automationCenter = createAutomationCenter({ botId: 'discord' });
 let legacy: { client: Client; manager: ModuleManager } | null = null;
 /** 'starting' jusqu'a la fin de la reprise initiale des bots : /health ne dit jamais ok:true avant. */
 let startupPhase: 'starting' | 'ready' = 'starting';
@@ -47,6 +50,7 @@ async function main() {
     encryptionKey: env.BOT_ENCRYPTION_KEY,
     deployHookUrl: env.DEPLOY_HOOK_URL,
     bots: runner,
+    automations: () => automationCenter.snapshot(25),
     health: async () => {
       const managed = runner.list();
       const readyManaged = managed.filter((b) => b.ready);
@@ -68,6 +72,7 @@ async function main() {
         revision: process.env.RENDER_GIT_COMMIT ?? null,
         startedAt: new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString(),
         uptimeSec: Math.round(process.uptime()),
+        automations: automationCenter.snapshot(5),
       };
     },
   });
@@ -90,6 +95,7 @@ async function main() {
 
   manager.register(await discoverModules(env.MODULES_DIR, logger));
   manager.bindEvents();
+  bindAutomationEvents(bot, automationCenter.runtime);
 
   bot.on(Events.InteractionCreate, (i) => manager.handleInteraction(i));
   bot.on(Events.GuildCreate, async (guild) => {

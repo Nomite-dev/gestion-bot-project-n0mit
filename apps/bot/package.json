@@ -4,6 +4,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "@nomite/automations": "*",
     "@nomite/core": "*",
     "@nomite/database": "*",
     "discord.js": "^14.16.0",

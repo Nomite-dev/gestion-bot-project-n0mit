@@ -19,6 +19,8 @@ export interface HealthPayload {
   revision?: string | null;
   startedAt?: string;
   uptimeSec?: number;
+  /** État et audit du centre admin des automatisations. */
+  automations?: unknown;
 }
 
 export interface ServerOptions {
@@ -28,6 +30,8 @@ export interface ServerOptions {
   deployHookUrl?: string;
   bots: BotRunner;
   health: () => Promise<HealthPayload> | HealthPayload;
+  /** Snapshot lecture seule du centre admin des automatisations. */
+  automations?: () => unknown;
 }
 
 interface Ev { at: number; level: 'info' | 'ok' | 'error'; text: string }
@@ -276,6 +280,10 @@ export function startServer(opts: ServerOptions) {
         return send(res, 200, SHELL('n0mit GestionBot -Ext', DASH, 'app.js'), 'text/html; charset=utf-8');
       }
       if (path === '/api/state') return send(res, 200, await state());
+      if (path === '/api/automations' && req.method === 'GET') {
+        if (!opts.automations) return send(res, 200, { title: 'Centre admin — Automatisations', enabled: false, status: null, journal: [] });
+        try { return send(res, 200, opts.automations()); } catch (err) { return send(res, 500, { error: err instanceof Error ? err.message : String(err) }); }
+      }
 
 
       if (path === '/api/selftest') {
