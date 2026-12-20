@@ -186,7 +186,7 @@ function buildPrefixeSpecPanel(spec: PanelSpecLike, opts: StructuredPanelOptions
     footer: spec.footer ?? 'n0mit GestionBot -Ext · préfixe',
   });
   const buttons: PanelButtonInput[] = [
-    { id: 'cfg:btn:prefix', label: 'Modifier le préfixe', emoji: '✏️', style: 'primary' },
+    { id: 'cfg:btn:prefix', label: 'Changer préfixe', emoji: '✏️', style: 'primary' },
   ];
   if (opts.panelUrl) buttons.push({ url: opts.panelUrl, label: 'Panneau complet', emoji: '🌐', style: 'secondary' });
   return panelPayload(card, [buttonRow(buttons)]);

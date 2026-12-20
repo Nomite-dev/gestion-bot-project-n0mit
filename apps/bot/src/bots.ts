@@ -7,6 +7,7 @@ import { discoverModules } from './discover';
 import { ModuleManager } from './manager';
 import { SettingsStore } from './settings';
 import { buildHelp, searchHelp } from './help';
+import { ackReplyThenEdit, ackUpdateThenEdit } from './interaction-ack';
 import { CATEGORIES } from './registry';
 import { buildConfig, type ConfigState } from './config-ui';
 import { readTempRoles, writeTempRoles } from './temproles';
@@ -924,8 +925,12 @@ export class BotRunner {
         return;
       }
       if (cmd.name === 'aide' || cmd.name === 'help') {
+        const pending = await msg.channel.send({ embeds: [new EmbedBuilder().setDescription('Préparation de l’aide…')] }).catch(() => null);
         const payload = await self.helpPayload(bot, msg.guild, msg.member ?? null, args[0], Number(args[1] ?? 0)).catch(() => null);
-        if (payload) await msg.reply(payload).catch(() => {});
+        if (payload) {
+          if (pending) await pending.edit(payload).catch(() => {});
+          else await msg.reply(payload).catch(() => {});
+        } else if (pending) await pending.delete().catch(() => {});
         return;
       }
       if (cmd.name === 'partenariat') {
@@ -966,8 +971,10 @@ export class BotRunner {
 
     client.on(Events.InteractionCreate, async (i) => {
       if (i.isStringSelectMenu() && (i.customId === 'aide:cat' || i.customId === 'aide:sub') && i.guild) {
-        const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null, i.values[0], 0).catch(() => null);
-        if (payload) await i.update(payload).catch(() => {});
+        const guild = i.guild;
+        const member = (i.member as GuildMember | null) ?? null;
+        const choice = i.values[0];
+        await ackUpdateThenEdit(i, () => self.helpPayload(bot, guild, member, choice, 0));
         return;
       }
       if (i.isStringSelectMenu() && i.customId === 'partenariat:action' && i.guild) {
@@ -1174,8 +1181,9 @@ export class BotRunner {
         return;
       }
       if (i.isButton() && i.customId === 'aide:home' && i.guild) {
-        const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null).catch(() => null);
-        if (payload) await i.update(payload).catch(() => {});
+        const guild = i.guild;
+        const member = (i.member as GuildMember | null) ?? null;
+        await ackUpdateThenEdit(i, () => self.helpPayload(bot, guild, member));
         return;
       }
       if (i.isButton() && i.customId === 'aide:close') {
@@ -1193,11 +1201,15 @@ export class BotRunner {
         return;
       }
       if (i.isModalSubmit() && i.customId === 'aide:search_modal' && i.guild) {
+        const guild = i.guild;
+        const member = (i.member as GuildMember | null) ?? null;
         const q = i.fields.getTextInputValue('q').trim();
-        const prefix = await prefixFor(bot.id, i.guild.id, '!');
-        const enabled = new Set(CATEGORIES.map((c) => c.name));
-        const out = searchHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member: (i.member as GuildMember | null) ?? null, enabledCategories: enabled }, q);
-        await i.reply({ embeds: out.embeds, ephemeral: true }).catch(() => {});
+        await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+          const prefix = await prefixFor(bot.id, guild.id, '!');
+          const enabled = new Set(CATEGORIES.map((c) => c.name));
+          const out = searchHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member, enabledCategories: enabled }, q);
+          return { embeds: out.embeds };
+        });
         return;
       }
       if (i.isButton() && i.customId === 'cfg:ar:toggle' && i.guild) {
@@ -1449,9 +1461,10 @@ export class BotRunner {
         return;
       }
       if (i.isButton() && i.customId.startsWith('aide:nav:') && i.guild) {
+        const guild = i.guild;
+        const member = (i.member as GuildMember | null) ?? null;
         const [, , cat, page] = i.customId.split(':');
-        const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null, cat, Number(page) || 0).catch(() => null);
-        if (payload) await i.update(payload).catch(() => {});
+        await ackUpdateThenEdit(i, () => self.helpPayload(bot, guild, member, cat, Number(page) || 0));
         return;
       }
       if (i.isButton() && i.customId.startsWith('partenariat:') && i.guild) {
@@ -1566,8 +1579,9 @@ export class BotRunner {
       }
       const prefix = await prefixFor(bot.id, i.guild.id, '!');
       if (cmd.name === 'aide') {
-        const payload = await self.helpPayload(bot, i.guild, (i.member as GuildMember | null) ?? null).catch(() => null);
-        if (payload) await i.reply({ ...payload, ephemeral: true }).catch(() => {});
+        const guild = i.guild;
+        const member = (i.member as GuildMember | null) ?? null;
+        await ackReplyThenEdit(i, { ephemeral: true }, () => self.helpPayload(bot, guild, member));
         return;
       }
       if (cmd.name === 'config') {
@@ -1586,9 +1600,10 @@ export class BotRunner {
         return;
       }
       if (cmd.name === 'aide' || cmd.name === 'help') {
+        const guild = i.guild;
+        const member = (i.member as GuildMember | null) ?? null;
         const p = i.options.data.filter((o) => o.type === 3).map((o) => String(o.value));
-        const payload = await self.helpPayload(bot, i.guild, i.member as GuildMember | null, p[0], Number(p[1] ?? 0)).catch(() => null);
-        if (payload) await i.reply(payload).catch(() => {});
+        await ackReplyThenEdit(i, {}, () => self.helpPayload(bot, guild, member, p[0], Number(p[1] ?? 0)));
         return;
       }
       if (cmd.name === 'partenariat') {
@@ -1633,11 +1648,12 @@ export class BotRunner {
 
   /** Menu d aide : categories, pagination et permissions, identique en prefixe et en slash. */
   private async helpPayload(bot: RunningBot, guild: Guild, member: GuildMember | null, category?: string, page = 0) {
-    const prefix = await prefixFor(bot.id, guild.id, '!');
+    const [prefix, modules] = await Promise.all([
+      prefixFor(bot.id, guild.id, '!'),
+      prisma.botModule.findMany({ where: { botId: bot.id } }).catch(() => []),
+    ]);
     const off = new Set<string>();
-    try {
-      for (const m of await prisma.botModule.findMany({ where: { botId: bot.id } })) if (!m.enabled) off.add(m.name);
-    } catch { /* base indisponible */ }
+    for (const m of modules) if (!m.enabled) off.add(m.name);
     const enabled = new Set(CATEGORIES.map((c) => c.name));
     if (off.has('tickets')) enabled.delete('Tickets');
     if (off.has('niveaux')) enabled.delete('Activite');

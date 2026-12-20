@@ -43,7 +43,7 @@ export interface ConfigState {
 export const CONFIG_RUBRICS = [
   { id: 'apercu', label: 'Vue d’ensemble', emoji: '🏠', description: 'Ce qui est prêt, ce qui manque encore' },
   { id: 'prefixe', label: 'Préfixe', emoji: '⌨️', description: 'Le signe tapé avant chaque commande' },
-  { id: 'accueil', label: 'Bienvenue et départs', emoji: '👋', description: 'Salon, texte d’accueil, autorole' },
+  { id: 'accueil', label: 'Bienvenue', emoji: '👋', description: 'Salon, texte d’accueil, autorole' },
   { id: 'logs', label: 'Journal', emoji: '📋', description: 'Salon qui reçoit les actions du bot' },
   { id: 'automod', label: 'Automod', emoji: '🤖', description: 'Invitations, liens, mots, mentions' },
   { id: 'antiraid', label: 'Antiraid', emoji: '🚨', description: 'Alerte en cas d’arrivées massives' },
@@ -101,7 +101,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     lines.push('Préfixe actuel : **' + state.prefix + '**');
     lines.push('Il s’applique aux commandes et à leurs alias : ' + state.prefix + 'pic, ' + state.prefix + 'clear, ' + state.prefix + 'warn.');
     lines.push('Les commandes slash restent disponibles en parallèle.');
-    components.push(buttonRow([{ id: 'cfg:btn:prefix', label: 'Changer le préfixe', style: 'primary' }]));
+    components.push(buttonRow([{ id: 'cfg:btn:prefix', label: 'Changer préfixe', style: 'primary' }]));
   } else if (chosen.id === 'accueil') {
     lines.push('Salon d’accueil : ' + (state.welcomeChannelId ? '<#' + state.welcomeChannelId + '>' : '**non défini**'));
     lines.push('Autorole : ' + (state.autoRoleId ? '<@&' + state.autoRoleId + '>' : '**aucun**'));
@@ -111,7 +111,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:welcome').setPlaceholder('Salon d’accueil').setMinValues(0).setMaxValues(1)));
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Salon de journal').setMinValues(0).setMaxValues(1)));
     components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:role:auto').setPlaceholder('Rôle automatique à l’arrivée').setMinValues(0).setMaxValues(1)));
-    components.push(buttonRow([{ id: 'cfg:btn:welcometext', label: 'Modifier le texte d’accueil', style: 'secondary' }]));
+    components.push(buttonRow([{ id: 'cfg:btn:welcometext', label: 'Texte d’accueil', style: 'secondary' }]));
   } else if (chosen.id === 'logs') {
     const lf = state.logFlags;
     lines.push('Salon de journal : ' + (state.logChannelId ? '<#' + state.logChannelId + '>' : '**non défini**'));
@@ -174,8 +174,8 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     lines.push('Chaque ticket crée un salon privé, visible par son auteur et le staff.');
     if (!state.logChannelId) lines.push('');
     if (!state.logChannelId) lines.push('⚠️  Sans salon de journal, les transcriptions n’ont nulle part où aller.');
-    components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:ticketcat').setPlaceholder('Catégorie où ranger les tickets').setMinValues(0).setMaxValues(1)));
-    components.push(buttonRow([{ id: 'cfg:btn:ticketpanel', label: 'Publier le panneau de tickets ici', style: 'primary' }]));
+    components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:ticketcat').setPlaceholder('Catégorie tickets').setMinValues(0).setMaxValues(1)));
+    components.push(buttonRow([{ id: 'cfg:btn:ticketpanel', label: 'Publier le panneau', style: 'primary' }]));
   } else if (chosen.id === 'tirages') {
     lines.push('Tirages en cours : **' + state.giveaways + '**');
     lines.push('Création : /giveaway durée prix gagnants. Clôture automatique à l’échéance.');
@@ -209,7 +209,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
 
   const menu = selectRow({
     id: 'cfg:rubric',
-    placeholder: 'Ouvrir une rubrique',
+    placeholder: 'Choisir une rubrique',
     options: CONFIG_RUBRICS.map((r) => {
       const marque = r.id === 'apercu' ? (faits === checks.length ? '✅' : '⚠️') : '';
       return {

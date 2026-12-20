@@ -1,6 +1,6 @@
 import type { GuildMember } from 'discord.js';
 import { REGISTRY, type Command } from './commands';
-import { buttonRow, createPanelCard, paginate, paginationRow, panelPayload, selectRow, type PanelButtonInput } from './panel-kit';
+import { buttonRow, createPanelCard, paginate, paginationRow, panelPayload, selectRow, whitelabelText, type PanelButtonInput } from './panel-kit';
 import { CATEGORIES } from './registry';
 import { commandVisibility } from '@nomite/core';
 
@@ -774,6 +774,61 @@ function categoriesOf(list: Command[]): string[] {
   return out;
 }
 
+const SHORT_HELP_LABELS: Record<string, string> = {
+  'Accueil et départs': 'Accueil',
+  'Automod et anti-spam': 'Automod',
+  'Tickets et assistance': 'Tickets',
+  'Tirages et événements': 'Tirages',
+  'Activité et classements': 'Activité',
+  'Sanctions et accès': 'Sanctions',
+  'Messages et salons': 'Messages',
+  'Dossiers et procédures': 'Dossiers',
+  'Dernières sanctions': 'Récentes',
+  'Ouvrir et suivre': 'Ouvrir',
+  'Aide et procédures': 'Aide',
+  'Fiches et droits': 'Fiches',
+  'Avatars et bannières': 'Avatars',
+  'Identité et ancienneté': 'Identité',
+  'Bienvenue et autorole': 'Bienvenue',
+  'Règles et bonnes pratiques': 'Règles',
+  'Réglages du filtre': 'Réglages',
+  'Niveaux et classement': 'Niveaux',
+  'Licence et offre': 'Licence',
+  'Gestion du bot': 'Gestion',
+  'Économie et jeux': 'Économie',
+  'Blagues et défis': 'Blagues',
+  'Annonces et sondages': 'Annonces',
+  'Référents et responsabilités': 'Référents',
+  'Configuration et diagnostic': 'Configuration',
+  'Texte et encodage': 'Texte',
+  'Identifiants et empreintes': 'Identifiants',
+  'Aides et références': 'Aides',
+  'Outils complémentaires': 'Outils',
+  'Infos et divers': 'Infos',
+  'Infos générales': 'Infos',
+  'Salons et vocal': 'Salons',
+  'Rôles et emojis': 'Rôles',
+  'Dés et hasard': 'Dés',
+  'Aide et règles': 'Aide',
+  'Tirages au sort': 'Tirages',
+};
+
+/** Libellé court et stable pour les sélecteurs d'aide, sans troncature par ellipse. */
+export function shortHelpLabel(label: string): string {
+  const mapped = SHORT_HELP_LABELS[label];
+  if (mapped) return mapped;
+  const clean = whitelabelText(label).replace(/\s+/g, ' ').trim();
+  if (clean.length <= 22) return clean;
+  const words = clean.split(' ');
+  let out = '';
+  for (const word of words) {
+    const next = out ? out + ' ' + word : word;
+    if (next.length > 22) break;
+    out = next;
+  }
+  return out || clean.slice(0, 22).trim();
+}
+
 function metaOf(name: string) {
   return CATEGORIES.find((c) => c.name === name);
 }
@@ -806,7 +861,7 @@ function buttons(extra: PanelButtonInput[] = []) {
 function mainMenu(available: Array<{ value: string; label: string; description?: string; emoji?: string }>, chosen: string) {
   return selectRow({
     id: 'aide:cat',
-    placeholder: '📂 Choisir une rubrique',
+    placeholder: '📂 Rubrique',
     options: available.slice(0, 25).map((o) => ({
       label: o.label,
       value: o.value,
@@ -821,11 +876,11 @@ function mainMenu(available: Array<{ value: string; label: string; description?:
 function entriesFor(allowed: Command[], cats: string[], secondaryCount = 0) {
   const entries: Array<{ value: string; label: string; description?: string; emoji?: string }> = cats.map((c) => {
     const m = metaOf(c);
-    return { value: c, label: (m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length, description: m?.description, emoji: m?.emoji };
+    return { value: c, label: shortHelpLabel(m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length, description: m?.description, emoji: m?.emoji };
   });
   // Les gadgets ne disparaissent pas : ils sont repliés derrière une entrée dédiée.
   if (secondaryCount > 0 && entries.length < 25) {
-    entries.push({ value: 'secondaire', label: 'Autres commandes · ' + secondaryCount, description: 'Convertisseurs, texte, calculs et jeux (repliés)', emoji: '🧰' });
+    entries.push({ value: 'secondaire', label: 'Autres · ' + secondaryCount, description: 'Convertisseurs, texte, calculs et jeux (repliés)', emoji: '🧰' });
   }
   return entries.slice(0, 25);
 }
@@ -890,12 +945,12 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   if (groups.length) {
     rows.push(selectRow({
       id: 'aide:sub',
-      placeholder: '🗂️ ' + (metaOf(chosen)?.label ?? chosen) + ' : affiner',
+      placeholder: '🗂️ Affiner',
       options: [
-        { label: 'Tout afficher · ' + allowed.filter((x) => x.category === chosen).length, value: chosen + '~all', emoji: '📂', default: !group },
+        { label: 'Tout · ' + allowed.filter((x) => x.category === chosen).length, value: chosen + '~all', emoji: '📂', default: !group },
         ...groups.map((g) => {
           const gn = allowed.filter((x) => g.names.includes(x.name)).length;
-          return { label: g.label + ' · ' + gn, emoji: g.emoji, value: chosen + '~' + g.id, default: group?.id === g.id, description: g.label + ' — ' + gn + ' commande(s)' };
+          return { label: shortHelpLabel(g.label) + ' · ' + gn, emoji: g.emoji, value: chosen + '~' + g.id, default: group?.id === g.id, description: g.label + ' — ' + gn + ' commande(s)' };
         }),
       ],
     }));
