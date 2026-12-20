@@ -6,3 +6,5 @@ export * from './quarantine';
 export * from './public-contract';
 export * from './permissions';
 export * from './sandbox';
+export * from './extension-lifecycle';
+export * from './outbound-webhooks';
