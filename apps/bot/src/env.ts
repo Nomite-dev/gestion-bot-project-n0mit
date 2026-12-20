@@ -15,6 +15,10 @@ const schema = z.object({
   BOT_ENCRYPTION_KEY: z.string().min(16, 'BOT_ENCRYPTION_KEY : 16 caractères minimum'),
   // Lien de deploiement Render : permet le bouton "Deployer" du tableau de bord.
   DEPLOY_HOOK_URL: optional,
+  // Integration Partenariats Victor Hugo : opt-in par presence de la cle vhp_.
+  VH_PARTNER_KEY: optional,
+  VH_PARTNER_API_URL: optional,
+  VH_PARTNER_POLL_WAIT: optional,
 });
 
 export const env = schema.parse(process.env);

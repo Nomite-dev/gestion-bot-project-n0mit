@@ -13,6 +13,7 @@ import { VERSION } from './changelog';
 import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@nomite/automations';
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
 import { createDiscordAutomationGateway } from './automation-discord';
+import { createVictorHugoPartnersRuntime } from './partners-vh-runtime';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
@@ -23,6 +24,11 @@ const automationCenter = createAutomationCenter({
   botId: 'discord',
   gateway: createDiscordAutomationGateway(() => legacy?.client ?? null),
   idempotency: createPrismaAutomationIdempotencyStore(),
+});
+/** Integration Partenariats Victor Hugo : opt-in par VH_PARTNER_KEY, inactive sinon. */
+const partnersRuntime = createVictorHugoPartnersRuntime({
+  apiKey: env.VH_PARTNER_KEY,
+  baseUrl: env.VH_PARTNER_API_URL,
 });
 /** 'starting' jusqu'a la fin de la reprise initiale des bots : /health ne dit jamais ok:true avant. */
 let startupPhase: 'starting' | 'ready' = 'starting';
@@ -64,6 +70,7 @@ async function main() {
     deployHookUrl: env.DEPLOY_HOOK_URL,
     bots: runner,
     automations: () => automationCenter.snapshot(25),
+    partners: () => partnersRuntime.status(),
     health: async () => {
       const managed = runner.list();
       const readyManaged = managed.filter((b) => b.ready);
@@ -90,6 +97,7 @@ async function main() {
     },
   });
   logger.info('Service HTTP pret', { port: env.HEALTH_PORT });
+  void partnersRuntime.start();
 
   setTimeout(() => {
     resumeBots()
@@ -127,6 +135,7 @@ async function main() {
 
 const shutdown = async () => {
   logger.info('Arret en cours');
+  partnersRuntime.stop();
   await runner.stopAll().catch(() => {});
   if (legacy) await legacy.client.destroy().catch(() => {});
   await prisma.$disconnect();

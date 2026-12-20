@@ -295,6 +295,93 @@ function buildDiagnostics(rawDiagnostics: unknown, health: unknown, onlineCount:
   };
 }
 
+function maskPartnerKeyValue(value: unknown): string | null {
+  const raw = asString(value);
+  if (!raw) return null;
+  return raw.indexOf('vhp_') === 0 ? 'vhp_••••••••' : '••••••••';
+}
+
+function neutralizePartnerPub(value: unknown): string | null {
+  const raw = asString(value);
+  if (raw === null) return null;
+  return raw.replace(/@(everyone|here)\b/gi, (_match: string, word: string) => '@\u200b' + word);
+}
+
+function buildPartners(raw: unknown) {
+  const p = asRecord(raw);
+  const optText = (value: unknown): string | null => (value === null || value === undefined ? null : safePanelText(asString(value) ?? ''));
+  const buildLink = (value: unknown): Record<string, unknown> | null => {
+    const l = asRecord(value);
+    if (!l) return null;
+    const peer = asRecord(l['peer']);
+    const peerOut = peer
+      ? {
+          code: optText(peer['code']),
+          guild_id: optText(peer['guild_id']),
+          name: optText(peer['name']),
+          members: asNumber(peer['members']),
+          online: asNumber(peer['online']),
+          icon: optText(peer['icon']),
+          invite: optText(peer['invite']),
+          pub: neutralizePartnerPub(peer['pub']),
+          open: peer['open'] === true,
+          min_members: asNumber(peer['min_members']),
+        }
+      : null;
+    return {
+      id: typeof l['id'] === 'number' || typeof l['id'] === 'string' ? l['id'] : null,
+      status: optText(l['status']),
+      direction: optText(l['direction']),
+      guild_id: optText(l['guild_id']),
+      code: optText(l['code']),
+      requested_by: optText(l['requested_by']),
+      answered_by: optText(l['answered_by']),
+      ended_by: optText(l['ended_by']),
+      created_ts: typeof l['created_ts'] === 'number' ? l['created_ts'] : null,
+      answered_ts: typeof l['answered_ts'] === 'number' ? l['answered_ts'] : null,
+      ended_ts: typeof l['ended_ts'] === 'number' ? l['ended_ts'] : null,
+      peer: peerOut,
+    };
+  };
+  const requests: Array<Record<string, unknown>> = [];
+  const links: Array<Record<string, unknown>> = [];
+  if (p) {
+    for (const item of asArray(p['requests']).slice(0, 30)) {
+      const parsed = buildLink(item);
+      if (parsed) requests.push(parsed);
+    }
+    for (const item of asArray(p['links']).slice(0, 30)) {
+      const parsed = buildLink(item);
+      if (parsed) links.push(parsed);
+    }
+  }
+  const configured = p?.['configured'] === true;
+  const byType: Record<string, number> = {};
+  const rawByType = p ? asRecord(p['byType']) : null;
+  if (rawByType) {
+    for (const key of Object.keys(rawByType)) byType[safePanelText(key)] = asNumber(rawByType[key]);
+  }
+  return {
+    configured,
+    running: p?.['running'] === true,
+    connected: p?.['connected'] === true,
+    keyMasked: configured && p ? maskPartnerKeyValue(p['keyMasked']) : null,
+    lastId: p ? asNumber(p['lastId']) : 0,
+    lastPollAt: p ? optText(p['lastPollAt']) : null,
+    lastSuccessAt: p ? optText(p['lastSuccessAt']) : null,
+    lastEventAt: p ? optText(p['lastEventAt']) : null,
+    lastEventType: p ? optText(p['lastEventType']) : null,
+    lastError: p ? optText(p['lastError']) : null,
+    eventsProcessed: p ? asNumber(p['eventsProcessed']) : 0,
+    duplicatesIgnored: p ? asNumber(p['duplicatesIgnored']) : 0,
+    byType,
+    pendingRequests: Math.max(p ? asNumber(p['pendingRequests']) : 0, requests.length),
+    activeLinks: Math.max(p ? asNumber(p['activeLinks']) : 0, links.length),
+    requests,
+    links,
+  };
+}
+
 export interface PanelV220Input {
   now?: Date;
   bots?: unknown;
@@ -303,6 +390,7 @@ export interface PanelV220Input {
   presetRows?: unknown[] | null;
   diagnostics?: unknown;
   health?: unknown;
+  partners?: unknown;
 }
 
 /** Construit le snapshot de supervision V2-20 exposé par /api/panel-ops. */
@@ -316,6 +404,7 @@ export function buildPanelV220Snapshot(input: PanelV220Input) {
     automations: buildAutomations(input.automations, input.automationAvailable === true),
     licences: buildLicences(input.bots),
     diagnostics: buildDiagnostics(input.diagnostics, health, online),
+    partners: buildPartners(input.partners),
   };
   return deepSafe(snapshot) as typeof snapshot;
 }
