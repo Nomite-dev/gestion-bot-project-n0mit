@@ -31,7 +31,7 @@ export interface ObservabilityInput {
 const SECRET_KEY = /(token|secret|password|passwd|pwd|api[_-]?key|authorization|cookie|database_url|dsn|credential|private[_-]?key)/i;
 const BEARER = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const URL_CREDENTIALS = /([a-z][a-z0-9+.-]*:\/\/)([^\s:/@]+):([^\s@]+)@/gi;
-const LONG_TOKEN = /\b(?:sk|pk|rk|ghp|gho|ghs|glpat|xox[baprs])_[A-Za-z0-9_-]{8,}\b/g;
+const LONG_TOKEN = /\b(?:sk|pk|rk|ghp|gho|ghs|glpat|vhp|xox[baprs])_[A-Za-z0-9_-]{8,}\b/g;
 const KEY_VALUE = /\b(token|secret|password|passwd|pwd|api[_-]?key|authorization|cookie|database_url|dsn|credential)=([^\s&;,]+)/gi;
 
 export function redactSecrets<T>(value: T): T {
