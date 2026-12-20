@@ -7,15 +7,22 @@ import { COMMANDS } from './commands';
 import { diagnostics, journalTest } from './diagnostics';
 import { CATEGORY_ALIAS, CATEGORY_OF, categoryLabel, categoryOrder } from './registry';
 
+export interface HealthPayload {
+  ok: boolean;
+  guilds: number;
+  pingMs: number;
+  modules: Array<{ id: string; version: string; cut: boolean }>;
+  starting?: boolean;
+  status?: 'starting' | 'ok' | 'degraded';
+}
+
 export interface ServerOptions {
   port: number;
   adminToken?: string;
   encryptionKey?: string;
   deployHookUrl?: string;
   bots: BotRunner;
-  health: () =>
-    | Promise<{ ok: boolean; guilds: number; pingMs: number; modules: Array<{ id: string; version: string; cut: boolean }> }>
-    | { ok: boolean; guilds: number; pingMs: number; modules: Array<{ id: string; version: string; cut: boolean }> };
+  health: () => Promise<HealthPayload> | HealthPayload;
 }
 
 interface Ev { at: number; level: 'info' | 'ok' | 'error'; text: string }
@@ -224,6 +231,9 @@ export function startServer(opts: ServerOptions) {
 
     if (path === '/health') {
       const s = await opts.health();
+      if (s.starting || s.status === 'starting') {
+        return send(res, 503, { ...s, ok: false, starting: true, status: 'starting' });
+      }
       return send(res, s.ok ? 200 : 503, s);
     }
     if (path === '/app.css') return send(res, 200, APP_CSS, 'text/css; charset=utf-8');
