@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { summarizeCommandCatalog, type CommandCatalogEntry, type CommandPermissionLevel, type CommandStatus } from '../../../../packages/core/src/command-catalog';
+import { summarizeCommandCatalog, type CommandCatalogEntry, type CommandPermissionLevel, type CommandStatus, type CommandVisibility } from '../../../../packages/core/src/command-catalog';
 import { COMMAND_CATALOG_GENERATED_AT, COMMAND_CATALOG_SNAPSHOT } from '../lib/command-catalog-data';
-import { checkCounterAlignment, filterCommands, listCategories, listModules, moduleBreakdown } from '../lib/command-explorer';
+import { checkCounterAlignment, countByVisibility, filterCommands, listCategories, listModules, moduleBreakdown } from '../lib/command-explorer';
 import { prettySafe } from '../lib/dashboard-format';
 import { normalizeManagerModules, type ModuleHealthView } from '../lib/module-health';
 import type { ManagerAction } from '../lib/manager-admin';
@@ -49,6 +49,7 @@ export default function HomePage() {
   const [permission, setPermission] = useState<CommandPermissionLevel | ''>('');
   const [moduleId, setModuleId] = useState('');
   const [status, setStatus] = useState<CommandStatus | ''>('');
+  const [visibility, setVisibility] = useState<CommandVisibility | 'all'>('primary');
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<CommandCatalogEntry | null>(null);
   const [adminKey, setAdminKey] = useState('');
@@ -73,10 +74,11 @@ export default function HomePage() {
     return () => { alive = false; clearInterval(timer); };
   }, []);
 
-  useEffect(() => { setPage(0); }, [query, category, permission, moduleId, status]);
+  useEffect(() => { setPage(0); }, [query, category, permission, moduleId, status, visibility]);
 
   const summary = useMemo(() => summarizeCommandCatalog(COMMAND_CATALOG_SNAPSHOT), []);
   const alignment = useMemo(() => checkCounterAlignment(COMMAND_CATALOG_SNAPSHOT), []);
+  const visibilityCounts = useMemo(() => countByVisibility(COMMAND_CATALOG_SNAPSHOT), []);
   const categories = useMemo(() => listCategories(COMMAND_CATALOG_SNAPSHOT), []);
   const modules = useMemo(() => listModules(COMMAND_CATALOG_SNAPSHOT), []);
   const managerView = useMemo(() => normalizeManagerModules(managerHealth.data), [managerHealth.data]);
@@ -95,12 +97,12 @@ export default function HomePage() {
     return breakdown.map((item) => ({ id: item.id, cut: false, error: null, version: null, commands: item.commands, preview: item.preview, planned: item.planned, categories: item.categories, source: 'referentiel' as const }));
   }, [managerView]);
 
-  const filtered = useMemo(() => filterCommands(COMMAND_CATALOG_SNAPSHOT, { text: query, category, permission, module: moduleId, status }), [query, category, permission, moduleId, status]);
+  const filtered = useMemo(() => filterCommands(COMMAND_CATALOG_SNAPSHOT, { text: query, category, permission, module: moduleId, status, visibility }), [query, category, permission, moduleId, status, visibility]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const visible = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
 
-  const resetFilters = () => { setQuery(''); setCategory(''); setPermission(''); setModuleId(''); setStatus(''); setPage(0); };
+  const resetFilters = () => { setQuery(''); setCategory(''); setPermission(''); setModuleId(''); setStatus(''); setVisibility('primary'); setPage(0); };
 
   const runAdminAction = async () => {
     if (!adminKey.trim()) { setAdminResult({ ok: false, text: 'Renseigne la clé admin (elle reste uniquement dans cet onglet).' }); return; }
@@ -254,8 +256,14 @@ export default function HomePage() {
 
       <section className="nm-section" aria-label="Explorateur de commandes">
         <h2>Catalogue des commandes</h2>
+        <p className="nm-note">La vue principale met en avant les fonctions de serveur ({visibilityCounts.primary}) ; les convertisseurs, le texte, les calculs et les jeux ({visibilityCounts.secondary}) restent accessibles en vue secondaire.</p>
         <div className="nm-toolbar">
           <input aria-label="Recherche multi-critères" placeholder="Rechercher : nom, alias, description, option…" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <select aria-label="Filtrer par visibilité" value={visibility} onChange={(event) => setVisibility(event.target.value as CommandVisibility | 'all')}>
+            <option value="primary">Commandes principales ({visibilityCounts.primary})</option>
+            <option value="secondary">Commandes secondaires ({visibilityCounts.secondary})</option>
+            <option value="all">Tout le catalogue ({summary.total})</option>
+          </select>
           <select aria-label="Filtrer par catégorie" value={category} onChange={(event) => setCategory(event.target.value)}>
             <option value="">Toutes catégories</option>
             {categories.map((item) => <option key={item} value={item}>{item}</option>)}

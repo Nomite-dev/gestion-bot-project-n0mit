@@ -1,4 +1,6 @@
 export type CommandStatus = 'implemented' | 'preview' | 'planned';
+/** Commandes principales mises en avant dans l'aide et le catalogue ; les gadgets sont secondaires. */
+export type CommandVisibility = 'primary' | 'secondary';
 export type CommandPermissionLevel = 'member' | 'moderator' | 'admin' | 'owner' | 'custom';
 
 export interface CatalogOption {
@@ -10,6 +12,7 @@ export interface CatalogOption {
 
 export interface CatalogCommandInput {
   name: string;
+  visibility?: CommandVisibility;
   category: string;
   description: string;
   alias?: string[];
@@ -33,6 +36,19 @@ export interface CommandCatalogEntry {
   module: string;
   options: CatalogOption[];
   slash: boolean;
+  visibility?: CommandVisibility;
+}
+
+/** Catégories dont seuls les services indispensables restent visibles au premier niveau. */
+export const SECONDARY_CATEGORIES: readonly string[] = ['Outils', 'Jeux'];
+/** Services utiles à un serveur qui restent en tête malgré leur catégorie Outils. */
+export const PRIMARY_UTILITY_COMMANDS: readonly string[] = ['aide', 'help', 'ping', 'infos', 'uptime', 'invite', 'horloge'];
+
+/** Classe une commande : les convertisseurs, le texte, les calculs et les jeux sont repliés. */
+export function commandVisibility(input: { name: string; category: string; visibility?: CommandVisibility }): CommandVisibility {
+  if (input.visibility) return input.visibility;
+  if (!SECONDARY_CATEGORIES.includes(input.category)) return 'primary';
+  return PRIMARY_UTILITY_COMMANDS.includes(input.name) ? 'primary' : 'secondary';
 }
 
 export interface CommandCatalogOptions {
@@ -169,6 +185,7 @@ export function buildCommandCatalog(commands: CatalogCommandInput[], options: Co
       module: command.module ?? options.moduleOverrides?.[command.name] ?? options.module ?? 'bot',
       options: opts.map((option) => ({ ...option })),
       slash: true,
+      visibility: commandVisibility(command),
     };
   });
 }
@@ -231,13 +248,14 @@ export function summarizeCommandCatalog(entries: CommandCatalogEntry[]): Command
 }
 
 /** Recherche multi-critères partagée par le bot et le panneau. */
-export function searchCommandCatalog(entries: CommandCatalogEntry[], query: { text?: string; category?: string; permission?: CommandPermissionLevel; status?: CommandStatus; module?: string }): CommandCatalogEntry[] {
+export function searchCommandCatalog(entries: CommandCatalogEntry[], query: { text?: string; category?: string; permission?: CommandPermissionLevel; status?: CommandStatus; module?: string; visibility?: CommandVisibility | 'all' }): CommandCatalogEntry[] {
   const needle = (query.text ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return entries.filter((entry) => {
     if (query.category && entry.category !== query.category) return false;
     if (query.permission && entry.permissionLevel !== query.permission) return false;
     if (query.status && entry.status !== query.status) return false;
     if (query.module && entry.module !== query.module) return false;
+    if (query.visibility && query.visibility !== 'all' && commandVisibility(entry) !== query.visibility) return false;
     if (!needle) return true;
     const haystack = [entry.name, entry.description, entry.usage, ...entry.aliases].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return haystack.includes(needle);
