@@ -16,7 +16,7 @@ observable (compteurs + journal) et rendre cet état consultable depuis le panel
 
 ## Centre admin (`apps/bot/src/automation-center.ts`)
 - `createAutomationCenter({ botId, definitions, journal })` compose le journal, l'exécuteur
-  d'actions (handler `log` par défaut), le moteur (profondeur 3) et le runtime. Sans provider
+  d'actions (handlers `log`, `alert_channel`, `alert_dm`, `assign_role` et `audit_log` depuis V2-12), le moteur (profondeur 3) et le runtime. Sans provider
   explicite, il charge les définitions actives depuis PostgreSQL via
   `loadActiveAutomationDefinitions({ botId })`.
 - `snapshot(limit)` retourne le titre « Centre admin — Automatisations », `botId`, `enabled`,
@@ -41,8 +41,9 @@ observable (compteurs + journal) et rendre cet état consultable depuis le panel
 
 ## Écarts connus
 - Aucun test live contre l'API Discord (adaptateurs et branchement testés en mémoire).
-- Les définitions d'automatisations ne sont pas encore chargées depuis PostgreSQL : le centre
-  utilise `definitions: () => []` tant qu'un registre persistant n'est pas branché.
-- Le handler d'action disponible est `log` uniquement.
+- Les définitions d'automatisations sont chargées depuis PostgreSQL ; la table `automation_definitions`
+  reste vide par défaut tant qu'aucune définition n'y est créée.
+- V2-12 ajoute les handlers `alert_channel`, `alert_dm`, `assign_role` et `audit_log` (voir
+  `docs/v2-12-handlers-actions-automatisations.md`).
 - Le panneau Next expose désormais `/api/automations` (proxy serveur avec clé admin) et affiche
   le snapshot du centre admin dans une section dédiée ; le health l'expose aussi.

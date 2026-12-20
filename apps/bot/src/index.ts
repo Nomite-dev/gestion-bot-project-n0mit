@@ -10,14 +10,20 @@ import { startServer } from './http';
 import { moduleHealth } from './diagnostics';
 import { computeHealthState } from './health-policy';
 import { VERSION } from './changelog';
+import { createPrismaAutomationIdempotencyStore } from '@nomite/automations';
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
+import { createDiscordAutomationGateway } from './automation-discord';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
 const runner = new BotRunner(logger);
-/** Centre admin des automatisations : moteur, exécuteur isolé et journal consultable. */
-const automationCenter = createAutomationCenter({ botId: 'discord' });
 let legacy: { client: Client; manager: ModuleManager } | null = null;
+/** Centre admin des automatisations : moteur, exécuteur isolé, handlers Discord/audit et reçus persistants. */
+const automationCenter = createAutomationCenter({
+  botId: 'discord',
+  gateway: createDiscordAutomationGateway(() => legacy?.client ?? null),
+  idempotency: createPrismaAutomationIdempotencyStore(),
+});
 /** 'starting' jusqu'a la fin de la reprise initiale des bots : /health ne dit jamais ok:true avant. */
 let startupPhase: 'starting' | 'ready' = 'starting';
 

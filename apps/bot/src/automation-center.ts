@@ -4,8 +4,13 @@ import {
   AutomationEngine,
   AutomationRuntime,
   InMemoryAutomationJournal,
+  createAutomationActionHandlers,
+  createPrismaAutomationAuditWriter,
   loadActiveAutomationDefinitions,
+  type AutomationAuditWriter,
   type AutomationDefinition,
+  type AutomationDiscordPort,
+  type AutomationIdempotencyStore,
   type AutomationJournalReader,
 } from '@nomite/automations';
 
@@ -13,17 +18,23 @@ export interface AutomationCenterOptions {
   botId?: string;
   definitions?: () => Promise<readonly AutomationDefinition[]> | readonly AutomationDefinition[];
   journal?: AutomationJournalReader;
+  gateway?: AutomationDiscordPort;
+  auditWriter?: AutomationAuditWriter;
+  idempotency?: AutomationIdempotencyStore;
 }
 
 /** Construit le centre admin d'automatisations du bot (moteur, exécuteur, journal, runtime). */
 export function createAutomationCenter(options: AutomationCenterOptions = {}) {
   const botId = options.botId ?? 'discord';
   const journal: AutomationJournalReader = options.journal ?? new InMemoryAutomationJournal();
+  const handlers = createAutomationActionHandlers({
+    ...(options.gateway ? { gateway: options.gateway } : {}),
+    auditWriter: options.auditWriter ?? createPrismaAutomationAuditWriter(),
+  });
   const executor = new AutomationActionExecutor({
     journal,
-    handlers: {
-      log: ({ automation, event, action }) => ({ ok: true, detail: 'journalisé : ' + automation.id + ' / ' + event.id + ' / ' + action.id }),
-    },
+    handlers,
+    ...(options.idempotency ? { idempotency: options.idempotency } : {}),
   });
   const engine = new AutomationEngine({ runner: executor.run, maxDepth: 3 });
   const runtime = new AutomationRuntime({
