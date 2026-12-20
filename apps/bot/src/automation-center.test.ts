@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Client } from 'discord.js';
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
-import type { AutomationDefinition } from '@nomite/automations';
+import type { AutomationAuditRecord, AutomationAuditWriter, AutomationDefinition, AutomationDiscordPort } from '@nomite/automations';
 
 const automation: AutomationDefinition = {
   id: 'welcome-msg', botId: 'discord', guildId: 'g1', name: 'Accueil', trigger: { type: 'message_create', contains: 'bonjour' }, conditions: [],
@@ -35,5 +35,35 @@ describe('V2-11 — centre admin et branchement runtime Discord', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(center.runtime.status().ignoredBotMessages).toBe(1);
     expect(center.snapshot().status.executed).toBe(1);
+  });
+
+  it('enregistre les handlers alerte salon, DM, rôle et audit dans le centre admin', async () => {
+    const sentChannel: unknown[] = [];
+    const audits: AutomationAuditRecord[] = [];
+    const gateway: AutomationDiscordPort = {
+      async sendChannelAlert(input) { sentChannel.push(input); return { messageId: 'm1' }; },
+      async sendDirectAlert() { return { messageId: 'd1' }; },
+      async assignRole() { return { ok: true, alreadyAssigned: false, roleName: 'Membre' }; },
+    };
+    const auditWriter: AutomationAuditWriter = { write(record) { audits.push(record); } };
+    const center = createAutomationCenter({ botId: 'discord', definitions: () => [], gateway, auditWriter });
+    const definition: AutomationDefinition = {
+      id: 'v212-center', botId: 'discord', guildId: 'g1', name: 'Centre V2-12', enabled: true,
+      trigger: { type: 'message_create', contains: 'bonjour' }, conditions: [],
+      actions: [
+        { id: 'a1', type: 'alert_channel', config: { channelId: 'c1', message: 'Alerte {{event.type}}' } },
+        { id: 'a2', type: 'alert_dm', config: { userId: 'u1', message: 'DM' } },
+        { id: 'a3', type: 'assign_role', config: { roleId: 'r1', userId: 'u1' } },
+        { id: 'a4', type: 'audit_log', config: { action: 'automation.test', note: 'ok' } },
+      ],
+    };
+    const result = await center.executor.execute({
+      automation: definition,
+      event: { id: 'evt-center', type: 'message_create', botId: 'discord', guildId: 'g1', occurredAt: new Date('2026-12-20T15:00:00Z'), actorId: 'u1', channelId: 'c1', payload: { content: 'bonjour' } },
+    });
+    expect(result.outcomes.map((outcome) => outcome.status)).toEqual(['ok', 'ok', 'ok', 'ok']);
+    expect(sentChannel).toHaveLength(1);
+    expect(audits).toHaveLength(1);
+    expect(center.snapshot(10).journal).toHaveLength(4);
   });
 });
