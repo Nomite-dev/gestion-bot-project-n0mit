@@ -131,7 +131,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   if (requestedCode) {
     buttons.push({
       id: 'partenariat:demander:' + requestedCode,
-      label: 'Demander le partenariat',
+      label: 'Demander',
       emoji: '🤝',
       style: 'primary',
       disabled: !configured || !input.memberCanManage,
@@ -139,7 +139,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   } else {
     buttons.push({
       id: 'partenariat:proposer',
-      label: 'Proposer un code',
+      label: 'Proposer',
       emoji: '🤝',
       style: 'primary',
       disabled: !configured,
@@ -147,14 +147,14 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   }
   buttons.push(
     { id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' },
-    { id: 'partenariat:liste', label: 'Voir les partenariats', emoji: '📋', style: 'secondary' },
-    { id: 'partenariat:apercu', label: 'Aperçu neutre', emoji: '👁️', style: 'secondary' },
+    { id: 'partenariat:liste', label: 'Partenariats', emoji: '📋', style: 'secondary' },
+    { id: 'partenariat:apercu', label: 'Aperçu', emoji: '👁️', style: 'secondary' },
   );
   const actionOptions = [
-    { value: 'proposer', label: 'Proposer un code', description: 'Ouvrir le formulaire pour saisir un code partenaire', emoji: '🤝', disabled: !configured },
-    { value: 'liste', label: 'Voir les partenariats', description: 'Afficher les liens actifs et demandes en attente', emoji: '📋' },
-    { value: 'apercu', label: 'Aperçu neutre', description: 'Lire le message type sans marque tierce', emoji: '👁️' },
-    ...(requestedCode ? [{ value: 'demander:' + requestedCode, label: 'Demander pour ' + requestedCode, description: 'Envoyer une demande de partenariat', emoji: '✅', disabled: !configured || !input.memberCanManage }] : []),
+    { value: 'proposer', label: 'Proposer', description: 'Ouvrir le formulaire pour saisir un code partenaire', emoji: '🤝', disabled: !configured },
+    { value: 'liste', label: 'Partenariats', description: 'Afficher les liens actifs et demandes en attente', emoji: '📋' },
+    { value: 'apercu', label: 'Aperçu', description: 'Lire le message type sans marque tierce', emoji: '👁️' },
+    ...(requestedCode ? [{ value: 'demander:' + requestedCode, label: 'Demander ' + requestedCode, description: 'Envoyer une demande de partenariat', emoji: '✅', disabled: !configured || !input.memberCanManage }] : []),
   ];
   return panelPayload(
     createPanelCard({
@@ -164,7 +164,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
       fields,
       footer: 'n0mit GestionBot -Ext · partenariats',
     }),
-    [selectRow({ id: 'partenariat:action', placeholder: 'Choisir une action de partenariat', options: actionOptions }), buttonRow(buttons)],
+    [selectRow({ id: 'partenariat:action', placeholder: 'Choisir une action', options: actionOptions }), buttonRow(buttons)],
   );
 }
 
@@ -200,7 +200,7 @@ export async function buildPartnersLinksPanel(runtime: PartnersPanelRuntime | nu
   const buttons: PanelButtonInput[] = [
     { id: 'partenariat:refresh', label: 'Retour', emoji: '↩️', style: 'secondary' },
     { id: 'partenariat:liste', label: 'Actualiser', emoji: '🔄', style: 'secondary' },
-    { id: 'partenariat:proposer', label: 'Proposer un code', emoji: '🤝', style: 'primary', disabled: !configured },
+    { id: 'partenariat:proposer', label: 'Proposer', emoji: '🤝', style: 'primary', disabled: !configured },
   ];
   return panelPayload(
     createPanelCard({
