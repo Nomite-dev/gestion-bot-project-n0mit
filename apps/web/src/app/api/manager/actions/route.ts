@@ -27,7 +27,7 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const limit = Number(url.searchParams.get('limit') ?? '50');
   const result = listManagerAudit(store, bearer(request), limit);
-  if ('entries' in result) return jsonResponse({ ok: true, entries: result.entries }, 200);
+  if ('entries' in result) return jsonResponse({ ok: true, entries: result.entries, events: result.events }, 200);
   return jsonResponse({ ok: false, error: result.error, reason: result.reason }, result.status);
 }
 
@@ -49,6 +49,7 @@ export async function POST(request: Request): Promise<Response> {
     : {};
   const result = performManagerAdminAction(store, {
     rawKey: bearer(request),
+    correlationId: typeof body.correlationId === 'string' ? body.correlationId : undefined,
     actorId: typeof body.actorId === 'string' ? body.actorId : undefined,
     action,
     target: typeof body.target === 'string' ? body.target : null,
@@ -56,7 +57,7 @@ export async function POST(request: Request): Promise<Response> {
     metadata,
   });
   if ('entry' in result) {
-    return jsonResponse({ ok: true, entry: result.entry, line: result.line, result: result.result }, 200);
+    return jsonResponse({ ok: true, entry: result.entry, line: result.line, result: result.result, event: result.event }, 200);
   }
   return jsonResponse({ ok: false, error: result.error, reason: result.reason, missing: result.missing }, result.status);
 }

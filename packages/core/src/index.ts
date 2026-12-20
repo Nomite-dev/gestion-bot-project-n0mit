@@ -7,3 +7,4 @@ export * from './i18n';
 export * from './audit';
 export * from './command-catalog';
 export * from './ux';
+export * from './platform-event';

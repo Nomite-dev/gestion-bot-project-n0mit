@@ -14,6 +14,11 @@ export interface HealthPayload {
   modules: Array<{ id: string; version: string; cut: boolean }>;
   starting?: boolean;
   status?: 'starting' | 'ok' | 'degraded';
+  /** Version applicative reelle et repere de deploiement, exposes au panneau. */
+  version?: string;
+  revision?: string | null;
+  startedAt?: string;
+  uptimeSec?: number;
 }
 
 export interface ServerOptions {

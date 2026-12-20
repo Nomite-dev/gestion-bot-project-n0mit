@@ -9,6 +9,7 @@ import { BotRunner } from './bots';
 import { startServer } from './http';
 import { moduleHealth } from './diagnostics';
 import { computeHealthState } from './health-policy';
+import { VERSION } from './changelog';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
@@ -63,6 +64,10 @@ async function main() {
           : managed.reduce((best, b) => Math.max(best, b.ready ? b.pingMs : 0), 0),
         modules: legacy ? legacy.manager.list() : await moduleHealth(runner),
         prefixe: managed.every((b) => b.prefixEnabled !== false),
+        version: VERSION,
+        revision: process.env.RENDER_GIT_COMMIT ?? null,
+        startedAt: new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString(),
+        uptimeSec: Math.round(process.uptime()),
       };
     },
   });
