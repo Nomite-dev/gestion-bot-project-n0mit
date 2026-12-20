@@ -925,7 +925,7 @@ export class BotRunner {
         return;
       }
       if (cmd.name === 'aide' || cmd.name === 'help') {
-        const pending = await msg.channel.send({ embeds: [new EmbedBuilder().setDescription('Préparation de l’aide…')] }).catch(() => null);
+        const pending = await (msg.channel as any).send({ embeds: [new EmbedBuilder().setDescription('Préparation de l’aide…')] }).catch(() => null);
         const payload = await self.helpPayload(bot, msg.guild, msg.member ?? null, args[0], Number(args[1] ?? 0)).catch(() => null);
         if (payload) {
           if (pending) await pending.edit(payload).catch(() => {});

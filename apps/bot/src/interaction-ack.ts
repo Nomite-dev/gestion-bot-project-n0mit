@@ -4,8 +4,9 @@ export interface AckUpdateInteraction {
   editReply(payload: any): Promise<unknown>;
 }
 
-export interface AckReplyInteraction extends AckUpdateInteraction {
+export interface AckReplyInteraction {
   deferReply(options?: any): Promise<unknown>;
+  editReply(payload: any): Promise<unknown>;
 }
 
 export async function ackUpdateThenEdit<T>(
