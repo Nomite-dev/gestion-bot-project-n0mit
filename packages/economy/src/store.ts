@@ -3,25 +3,32 @@ import {
   accountAllowsOverdraft,
   economyAccountId,
   isEconomyAccountKind,
+  MAX_LEDGER_AMOUNT,
   type EconomyAccountKind,
   type LedgerCommitResult,
   type LedgerTransactionRecord,
   type PostLedgerTransactionInput,
 } from './ledger';
-
 import type { Prisma } from '@prisma/client';
 import type { EconomyWalletStore } from './wallet';
+import type { EconomyShopStore, InventoryEntry, ShopItemInput, ShopItemRecord, ShopPurchasePlan, ShopPurchaseResult } from './shop';
 
 type PrismaLike = typeof databasePrisma;
+type ShopRejectReason = 'validation' | 'unavailable' | 'out_of_stock' | 'insufficient_funds';
 
 class InsufficientFundsError extends Error {}
+class ShopRejection extends Error {
+  constructor(readonly reason: ShopRejectReason) {
+    super(reason);
+  }
+}
 
 function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002';
 }
 
-export function createPrismaEconomyStore(db: PrismaLike = databasePrisma): EconomyWalletStore {
-  return {
+export function createPrismaEconomyStore(db: PrismaLike = databasePrisma): EconomyShopStore {
+  const store: EconomyWalletStore & EconomyShopStore = {
     async findTransactionByIdempotencyKey(idempotencyKey: string): Promise<LedgerTransactionRecord | null> {
       const row = await db.economyTransaction.findUnique({
         where: { idempotencyKey },
@@ -139,5 +146,189 @@ export function createPrismaEconomyStore(db: PrismaLike = databasePrisma): Econo
         },
       });
     },
+
+    async createShopItem(input: ShopItemInput): Promise<ShopItemRecord> {
+      const row = await db.economyShopItem.upsert({
+        where: { botId_guildId_sku: { botId: input.botId, guildId: input.guildId, sku: input.sku } },
+        update: {
+          name: input.name,
+          description: input.description ?? null,
+          price: input.price,
+          stock: input.stock,
+          active: input.active !== false,
+        },
+        create: {
+          botId: input.botId,
+          guildId: input.guildId,
+          sku: input.sku,
+          name: input.name,
+          description: input.description ?? null,
+          price: input.price,
+          stock: input.stock,
+          active: input.active !== false,
+        },
+      });
+      return {
+        id: row.id,
+        botId: row.botId,
+        guildId: row.guildId,
+        sku: row.sku,
+        name: row.name,
+        description: row.description,
+        price: row.price,
+        stock: row.stock,
+        active: row.active,
+      };
+    },
+
+    async getShopItem(botId: string, guildId: string, sku: string): Promise<ShopItemRecord | null> {
+      const row = await db.economyShopItem.findUnique({ where: { botId_guildId_sku: { botId, guildId, sku } } });
+      if (!row) return null;
+      return {
+        id: row.id,
+        botId: row.botId,
+        guildId: row.guildId,
+        sku: row.sku,
+        name: row.name,
+        description: row.description,
+        price: row.price,
+        stock: row.stock,
+        active: row.active,
+      };
+    },
+
+    async setShopItemActive(botId: string, guildId: string, sku: string, active: boolean): Promise<boolean> {
+      const updated = await db.economyShopItem.updateMany({ where: { botId, guildId, sku }, data: { active } });
+      return updated.count === 1;
+    },
+
+    async setShopItemStock(botId: string, guildId: string, sku: string, stock: number | null): Promise<boolean> {
+      const updated = await db.economyShopItem.updateMany({ where: { botId, guildId, sku }, data: { stock } });
+      return updated.count === 1;
+    },
+
+    async getInventoryQuantity(botId: string, guildId: string, userId: string, sku: string): Promise<number> {
+      const row = await db.economyInventoryItem.findUnique({
+        where: { botId_guildId_userId_sku: { botId, guildId, userId, sku } },
+        select: { quantity: true },
+      });
+      return row?.quantity ?? 0;
+    },
+
+    async listInventory(botId: string, guildId: string, userId: string): Promise<InventoryEntry[]> {
+      const rows = await db.economyInventoryItem.findMany({
+        where: { botId, guildId, userId, quantity: { gt: 0 } },
+        orderBy: { sku: 'asc' },
+        select: { sku: true, quantity: true },
+      });
+      return rows.map((row) => ({ sku: row.sku, quantity: row.quantity }));
+    },
+
+    async commitShopPurchase(input: ShopPurchasePlan): Promise<ShopPurchaseResult> {
+      try {
+        return await db.$transaction(async (tx): Promise<ShopPurchaseResult> => {
+          const existing = await tx.economyTransaction.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true } });
+          if (existing) return { status: 'duplicate', transactionId: existing.id };
+          const item = await tx.economyShopItem.findUnique({ where: { botId_guildId_sku: { botId: input.botId, guildId: input.guildId, sku: input.sku } } });
+          if (!item || !item.active) throw new ShopRejection('unavailable');
+          if (item.stock !== null && item.stock < input.quantity) throw new ShopRejection('out_of_stock');
+          const total = item.price * input.quantity;
+          if (!Number.isSafeInteger(total) || total <= 0 || total > MAX_LEDGER_AMOUNT) throw new ShopRejection('validation');
+          let stockRemaining: number | null = item.stock;
+          if (item.stock !== null) {
+            const updatedStock = await tx.economyShopItem.updateMany({
+              where: { id: item.id, stock: { gte: input.quantity } },
+              data: { stock: { decrement: input.quantity } },
+            });
+            if (updatedStock.count !== 1) throw new ShopRejection('out_of_stock');
+            stockRemaining = item.stock - input.quantity;
+          }
+          const walletId = economyAccountId({ botId: input.botId, guildId: input.guildId, kind: 'wallet', ownerId: input.userId });
+          const walletAccount = await tx.economyAccount.upsert({
+            where: { id: walletId },
+            update: {},
+            create: {
+              id: walletId,
+              botId: input.botId,
+              guildId: input.guildId,
+              kind: 'wallet',
+              ownerId: input.userId,
+              balance: 0,
+              allowNegative: false,
+            },
+          });
+          if (walletAccount.balance < total) throw new ShopRejection('insufficient_funds');
+          const walletUpdated = await tx.economyAccount.updateMany({
+            where: { id: walletId, balance: { gte: total } },
+            data: { balance: { decrement: total } },
+          });
+          if (walletUpdated.count !== 1) throw new ShopRejection('insufficient_funds');
+          const mintId = economyAccountId({ botId: input.botId, guildId: input.guildId, kind: 'mint', ownerId: 'mint' });
+          await tx.economyAccount.upsert({
+            where: { id: mintId },
+            update: { balance: { increment: total } },
+            create: {
+              id: mintId,
+              botId: input.botId,
+              guildId: input.guildId,
+              kind: 'mint',
+              ownerId: 'mint',
+              balance: total,
+              allowNegative: true,
+            },
+          });
+          const inventory = await tx.economyInventoryItem.upsert({
+            where: { botId_guildId_userId_sku: { botId: input.botId, guildId: input.guildId, userId: input.userId, sku: input.sku } },
+            update: { quantity: { increment: input.quantity } },
+            create: {
+              botId: input.botId,
+              guildId: input.guildId,
+              userId: input.userId,
+              sku: input.sku,
+              quantity: input.quantity,
+            },
+          });
+          const created = await tx.economyTransaction.create({
+            data: {
+              botId: input.botId,
+              guildId: input.guildId,
+              type: 'shop_purchase',
+              idempotencyKey: input.idempotencyKey,
+              actorId: input.userId,
+              reason: 'shop:' + input.sku,
+              createdAt: new Date(),
+            },
+          });
+          await tx.economyLedgerEntry.create({ data: { transactionId: created.id, accountId: walletId, delta: -total } });
+          await tx.economyLedgerEntry.create({ data: { transactionId: created.id, accountId: mintId, delta: total } });
+          return {
+            status: 'purchased',
+            transactionId: created.id,
+            sku: input.sku,
+            quantity: input.quantity,
+            total,
+            balance: walletAccount.balance - total,
+            inventoryQuantity: inventory.quantity,
+            stockRemaining,
+          };
+        });
+      } catch (err) {
+        if (err instanceof ShopRejection) {
+          const messages: Record<ShopRejectReason, string[]> = {
+            validation: ['montant total invalide'],
+            unavailable: ['article indisponible'],
+            out_of_stock: ['stock insuffisant'],
+            insufficient_funds: ['solde insuffisant'],
+          };
+          return { status: 'rejected', reason: err.reason, errors: messages[err.reason] };
+        }
+        if (isUniqueViolation(err)) {
+          const existing = await db.economyTransaction.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true } });
+          return { status: 'duplicate', transactionId: existing?.id ?? null };
+        }
+        throw err;
+      }
+    },
   };
+  return store;
 }
