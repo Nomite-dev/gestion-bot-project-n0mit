@@ -15,6 +15,7 @@ import { EXTRA_PACKS } from './packs3';
 import { addTempRole } from './temproles';
 import { activeFlagsFromSettings, formatLogGuide } from './log-guide';
 import { inferTone, uxColor, type UxTone } from '@nomite/core';
+import { maskLicenceKey } from './licence-admin';
 
 export interface EmbedSpec {
   title: string;
@@ -202,13 +203,15 @@ export const COMMANDS: Command[] = [
   {
     name: 'licence',
     category: CAT.admin,
-    description: 'Affiche la licence du bot et son plan.',
+    description: 'Affiche la licence masquée du bot et son plan. Clé complète en MP au propriétaire.',
+    options: [{ name: 'mode', description: 'Tape prive pour recevoir la clé complète en message privé (propriétaire uniquement)', type: 'string', required: false }],
     run: async (ctx) => ({
       title: 'Licence',
       fields: [
-        { name: 'Clé', value: '\u0060' + ctx.licence + '\u0060' },
+        { name: 'Clé masquée', value: '\u0060' + maskLicenceKey(ctx.licence) + '\u0060' },
         { name: 'Plan', value: ctx.plan },
-        { name: 'Passer en premium', value: 'Depuis le tableau de bord, panneau du bot.' },
+        { name: 'Clé complète', value: 'Tape ' + ctx.prefix + 'licence prive (ou /licence avec mode prive) : elle est envoyée en message privé si tu es propriétaire du bot ou du serveur.' },
+        { name: 'Gérer le plan', value: 'Depuis le tableau de bord, onglet Licences : mensuel, prolongation ou à vie.' },
       ],
     }),
   },

@@ -14,6 +14,8 @@ import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitin
 import { VERSION } from './changelog';
 import { planSlashSync } from './slash-sync';
 import { planRoleToggle, roleMenuRoles, ROLE_MENU_MAX_SELECT } from './role-menu';
+import { maskLicenceKey } from './licence-admin';
+import { buildOwnerReminder } from './owner-reminder';
 
 interface RunningBot {
   id: string;
@@ -295,7 +297,7 @@ export class BotRunner {
       prefixEnabled: b.prefixEnabled,
       membersEnabled: b.membersEnabled,
       pingMs: Math.round(b.client.ws.ping),
-      licence: b.licence,
+      licence: maskLicenceKey(b.licence),
       licenceState: b.licenceState,
       plan: b.plan,
     }));
@@ -328,6 +330,40 @@ export class BotRunner {
     } catch {
       this.cut.set(botId, new Set());
     }
+  }
+
+  /** Met a jour le plan et l'etat de licence en memoire sans redemarrer le bot. */
+  refreshLicence(id: string, row: { licenceKey?: string | null; plan?: string | null; licenceStatus?: string | null; licenceValidUntil?: Date | null; licenceGraceUntil?: Date | null; licenceReason?: string | null; licenceRevokedAt?: Date | null }) {
+    const bot = this.running.get(id);
+    if (!bot) return false;
+    if (row.licenceKey !== undefined) bot.licence = row.licenceKey ?? '';
+    if (row.plan) bot.plan = row.plan;
+    bot.licenceState = evaluateLicence({
+      status: row.licenceStatus, validUntil: row.licenceValidUntil, graceUntil: row.licenceGraceUntil,
+      revokedAt: row.licenceRevokedAt, reason: row.licenceReason,
+    });
+    return true;
+  }
+
+  /** Envoie la cle complete uniquement en message prive au proprietaire attribue. */
+  async sendLicenceDm(botId: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new Error('bot hors ligne : demarre-le pour envoyer la cle en MP');
+    const ownerId = await botOwner(botId);
+    if (!ownerId) throw new Error('aucun proprietaire attribue : attribue le proprietaire dans le panneau');
+    if (!bot.licence) throw new Error('aucune cle de licence liee a ce bot');
+    const user = await bot.client.users.fetch(ownerId).catch(() => null);
+    if (!user) throw new Error('proprietaire introuvable sur Discord');
+    await user.send({ embeds: [toEmbed({
+      title: 'Licence de ' + bot.name,
+      description: 'Cle complete : \u0060' + bot.licence + '\u0060',
+      fields: [
+        { name: 'Plan', value: bot.plan, inline: true },
+        { name: 'Etat', value: bot.licenceState.state, inline: true },
+      ],
+      footer: 'Message prive - ne partage pas cette cle',
+    })] });
+    return { sent: true, owner: ownerId };
   }
 
   async moduleOn(botId: string, name: string): Promise<boolean> {
@@ -430,26 +466,20 @@ export class BotRunner {
 
   async remind(botId: string, guildId: string) {
     const bot = this.running.get(botId);
-    if (!bot) throw new Error('demarre le bot avant de le relancer');
+    if (!bot) throw new Error('demarre le bot avant de demander un rappel');
     const guild = bot.client.guilds.cache.get(guildId);
     if (!guild) throw new Error('serveur introuvable pour ce bot');
     const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId, guildId } } }).catch(() => null);
     const owner = await guild.fetchOwner();
-    await owner.send({
-      embeds: [toEmbed({
-        title: 'Une chose a regler sur ' + guild.name,
-        description: 'Il reste le prefixe des commandes a choisir.',
-        fields: [
-          { name: 'Comment faire', value: 'Tape /prefixe ou ecris au bot avec le prefixe suivi de prefixe et de ton choix. Le tableau de bord permet aussi de le regler.' },
-          { name: 'Prefixe actuel', value: cfg?.prefix ?? '!' },
-          { name: 'Licence', value: (bot.licence || 'en attente') + ' - plan ' + bot.plan },
-        ],
-      })],
+    const publicUrl = process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com';
+    const reminder = buildOwnerReminder({
+      botName: bot.name, guildName: guild.name, prefix: cfg?.prefix ?? '!', onboarded: Boolean(cfg?.onboarded),
+      welcomeChannelId: cfg?.welcomeChannelId, logChannelId: cfg?.logChannelId,
+      licenceMasked: maskLicenceKey(bot.licence), plan: bot.plan, licenceState: bot.licenceState,
+      dashboardUrl: publicUrl + '/bot/' + bot.id,
     });
-    if (cfg && !cfg.onboarded) {
-      await prisma.guildConfig.update({ where: { botId_guildId: { botId, guildId } }, data: { onboarded: true } }).catch(() => {});
-    }
-    return { sent: true, guild: guild.name };
+    await owner.send({ embeds: [toEmbed(reminder)] });
+    return { sent: true, guild: guild.name, missing: reminder.missing, ready: reminder.ready };
   }
 
   channelsOf(botId: string, guildId: string) {
@@ -557,6 +587,7 @@ export class BotRunner {
     // Modules : un gestionnaire par bot. Une erreur de module est isolee et ne touche pas le reste.
     const modules = new ModuleManager(client, moduleStore, self.logger, undefined, {
       botId: bot.id,
+      plan: () => bot.plan,
       reserved: (name) => REGISTRY.get(name) !== undefined, // noms ET alias : un alias de commande préfixe doit rester libre de collision
     });
     modules.register(self.moduleManifests);
@@ -812,6 +843,26 @@ export class BotRunner {
       if (!cmd) return;
       if (!licenceAllows(bot.licenceState) && !LICENCE_EXEMPT.has(cmd.name)) {
         await msg.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))] }).catch(() => {});
+        return;
+      }
+      if (cmd.name === 'licence' && /^(prive|privé|mp|dm|reveal|complet|complete)$/i.test((args[0] ?? '').trim())) {
+        const licenceOwner = await botOwner(bot.id);
+        const canReveal = licenceOwner ? msg.author.id === licenceOwner : msg.author.id === msg.guild.ownerId;
+        if (!canReveal) {
+          await msg.reply({ embeds: [toEmbed({ title: 'Licence', description: 'Seul le proprietaire du bot (ou du serveur a defaut) peut demander la cle complete en message prive.' })] }).catch(() => {});
+          return;
+        }
+        try {
+          await msg.author.send({ embeds: [toEmbed({
+            title: 'Licence de ' + bot.name,
+            description: 'Cle complete : \u0060' + bot.licence + '\u0060',
+            fields: [{ name: 'Plan', value: bot.plan, inline: true }, { name: 'Etat', value: bot.licenceState.state, inline: true }],
+            footer: 'Message prive - ne partage pas cette cle',
+          })] });
+          await msg.reply({ embeds: [toEmbed({ title: 'Licence', description: 'Cle complete envoyee en message prive.' })] }).catch(() => {});
+        } catch {
+          await msg.reply({ embeds: [toEmbed({ title: 'Licence', description: 'Impossible de t envoyer un message prive : active les MP pour ce serveur puis reessaie.' })] }).catch(() => {});
+        }
         return;
       }
       if (cmd.name === 'licence' && bot.licenceState.state !== 'ACTIVE') {
@@ -1086,7 +1137,7 @@ export class BotRunner {
         const q = i.fields.getTextInputValue('q').trim();
         const prefix = await prefixFor(bot.id, i.guild.id, '!');
         const enabled = new Set(CATEGORIES.map((c) => c.name));
-        const out = searchHelp({ prefix, plan: bot.plan, licence: bot.licence, member: (i.member as GuildMember | null) ?? null, enabledCategories: enabled }, q);
+        const out = searchHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member: (i.member as GuildMember | null) ?? null, enabledCategories: enabled }, q);
         await i.reply({ embeds: out.embeds, ephemeral: true }).catch(() => {});
         return;
       }
@@ -1351,6 +1402,26 @@ export class BotRunner {
         await i.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))], ephemeral: true }).catch(() => {});
         return;
       }
+      if (cmd.name === 'licence' && /^(prive|privé|mp|dm|reveal|complet|complete)$/i.test(String(i.options.data.find((o) => o.type === 3)?.value ?? '').trim())) {
+        const licenceOwner = await botOwner(bot.id);
+        const canReveal = licenceOwner ? i.user.id === licenceOwner : i.user.id === i.guild.ownerId;
+        if (!canReveal) {
+          await i.reply({ content: 'Seul le proprietaire du bot (ou du serveur a defaut) peut demander la cle complete en message prive.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        try {
+          await i.user.send({ embeds: [toEmbed({
+            title: 'Licence de ' + bot.name,
+            description: 'Cle complete : \u0060' + bot.licence + '\u0060',
+            fields: [{ name: 'Plan', value: bot.plan, inline: true }, { name: 'Etat', value: bot.licenceState.state, inline: true }],
+            footer: 'Message prive - ne partage pas cette cle',
+          })] });
+          await i.reply({ content: 'Cle complete envoyee en message prive.', ephemeral: true }).catch(() => {});
+        } catch {
+          await i.reply({ content: 'Impossible de t envoyer un message prive : active les MP puis reessaie.', ephemeral: true }).catch(() => {});
+        }
+        return;
+      }
       if (cmd.name === 'licence' && bot.licenceState.state !== 'ACTIVE') {
         await i.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))], ephemeral: true }).catch(() => {});
         return;
@@ -1437,7 +1508,7 @@ export class BotRunner {
     if (off.has('tickets')) enabled.delete('Tickets');
     if (off.has('niveaux')) enabled.delete('Activite');
     if (off.has('accueil')) enabled.delete('Accueil');
-    return buildHelp({ prefix, plan: bot.plan, licence: bot.licence, member, enabledCategories: enabled }, category, page);
+    return buildHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member, enabledCategories: enabled }, category, page);
   }
 
   private modPanelPayload() {
@@ -1476,7 +1547,7 @@ export class BotRunner {
       prefix,
       botName: bot.name,
       plan: bot.plan,
-      licence: bot.licence,
+      licence: maskLicenceKey(bot.licence),
       licenceSince: new Date(bot.startedAt).toLocaleDateString('fr-FR'),
       automod: Boolean(cfg?.automod),
       welcomeChannelId: cfg?.welcomeChannelId ?? null,
@@ -1504,7 +1575,7 @@ export class BotRunner {
       member: member ?? null,
       args,
       prefix,
-      licence: bot.licence,
+      licence: maskLicenceKey(bot.licence),
       plan: bot.plan,
       botName: bot.client.user?.username ?? bot.name,
       guildCount: bot.client.guilds.cache.size,
@@ -1591,23 +1662,18 @@ export class BotRunner {
         try {
           const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: guild.id } } });
           if (!cfg) continue;
-          const missing: string[] = [];
-          if (!cfg.onboarded) missing.push('le prefixe');
-          if (!cfg.welcomeChannelId) missing.push('le salon d accueil');
-          if (!cfg.logChannelId) missing.push('le salon de logs');
-          if (!missing.length) continue;
+          const reminder = buildOwnerReminder({
+            botName: bot.name, guildName: guild.name, prefix: cfg.prefix, onboarded: cfg.onboarded,
+            welcomeChannelId: cfg.welcomeChannelId, logChannelId: cfg.logChannelId,
+            licenceMasked: maskLicenceKey(bot.licence), plan: bot.plan, licenceState: bot.licenceState,
+            dashboardUrl: publicUrl + '/bot/' + bot.id,
+          });
+          if (reminder.ready) continue;
           if (cfg.lastReminderAt && Date.now() - cfg.lastReminderAt.getTime() < 48 * 3600 * 1000) continue;
           await prisma.guildConfig.update({ where: { botId_guildId: { botId: bot.id, guildId: guild.id } }, data: { lastReminderAt: new Date() } }).catch(() => {});
           const owner = await guild.members.fetch(guild.ownerId).catch(() => null);
           if (!owner) continue;
-          await owner.send({ embeds: [toEmbed({
-            title: 'Il reste une etape sur ' + guild.name,
-            description: 'Il manque ' + missing.join(', ') + '.',
-            fields: [
-              { name: 'Regler en un clic', value: publicUrl + '/bot/' + bot.id + ' - onglet Serveurs, bouton Configurer.' },
-              { name: 'En commande', value: 'Tape /prefixe pour le prefixe ; les salons se choisissent dans le panneau.' },
-            ],
-          })] }).catch(() => {});
+          await owner.send({ embeds: [toEmbed(reminder)] }).catch(() => {});
           this.logger.info('Rappel de configuration envoye', { id: bot.id, guild: guild.name });
         } catch { /* ignore */ }
       }
