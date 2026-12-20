@@ -119,9 +119,11 @@ function validateManifest(raw: unknown): ExtensionManifest {
  */
 export function loadExtensions(logger?: WarningLogger): ExtensionLoadResult {
   const warn: WarningLogger['warn'] = logger ? (msg, meta) => logger.warn(msg, meta) : defaultWarn;
-  const primary = resolve(process.env.MODULES_DIR || join(process.cwd(), 'apps/bot/extensions'));
-  const fallback = resolve(process.cwd(), 'apps/bot/extensions');
-  const dirs = primary === fallback ? [primary] : [primary, fallback];
+  const builtin = resolve(process.cwd(), 'apps/bot/extensions');
+  const configured = resolve(process.env.MODULES_DIR || builtin);
+  // MODULES_DIR=./modules désigne les modules du bot : les extensions intégrées priment sur un ancien manifeste de module.
+  const modulesDir = resolve(process.cwd(), 'modules');
+  const dirs = configured === builtin ? [builtin] : configured === modulesDir ? [builtin, configured] : [configured, builtin];
   const result: ExtensionLoadResult = { dir: dirs.join(' + '), extensions: [], commands: [] };
   const seen = new Set<string>();
   const seenCommands = new Set<string>();

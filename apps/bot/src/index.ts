@@ -30,6 +30,7 @@ const partnersRuntime = createVictorHugoPartnersRuntime({
   apiKey: env.VH_PARTNER_KEY,
   baseUrl: env.VH_PARTNER_API_URL,
 });
+runner.setPartnersRuntime(partnersRuntime);
 /** 'starting' jusqu'a la fin de la reprise initiale des bots : /health ne dit jamais ok:true avant. */
 let startupPhase: 'starting' | 'ready' = 'starting';
 
