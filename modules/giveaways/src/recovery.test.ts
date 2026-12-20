@@ -19,8 +19,8 @@ describe('V1.1-12 — reprise des giveaways', () => {
     });
     expect(report.closed).toEqual(['active']);
     expect(report.kept).toEqual(['scheduled', 'future']);
-    expect(giveawayTimerDelay(rows[2], t0)).toBe(60_000);
-    expect(giveawayTimerDelay(rows[0], t0)).toBeNull();
+    expect(giveawayTimerDelay(rows[2]!, t0)).toBe(60_000);
+    expect(giveawayTimerDelay(rows[0]!, t0)).toBeNull();
   });
 
   it('signale une erreur Discord de clôture sans bloquer les autres', async () => {

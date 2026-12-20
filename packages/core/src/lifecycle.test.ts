@@ -24,9 +24,9 @@ describe('cycle de vie scheduled / active / ended / cancelled', () => {
     expect(plan.activate.map((r) => r.id)).toEqual(['to-activate']);
     expect(plan.close.map((r) => r.id)).toEqual(['to-close']);
     expect(plan.keep.map((r) => r.id)).toEqual(['future', 'cancelled']);
-    expect(lifecycleTransition(records[2], t0)).toMatchObject({ from: 'active', to: 'ended', changed: true, action: 'close' });
-    expect(nextLifecycleCheckDelayMs(records[0], t0)).toBe(120_000);
-    expect(nextLifecycleCheckDelayMs(records[2], t0)).toBeNull();
+    expect(lifecycleTransition(records[2]!, t0)).toMatchObject({ from: 'active', to: 'ended', changed: true, action: 'close' });
+    expect(nextLifecycleCheckDelayMs(records[0]!, t0)).toBe(120_000);
+    expect(nextLifecycleCheckDelayMs(records[2]!, t0)).toBeNull();
   });
 
   it('poursuit la reprise et signale les erreurs Discord sans interrompre les autres', async () => {
