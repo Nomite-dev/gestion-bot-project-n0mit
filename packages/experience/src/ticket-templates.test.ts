@@ -56,11 +56,15 @@ describe('V2-18 — gabarits de tickets et réponses', () => {
   });
 
   it('applique les valeurs par défaut et neutralise les mentions de masse', () => {
-    const view = renderTicketTemplate('question-generale', { user: '@everyone', subject: 'T-7' });
+    const view = renderTicketTemplate('question-generale', { user: '@everyone' });
     expect(view?.description).toContain('Question générale');
     expect(view?.description).not.toContain('@everyone');
     expect(view?.description).toContain('l’équipe de support');
-    expect(view?.description).toContain('T-7');
+
+    const withSubject = renderTicketTemplate('question-generale', { user: '@everyone', subject: 'T-7' });
+    expect(withSubject?.description).toContain('T-7');
+    expect(withSubject?.description).not.toContain('@everyone');
+    expect(withSubject?.description).toContain('l’équipe de support');
   });
 
   it('rend les réponses cohérentes et refuse les identifiants inconnus', () => {
