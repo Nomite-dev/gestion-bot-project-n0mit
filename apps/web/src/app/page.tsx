@@ -23,6 +23,10 @@ function textValue(value: unknown, fallback = '—'): string {
   return typeof value === 'string' && value.trim() ? value : fallback;
 }
 
+function numberValue(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
 async function getJson(url: string): Promise<FetchState> {
   try {
     const response = await fetch(url, { cache: 'no-store' });
@@ -44,6 +48,7 @@ function statusLabel(status: CommandStatus): string {
 export default function HomePage() {
   const [managerHealth, setManagerHealth] = useState<FetchState>({ loading: true, data: null, error: null });
   const [webHealth, setWebHealth] = useState<FetchState>({ loading: true, data: null, error: null });
+  const [automations, setAutomations] = useState<FetchState>({ loading: true, data: null, error: null });
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [permission, setPermission] = useState<CommandPermissionLevel | ''>('');
@@ -65,10 +70,11 @@ export default function HomePage() {
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const [manager, web] = await Promise.all([getJson('/api/manager/health'), getJson('/api/health')]);
+      const [manager, web, automationState] = await Promise.all([getJson('/api/manager/health'), getJson('/api/health'), getJson('/api/automations')]);
       if (!alive) return;
       setManagerHealth(manager);
       setWebHealth(web);
+      setAutomations(automationState);
     };
     void load();
     const timer = setInterval(() => { void load(); }, 30000);
@@ -85,6 +91,11 @@ export default function HomePage() {
   const managerView = useMemo(() => normalizeManagerModules(managerHealth.data), [managerHealth.data]);
   const managerBody = asRecord(managerHealth.data);
   const managerOk = managerBody?.ok === true || managerBody?.connected === true;
+  const automationBody = asRecord(automations.data);
+  const automationStatus = asRecord(automationBody?.status);
+  const automationJournal = Array.isArray(automationBody?.journal)
+    ? automationBody.journal.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry))
+    : [];
   const deployment = useMemo(() => describeDeployment(managerHealth.data, webHealth.data), [managerHealth.data, webHealth.data]);
 
   const moduleRows = useMemo<ModuleRow[]>(() => {
@@ -259,6 +270,47 @@ export default function HomePage() {
             <p className="nm-note">Les modules sans état live détaillé sont affichés depuis le référentiel unique ; la colonne État reflète cut:false et les erreurs dès que le manager les expose.</p>
           </div>
         </div>
+      </section>
+
+      <section className="nm-section" aria-label="Automatisations">
+        <h2>Automatisations</h2>
+        {automations.loading ? (
+          <p className="nm-note">Chargement de l’état des automatisations…</p>
+        ) : automations.error ? (
+          <div className="nm-badge err">{automations.error}</div>
+        ) : (
+          <div className="nm-grid2">
+            <div>
+              <div className="nm-kv"><span>Centre</span><strong>{textValue(automationBody?.title, 'Centre admin — Automatisations')}</strong></div>
+              <div className="nm-kv"><span>Actif</span><strong>{automationBody?.enabled === true ? 'oui' : 'non'}</strong></div>
+              <div className="nm-kv"><span>Définitions chargées</span><strong>{numberValue(automationBody?.automationsLoaded)}</strong></div>
+              <div className="nm-kv"><span>Événements reçus</span><strong>{numberValue(automationStatus?.eventsReceived)}</strong></div>
+              <div className="nm-kv"><span>Exécutions</span><strong>{numberValue(automationStatus?.executed)}</strong></div>
+              <div className="nm-kv"><span>Ignorés / échecs</span><strong>{numberValue(automationStatus?.skipped)} / {numberValue(automationStatus?.failed)}</strong></div>
+              <div className="nm-kv"><span>Dernier événement</span><strong className="nm-mono">{textValue(automationStatus?.lastEventAt)}</strong></div>
+            </div>
+            <div>
+              {automationJournal.length === 0 ? (
+                <p className="nm-note">Aucune entrée de journal pour le moment.</p>
+              ) : (
+                <div className="nm-table-wrap">
+                  <table>
+                    <thead><tr><th>Automatisation</th><th>Statut</th><th>Détail</th></tr></thead>
+                    <tbody>
+                      {automationJournal.slice(0, 5).map((entry, index) => (
+                        <tr key={textValue(entry.id, String(index))}>
+                          <td className="nm-mono">{textValue(entry.automationId)}</td>
+                          <td>{textValue(entry.status)}</td>
+                          <td>{textValue(entry.detail ?? entry.error)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="nm-section" aria-label="Explorateur de commandes">
