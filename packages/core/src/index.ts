@@ -9,3 +9,4 @@ export * from './command-catalog';
 export * from './ux';
 export * from './platform-event';
 export * from './licence-policy';
+export * from './config-preview';
