@@ -463,3 +463,16 @@ model EconomyInventoryItem {
   @@index([botId, guildId, userId])
   @@map("economy_inventory_items")
 }
+
+model AutomationActionReceipt {
+  id             String   @id @default(cuid())
+  idempotencyKey String   @unique
+  automationId   String   @default("")
+  eventId        String   @default("")
+  actionId       String   @default("")
+  actionType     String   @default("")
+  createdAt      DateTime @default(now())
+
+  @@index([automationId, createdAt])
+  @@map("automation_action_receipts")
+}
