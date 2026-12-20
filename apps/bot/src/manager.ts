@@ -7,6 +7,7 @@ import {
   type ModuleManifest,
 } from '@nomite/core';
 import type { SettingsStore } from './settings';
+import { canActivateRpExtension, isPremiumPlan, isRpExtension } from './licence-admin';
 
 const FAULT_LIMIT = 5;
 const FAULT_WINDOW_MS = 60_000;
@@ -16,6 +17,8 @@ export interface ManagerOptions {
   botId?: string;
   /** Noms de commandes déjà pris ailleurs : un module ne peut pas les remplacer. */
   reserved?: (name: string) => boolean;
+  /** Plan courant du bot : sert au quota des extensions RP sans Premium. */
+  plan?: () => string;
 }
 
 export interface FaultReport {
@@ -105,10 +108,23 @@ export class ModuleManager {
     this.onFault({ moduleId: m.id, error, disabled });
   }
 
+  private async premiumGate(guildId: string, m: ModuleManifest): Promise<boolean> {
+    if (!m.premium || !isRpExtension(m.id)) return true;
+    const plan = this.options.plan?.() ?? 'free';
+    if (isPremiumPlan(plan)) return true;
+    const active: string[] = [];
+    for (const other of this.modules.values()) {
+      if (other.id === m.id || !other.premium || !isRpExtension(other.id)) continue;
+      if (await this.store.isEnabled(this.options.botId, guildId, other)) active.push(other.id);
+    }
+    return canActivateRpExtension(plan, active, m.id);
+  }
+
   private async active(guildId: string | null, m: ModuleManifest): Promise<boolean> {
     if (this.cut.has(m.id)) return false;
     if (!guildId) return m.defaultEnabled;
-    return this.store.isEnabled(this.options.botId, guildId, m);
+    if (!(await this.store.isEnabled(this.options.botId, guildId, m))) return false;
+    return this.premiumGate(guildId, m);
   }
 
   async handleInteraction(interaction: Interaction) {
@@ -118,7 +134,7 @@ export class ModuleManager {
 
     try {
       if (!(await this.active(interaction.guildId, entry.module))) {
-        await interaction.reply({ content: 'Ce module est désactivé sur ce serveur.', ephemeral: true });
+        await interaction.reply({ content: 'Ce module est désactivé sur ce serveur, ou réservé à Premium (quota extensions RP).', ephemeral: true });
         return;
       }
       await entry.command.execute(interaction, this.context(entry.module));
