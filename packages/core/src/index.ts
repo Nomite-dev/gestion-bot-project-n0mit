@@ -9,5 +9,6 @@ export * from './command-catalog';
 export * from './ux';
 export * from './platform-event';
 export * from './licence-policy';
+export * from './lifecycle';
 export * from './config-preview';
 export * from './observability';
