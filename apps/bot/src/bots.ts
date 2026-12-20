@@ -1,5 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
-import { evaluateLicence, licenceAllows, type LicenceSnapshot, type Logger, type ModuleManifest } from '@nomite/core';
+import { applyConfigPreview, evaluateLicence, licenceAllows, previewConfigChange, type ConfigPreview, type LicenceSnapshot, type Logger, type ModuleManifest } from '@nomite/core';
+import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { discoverModules } from './discover';
@@ -39,6 +40,8 @@ const moduleStore = new SettingsStore();
 
 let giveawayTimer: ReturnType<typeof setInterval> | null = null;
 const prefixCache = new Map<string, string>();
+const prefixPreviewSchema = z.object({ prefix: z.string().min(1).max(3) });
+const prefixPreviews = new Map<string, { botId: string; guildId: string; userId: string; expiresAt: number; preview: ConfigPreview<{ prefix: string }> }>();
 const automodCache = new Map<string, { automod: boolean; at: number }>();
 const moduleCache = new Map<string, { on: boolean; at: number }>();
 const ownerCache = new Map<string, { id: string | null; at: number }>();
@@ -1240,9 +1243,38 @@ export class BotRunner {
       }
       if (i.isModalSubmit() && i.customId === 'cfg:modal:prefix' && i.guild) {
         const value = i.fields.getTextInputValue('value').trim().slice(0, 3) || '!';
-        await prisma.guildConfig.upsert({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } }, update: { prefix: value }, create: { botId: bot.id, guildId: i.guild.id, prefix: value } }).catch(() => {});
-        prefixCache.set(bot.id + ':' + i.guild.id, value);
-        await i.reply({ content: 'Prefixe enregistre : ' + value, ephemeral: true }).catch(() => {});
+        const before = { prefix: await prefixFor(bot.id, i.guild.id, '!') };
+        const preview = previewConfigChange({ schema: prefixPreviewSchema, before, patch: { prefix: value }, context: { memberCount: i.guild.memberCount, channelCount: i.guild.channels.cache.size } });
+        if (!preview.ok || !preview.previewId || !preview.after) {
+          await i.reply({ content: 'Prévisualisation impossible : ' + (preview.errors.join(' ; ') || 'valeur invalide.'), ephemeral: true }).catch(() => {});
+          return;
+        }
+        prefixPreviews.set(preview.previewId, { botId: bot.id, guildId: i.guild.id, userId: i.user.id, expiresAt: Date.now() + 120_000, preview });
+        const changes = preview.diff.map((d) => '- ' + d.path + ' : ' + String(d.before ?? '∅') + ' → ' + String(d.after ?? '∅')).join('\n') || '- aucun changement';
+        const impact = preview.impact ? 'Impact estimé : ' + preview.impact.changedFields + ' champ(s), risque ' + preview.impact.risk + '.' : '';
+        await i.reply({ content: 'Aperçu de la configuration\n' + changes + '\n' + impact + '\nConfirmez pour appliquer cette modification.', components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('cfg:pv:ok:' + preview.previewId).setLabel('Confirmer').setStyle(ButtonStyle.Success), new ButtonBuilder().setCustomId('cfg:pv:no:' + preview.previewId).setLabel('Annuler').setStyle(ButtonStyle.Secondary))], ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId.startsWith('cfg:pv:') && i.guild) {
+        const [, , action, previewId] = i.customId.split(':');
+        const pending = previewId ? prefixPreviews.get(previewId) : undefined;
+        if (!pending || pending.botId !== bot.id || pending.guildId !== i.guild.id || pending.userId !== i.user.id || pending.expiresAt < Date.now()) {
+          if (previewId) prefixPreviews.delete(previewId);
+          await i.update({ content: 'Aperçu expiré ou introuvable. Relancez la modification.', components: [] }).catch(() => {});
+          return;
+        }
+        if (action === 'no') {
+          prefixPreviews.delete(previewId!);
+          await i.update({ content: 'Modification annulée.', components: [] }).catch(() => {});
+          return;
+        }
+        const applied = await applyConfigPreview(pending.preview, previewId, async (next) => {
+          await prisma.guildConfig.upsert({ where: { botId_guildId: { botId: bot.id, guildId: i.guild!.id } }, update: { prefix: next.prefix }, create: { botId: bot.id, guildId: i.guild!.id, prefix: next.prefix } });
+          prefixCache.set(bot.id + ':' + i.guild!.id, next.prefix);
+          return next;
+        });
+        prefixPreviews.delete(previewId!);
+        await i.update({ content: applied.applied ? 'Prefixe enregistre : ' + (applied.result?.prefix ?? '') : 'Modification refusée : ' + applied.errors.join(' ; '), components: [] }).catch(() => {});
         return;
       }
       if (i.isModalSubmit() && i.customId === 'cfg:modal:welcome' && i.guild) {
