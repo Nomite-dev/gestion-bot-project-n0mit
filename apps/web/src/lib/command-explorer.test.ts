@@ -25,7 +25,8 @@ describe('panel — exploration du référentiel', () => {
     expect(listCategories(COMMAND_CATALOG_SNAPSHOT)).toContain('Outils');
     const mods = moduleBreakdown(COMMAND_CATALOG_SNAPSHOT);
     expect(mods.reduce((sum, item) => sum + item.commands, 0)).toBe(437);
-    expect(mods.find((item) => item.id === 'sanctions')?.commands).toBeGreaterThan(0);
+    expect(mods.find((item) => item.id === 'bot')?.commands).toBeGreaterThan(0);
+    expect(mods.find((item) => item.id === 'bot:niveaux')?.commands).toBe(4);
   });
 });
 
