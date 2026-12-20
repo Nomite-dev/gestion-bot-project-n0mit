@@ -6,6 +6,8 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { EMOJIS, parseDuration, parseOptions, percentages, remaining, tally } from './poll';
+import { createPollRow } from './store';
+import { recoverPolls } from './runtime';
 
 interface Poll {
   id: string;
@@ -15,6 +17,7 @@ interface Poll {
   messageId: string;
   channelId: string;
   authorId: string;
+  status?: 'scheduled' | 'active' | 'ended' | 'cancelled';
 }
 interface Store { polls?: Poll[] }
 
@@ -71,8 +74,13 @@ const create = {
       messageId: message.id,
       channelId: message.channelId,
       authorId: interaction.user.id,
+      status: 'active',
     });
     await save(ctx, interaction.guild.id, polls);
+    await createPollRow({
+      id: message.id, botId: ctx.botId, guildId: interaction.guild.id, channelId: message.channelId, messageId: message.id,
+      question, options, authorId: interaction.user.id, endsAt: new Date(endsAt),
+    }).catch((err) => ctx.logger.warn('Persistance du sondage impossible', { error: err instanceof Error ? err.message : String(err) }));
     await interaction.followUp({ content: `Sondage publié. Résultats avec /sondage-resultats ${message.id}`, ephemeral: true });
     ctx.logger.info('Sondage créé', { guildId: interaction.guild.id, messageId: message.id });
   },
@@ -116,7 +124,7 @@ const results = {
       .setColor(uxColor(total > 0 ? 'success' : 'neutral'))
       .setTitle('📊 ' + poll.question)
       .setDescription(lines.join('\n'))
-      .addFields({ name: 'Total', value: `${total} vote(s)`, inline: true }, { name: 'État', value: remaining(poll.endsAt), inline: true })
+      .addFields({ name: 'Total', value: `${total} vote(s)`, inline: true }, { name: 'État', value: poll.status === 'cancelled' ? 'annulé' : remaining(poll.endsAt), inline: true })
       .setFooter({ text: `Sondage ${poll.id}` });
     await interaction.editReply({ embeds: [embed] });
   },
@@ -125,8 +133,9 @@ const results = {
 export default defineModule({
   id: 'sondages',
   name: 'Sondages',
-  version: '1.0.0',
+  version: '1.1.0',
   defaultEnabled: true,
   permissions: ['sondages.manage'],
   commands: [create, results],
+  setup: async (ctx) => { await recoverPolls(ctx, ctx.botId); },
 });
