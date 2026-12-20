@@ -53,9 +53,10 @@ describe('audit réel des 437 commandes', () => {
 
   it('classe les niveaux de permission et les statuts', () => {
     expect(summary.byPermission).toEqual({ member: 351, moderator: 25, admin: 58, owner: 3, custom: 0 });
-    expect(summary.byStatus).toEqual({ implemented: 436, preview: 1, planned: 0 });
-    expect(COMMAND_STATUS_OVERRIDES.rolemenu).toBe('preview');
-    expect(catalog.find((c) => c.name === 'rolemenu')?.status).toBe('preview');
+    expect(summary.byStatus).toEqual({ implemented: 437, preview: 0, planned: 0 });
+    expect(Object.keys(COMMAND_STATUS_OVERRIDES)).toEqual([]);
+    expect(catalog.find((c) => c.name === 'rolemenu')).toMatchObject({ status: 'implemented', category: 'Administration' });
+    expect(REGISTRY.get('rolemenu')?.name).toBe('rolemenu');
     expect(catalog.find((c) => c.name === 'ban')).toMatchObject({ permissionLevel: 'moderator', permissionLabel: 'Bannir des membres' });
     expect(catalog.find((c) => c.name === 'setup')).toMatchObject({ permissionLevel: 'owner', status: 'implemented' });
   });

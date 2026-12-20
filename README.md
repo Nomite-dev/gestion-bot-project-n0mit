@@ -22,7 +22,7 @@ Une seule application Render, plusieurs bots, un tableau de bord d'administratio
 Tout passe par `apps/bot/src/registry.ts`, source unique de verite :
 - `REGISTRY.get(nom)` resout le nom **et les alias** (`pic` vers `avatar`, `clear` vers `purge`) ;
 - `REGISTRY.byCategory` alimente `!aide` (menu deroulant, 6 commandes par page) ;
-- `REGISTRY.slashPayloads()` decide 100 commandes globales et le reste par serveur (limite Discord) ;
+- `planSlashSync()` (`apps/bot/src/slash-sync.ts`) construit le plan de publication : dedoublonnage par nom (modules puis bot), 100 premieres commandes uniques en global, 100 suivantes en commandes de serveur, et le surplus est liste dans `skipped`, journalise et signale dans les diagnostics (`overSlashLimit`) — jamais tronque en silence. Le prefixe et l'aide couvrent tout le registre ; voir `docs/slash-sync.md` ;
 - `REGISTRY.stats()` expose les compteurs au panneau.
 
 Ajouter une commande : une entree dans `COMMANDS` (ou `PACKS`), elle apparait partout
