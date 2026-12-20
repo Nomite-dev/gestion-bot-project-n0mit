@@ -248,7 +248,7 @@ export function buildModPanel(): PanelPayload {
       { name: 'Actions disponibles', value: 'Bannir · Expulser · Timeout 10 min · Avertir', inline: false },
       { name: 'Suivi', value: 'Chaque action est enregistrée dans le dossier du membre.', inline: false },
     ],
-    footer: 'Réservé aux modérateurs',
+    footer: 'n0mit GestionBot -Ext · modération · réservé aux modérateurs',
   });
   return panelPayload(card, [userSelectRow({
     id: 'mod:target',
@@ -283,7 +283,7 @@ export function buildRoleMenuPanel(roles: RoleChoiceLike[]): PanelPayload | null
     domain: 'administration',
     description: 'Choisis un ou plusieurs rôles pour les recevoir, ou pour les retirer.',
     fields: [{ name: 'Rôles disponibles', value: String(usable.length), inline: true }],
-    footer: 'Menu de rôles · un clic ajoute ou retire le rôle',
+    footer: 'n0mit GestionBot -Ext · rôles',
   });
   return panelPayload(card, [selectRow({
     id: 'rr:pick',
