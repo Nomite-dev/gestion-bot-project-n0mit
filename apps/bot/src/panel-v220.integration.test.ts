@@ -48,10 +48,15 @@ vi.mock('@nomite/database', () => {
         return row;
       },
       deleteMany: async (args?: any) => {
-        const start = args?.where?.id?.startsWith;
-        if (!start) return { count: 0 };
+        const where = args?.where ?? {};
+        const start = typeof where.id?.startsWith === 'string' ? where.id.startsWith : null;
+        const exact = typeof where.id === 'string' ? where.id : null;
+        if (!start && !exact) return { count: 0 };
         const before = bots.length;
-        for (let i = bots.length - 1; i >= 0; i -= 1) if (String(bots[i]?.id).startsWith(start)) bots.splice(i, 1);
+        for (let i = bots.length - 1; i >= 0; i -= 1) {
+          const id = String(bots[i]?.id ?? '');
+          if ((start && id.startsWith(start)) || (exact && id === exact)) bots.splice(i, 1);
+        }
         return { count: before - bots.length };
       },
     },
