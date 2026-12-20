@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { prisma } from '@nomite/database';
-import { decryptSecret, encryptSecret } from '@nomite/core';
+import { decryptSecret, encryptSecret, evaluateLicence } from '@nomite/core';
 import type { BotRunner } from './bots';
 import { COMMANDS } from './commands';
 import { diagnostics, journalTest } from './diagnostics';
@@ -200,9 +200,21 @@ export function startServer(opts: ServerOptions) {
     const list = rows.map((b) => {
       const r = live.get(b.id);
       const invite = opts.encryptionKey && b.tokenEncrypted ? inviteUrl(decryptSecret(b.tokenEncrypted, opts.encryptionKey)) : null;
+      const licenceState = evaluateLicence({
+        status: b.licenceStatus,
+        validUntil: b.licenceValidUntil,
+        graceUntil: b.licenceGraceUntil,
+        revokedAt: b.licenceRevokedAt,
+        reason: b.licenceReason,
+      });
       return {
         id: b.id, name: b.name, mode: b.mode, version: b.version, invite,
         licence: b.licenceKey, plan: b.plan, prefix: b.prefix,
+        licenceStatus: b.licenceStatus, licenceState,
+        licenceValidUntil: b.licenceValidUntil ? b.licenceValidUntil.toISOString() : null,
+        licenceGraceUntil: b.licenceGraceUntil ? b.licenceGraceUntil.toISOString() : null,
+        licenceRevokedAt: b.licenceRevokedAt ? b.licenceRevokedAt.toISOString() : null,
+        licenceReason: b.licenceReason ?? null,
         online: Boolean(r && r.ready),
         tag: r?.tag ?? null,
         guilds: r?.guilds ?? 0,

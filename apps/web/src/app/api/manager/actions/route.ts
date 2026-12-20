@@ -6,6 +6,7 @@ import {
   type ManagerAction,
 } from '../../../../lib/manager-admin';
 import { readManagerAdminConfig } from '../../../../lib/env';
+import { maskSecrets } from '../../../../lib/dashboard-format';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +28,13 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const limit = Number(url.searchParams.get('limit') ?? '50');
   const result = listManagerAudit(store, bearer(request), limit);
-  if ('entries' in result) return jsonResponse({ ok: true, entries: result.entries, events: result.events }, 200);
+  if ('entries' in result) {
+    return jsonResponse({
+      ok: true,
+      entries: result.entries.map((entry) => maskSecrets(entry)),
+      events: result.events.map((event) => maskSecrets(event)),
+    }, 200);
+  }
   return jsonResponse({ ok: false, error: result.error, reason: result.reason }, result.status);
 }
 
@@ -57,7 +64,7 @@ export async function POST(request: Request): Promise<Response> {
     metadata,
   });
   if ('entry' in result) {
-    return jsonResponse({ ok: true, entry: result.entry, line: result.line, result: result.result, event: result.event }, 200);
+    return jsonResponse(maskSecrets({ ok: true, entry: result.entry, line: result.line, result: result.result, event: result.event }) as Record<string, unknown>, 200);
   }
   return jsonResponse({ ok: false, error: result.error, reason: result.reason, missing: result.missing }, result.status);
 }

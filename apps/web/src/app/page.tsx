@@ -8,8 +8,9 @@ import { prettySafe } from '../lib/dashboard-format';
 import { normalizeManagerModules, type ModuleHealthView } from '../lib/module-health';
 import type { ManagerAction } from '../lib/manager-admin';
 import { describeDeployment, describeHttpError, extractConfigIssues, parseAdminMetadata, parseAuditEntries, parsePlatformEvents } from '../lib/panel-state';
+import { buildAutomationPanel, buildPilotageState } from '../lib/pilotage';
 
-const DASHBOARD_VERSION = '1.0.0';
+const DASHBOARD_VERSION = '1.1.0';
 const PAGE_SIZE = 40;
 
 interface FetchState { loading: boolean; data: unknown; error: string | null }
@@ -49,6 +50,7 @@ export default function HomePage() {
   const [managerHealth, setManagerHealth] = useState<FetchState>({ loading: true, data: null, error: null });
   const [webHealth, setWebHealth] = useState<FetchState>({ loading: true, data: null, error: null });
   const [automations, setAutomations] = useState<FetchState>({ loading: true, data: null, error: null });
+  const [managerState, setManagerState] = useState<FetchState>({ loading: true, data: null, error: null });
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [permission, setPermission] = useState<CommandPermissionLevel | ''>('');
@@ -70,11 +72,12 @@ export default function HomePage() {
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const [manager, web, automationState] = await Promise.all([getJson('/api/manager/health'), getJson('/api/health'), getJson('/api/automations')]);
+      const [manager, web, automationState, state] = await Promise.all([getJson('/api/manager/health'), getJson('/api/health'), getJson('/api/automations'), getJson('/api/manager/state')]);
       if (!alive) return;
       setManagerHealth(manager);
       setWebHealth(web);
       setAutomations(automationState);
+      setManagerState(state);
     };
     void load();
     const timer = setInterval(() => { void load(); }, 30000);
@@ -91,11 +94,8 @@ export default function HomePage() {
   const managerView = useMemo(() => normalizeManagerModules(managerHealth.data), [managerHealth.data]);
   const managerBody = asRecord(managerHealth.data);
   const managerOk = managerBody?.ok === true || managerBody?.connected === true;
-  const automationBody = asRecord(automations.data);
-  const automationStatus = asRecord(automationBody?.status);
-  const automationJournal = Array.isArray(automationBody?.journal)
-    ? automationBody.journal.filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry))
-    : [];
+  const automationPanel = useMemo(() => buildAutomationPanel(automations.data), [automations.data]);
+  const pilotage = useMemo(() => buildPilotageState(managerState.data), [managerState.data]);
   const deployment = useMemo(() => describeDeployment(managerHealth.data, webHealth.data), [managerHealth.data, webHealth.data]);
 
   const moduleRows = useMemo<ModuleRow[]>(() => {
@@ -222,6 +222,7 @@ export default function HomePage() {
           <span className="nm-badge">Capture {COMMAND_CATALOG_GENERATED_AT}</span>
           <span className={'nm-badge ' + (managerOk ? 'ok' : managerHealth.loading ? '' : 'err')}>{managerHealth.loading ? 'Manager …' : managerOk ? 'Manager opérationnel' : 'Manager dégradé'}</span>
           <span className={'nm-badge ' + (alignment.aligned ? 'ok' : 'err')}>{alignment.aligned ? 'Compteurs alignés' : 'Compteurs à vérifier'}</span>
+          <span className={'nm-badge ' + (managerState.loading ? '' : pilotage.available ? pilotage.suspendedLicences > 0 ? 'warn' : 'ok' : 'err')}>{managerState.loading ? 'Licences …' : pilotage.available ? pilotage.activeLicences + '/' + pilotage.total + ' licence(s) active(s)' : 'Licences indisponibles'}</span>
         </div>
       </header>
 
@@ -272,36 +273,80 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="nm-section" aria-label="Pilotage des licences">
+        <h2>Pilotage des licences</h2>
+        {managerState.loading ? (
+          <p className="nm-note">Chargement de l’état réel des licences…</p>
+        ) : !pilotage.available ? (
+          <div className="nm-list">
+            <div className="nm-badge err">{managerState.error ?? pilotage.error ?? 'État des licences indisponible'}</div>
+          </div>
+        ) : (
+          <>
+            <div className="nm-actions" style={{ marginBottom: 12 }}>
+              <span className="nm-badge">Bots {pilotage.total}</span>
+              <span className="nm-badge ok">En ligne {pilotage.online}</span>
+              <span className="nm-badge ok">Licences actives {pilotage.activeLicences}</span>
+              <span className={'nm-badge ' + (pilotage.suspendedLicences > 0 ? 'warn' : '')}>Suspendues {pilotage.suspendedLicences}</span>
+              <span className={'nm-badge ' + (pilotage.blockedLicences > 0 ? 'err' : '')}>Bloquées {pilotage.blockedLicences}</span>
+            </div>
+            <div className="nm-table-wrap">
+              <table>
+                <thead><tr><th>Bot</th><th>Plan</th><th>État bot</th><th>Licence</th><th>État licence</th><th>Motif / échéance</th></tr></thead>
+                <tbody>
+                  {pilotage.bots.map((bot) => (
+                    <tr key={bot.id}>
+                      <td><strong>{bot.name}</strong><div className="nm-note nm-mono">{bot.id}</div></td>
+                      <td>{bot.plan}</td>
+                      <td><span className={'nm-badge ' + (bot.online ? 'ok' : 'warn')}>{bot.status}</span></td>
+                      <td className="nm-mono">{bot.licenceMasked}</td>
+                      <td><span className={'nm-badge ' + (bot.licenceState.state === 'ACTIVE' ? 'ok' : bot.licenceState.allowed ? 'warn' : 'err')}>{bot.licenceState.state}</span></td>
+                      <td><div>{bot.licenceState.reason || '—'}</div>{bot.licenceState.until && <div className="nm-note nm-mono">jusqu’au {bot.licenceState.until}</div>}<div className="nm-note">{bot.licenceState.message}</div></td>
+                    </tr>
+                  ))}
+                  {pilotage.bots.length === 0 && <tr><td colSpan={6}>Aucun bot enregistré dans l’état réel.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <p className="nm-note">Source : état réel du bot via /api/manager/state. Les clés de licence sont masquées (4 derniers caractères) ; les suspensions et révocations proviennent des champs de licence évalués par le bot.</p>
+          </>
+        )}
+      </section>
+
       <section className="nm-section" aria-label="Automatisations">
         <h2>Automatisations</h2>
         {automations.loading ? (
           <p className="nm-note">Chargement de l’état des automatisations…</p>
-        ) : automations.error ? (
-          <div className="nm-badge err">{automations.error}</div>
+        ) : !automationPanel.available ? (
+          <div className="nm-badge err">{automations.error ?? automationPanel.error ?? 'Automatisations indisponibles'}</div>
         ) : (
           <div className="nm-grid2">
             <div>
-              <div className="nm-kv"><span>Centre</span><strong>{textValue(automationBody?.title, 'Centre admin — Automatisations')}</strong></div>
-              <div className="nm-kv"><span>Actif</span><strong>{automationBody?.enabled === true ? 'oui' : 'non'}</strong></div>
-              <div className="nm-kv"><span>Définitions chargées</span><strong>{numberValue(automationBody?.automationsLoaded)}</strong></div>
-              <div className="nm-kv"><span>Événements reçus</span><strong>{numberValue(automationStatus?.eventsReceived)}</strong></div>
-              <div className="nm-kv"><span>Exécutions</span><strong>{numberValue(automationStatus?.executed)}</strong></div>
-              <div className="nm-kv"><span>Ignorés / échecs</span><strong>{numberValue(automationStatus?.skipped)} / {numberValue(automationStatus?.failed)}</strong></div>
-              <div className="nm-kv"><span>Dernier événement</span><strong className="nm-mono">{textValue(automationStatus?.lastEventAt)}</strong></div>
+              <div className="nm-kv"><span>Centre</span><strong>{automationPanel.title}</strong></div>
+              <div className="nm-kv"><span>Actif</span><strong>{automationPanel.enabled ? 'oui' : 'non'}</strong></div>
+              <div className="nm-kv"><span>Définitions chargées</span><strong>{automationPanel.automationsLoaded}</strong></div>
+              <div className="nm-kv"><span>Événements reçus</span><strong>{automationPanel.status.eventsReceived}</strong></div>
+              <div className="nm-kv"><span>Exécutions</span><strong>{automationPanel.status.executed}</strong></div>
+              <div className="nm-kv"><span>Ignorés / échecs</span><strong>{automationPanel.status.skipped} / {automationPanel.status.failed}</strong></div>
+              <div className="nm-kv"><span>Boucles bloquées</span><strong>{automationPanel.status.blockedLoops}</strong></div>
+              <div className="nm-kv"><span>Dernier événement</span><strong className="nm-mono">{automationPanel.status.lastEventAt ?? '—'}</strong></div>
+              <div className="nm-kv"><span>Dernière diffusion</span><strong className="nm-mono">{automationPanel.status.lastDispatchAt ?? '—'}</strong></div>
+              <div className="nm-kv"><span>Dernière erreur</span><strong>{automationPanel.status.lastError ?? '—'}</strong></div>
+              <div className="nm-kv"><span>Mis à jour</span><strong className="nm-mono">{automationPanel.updatedAt || '—'}</strong></div>
             </div>
             <div>
-              {automationJournal.length === 0 ? (
+              {automationPanel.journal.length === 0 ? (
                 <p className="nm-note">Aucune entrée de journal pour le moment.</p>
               ) : (
                 <div className="nm-table-wrap">
                   <table>
                     <thead><tr><th>Automatisation</th><th>Statut</th><th>Détail</th></tr></thead>
                     <tbody>
-                      {automationJournal.slice(0, 5).map((entry, index) => (
-                        <tr key={textValue(entry.id, String(index))}>
-                          <td className="nm-mono">{textValue(entry.automationId)}</td>
-                          <td>{textValue(entry.status)}</td>
-                          <td>{textValue(entry.detail ?? entry.error)}</td>
+                      {automationPanel.journal.slice(0, 5).map((entry) => (
+                        <tr key={entry.id}>
+                          <td><strong>{entry.automationName || entry.automationId}</strong><div className="nm-note nm-mono">{entry.automationId} · {entry.actionType}</div></td>
+                          <td><span className={'nm-badge ' + (entry.status === 'ok' ? 'ok' : entry.status === 'failed' ? 'err' : 'warn')}>{entry.status}</span></td>
+                          <td>{entry.detail || entry.error || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -462,7 +507,7 @@ export default function HomePage() {
       </section>
 
       <footer className="nm-footer">
-        APIs : <code>/api/health</code> · <code>/api/manager/health</code> · <code>/api/manager/actions</code> · <code>/api/manager/live</code> · <code>/api/oauth/start</code> · <code>/api/oauth/callback</code>
+        APIs : <code>/api/health</code> · <code>/api/manager/health</code> · <code>/api/manager/state</code> · <code>/api/manager/actions</code> · <code>/api/manager/live</code> · <code>/api/automations</code> · <code>/api/oauth/start</code> · <code>/api/oauth/callback</code>
       </footer>
     </main>
   );
