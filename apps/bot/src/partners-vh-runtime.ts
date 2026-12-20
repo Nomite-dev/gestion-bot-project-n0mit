@@ -119,7 +119,11 @@ function nowIso(): string {
 
 function safeError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error ?? 'erreur inconnue');
-  return message.replace(/[\r\n]+/g, ' ').slice(0, 300);
+  return message
+    .replace(/vhp_[A-Za-z0-9._-]{4,}/g, 'vhp_••••••••')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [masqué]')
+    .replace(/[\r\n]+/g, ' ')
+    .slice(0, 300);
 }
 
 function eventIso(event: PartnerEvent): string {
