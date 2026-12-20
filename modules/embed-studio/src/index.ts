@@ -12,19 +12,28 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { addField, canSend, emptyDraft, parseColor, setText, summary, type EmbedDraft, type TextKey } from './draft';
+import { guardEmbed } from '../../../packages/experience/src/embed-guardrails';
 
 const TTL_MS = 15 * 60_000;
 
 function buildEmbed(d: EmbedDraft, placeholder = false): EmbedBuilder {
-  const e = new EmbedBuilder().setColor(d.color ?? 0x2f62f0);
-  if (d.title) e.setTitle(d.title);
-  if (d.description) e.setDescription(d.description);
-  if (d.author) e.setAuthor({ name: d.author });
-  if (d.footer) e.setFooter({ text: d.footer });
+  const safe = guardEmbed({
+    title: d.title,
+    description: d.description,
+    color: d.color,
+    author: d.author,
+    footer: d.footer,
+    fields: d.fields,
+  }).embed;
+  const e = new EmbedBuilder().setColor(safe.color ?? 0x2f62f0);
+  if (safe.title) e.setTitle(safe.title);
+  if (safe.description) e.setDescription(safe.description);
+  if (safe.author) e.setAuthor({ name: safe.author });
+  if (safe.footer) e.setFooter({ text: safe.footer });
   if (d.image) e.setImage(d.image);
   if (d.thumbnail) e.setThumbnail(d.thumbnail);
-  if (d.fields.length) e.addFields(d.fields.map((f) => ({ name: f.name, value: f.value, inline: f.inline })));
-  if (placeholder && !d.title && !d.description && !d.fields.length) {
+  if (safe.fields.length) e.addFields(safe.fields.map((f) => ({ name: f.name, value: f.value, inline: f.inline })));
+  if (placeholder && !safe.title && !safe.description && !safe.fields.length) {
     e.setDescription('Aperçu vide. Utilise les boutons ci-dessous : Titre, Description, Couleur, Auteur, Image, Miniature, Pied de page, Ajouter un champ.');
   }
   return e;
@@ -186,6 +195,8 @@ const command = {
     });
   },
 };
+
+export * from './key-returns';
 
 export default defineModule({
   id: 'embed-studio',
