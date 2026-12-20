@@ -4,7 +4,9 @@ import { EmbedBuilder, SlashCommandBuilder, type ChatInputCommandInteraction } f
 import { z } from 'zod';
 import { formatLevelProgress, levelProgress, rankLevels } from './level';
 import { processMessageXp } from './ledger';
+import { createPrismaEconomyStore } from '@nomite/economy';
 import { createPrismaLevelLedgerStore } from './prisma-store';
+import { syncLevelEconomyRewards } from './economy-bridge';
 
 const settingsSchema = z.object({
   xpPerMessage: z.number().int().min(1).max(100).default(15),
@@ -12,6 +14,7 @@ const settingsSchema = z.object({
   dailyCap: z.number().int().min(0).max(10000).default(300),
   minLength: z.number().int().min(1).max(500).default(3),
   rewards: z.array(z.object({ level: z.number().int().min(2).max(1000), roleId: z.string().min(1).max(64) })).max(50).default([]),
+  economyRewards: z.array(z.object({ level: z.number().int().min(2).max(1000), coins: z.number().int().min(1).max(1000000) })).max(50).default([]),
 });
 
 type NiveauSettings = z.infer<typeof settingsSchema>;
@@ -60,6 +63,23 @@ const messageXpEvent: EventDefinition<'messageCreate'> = {
           level: result.level,
           roles: granted.map((r) => r.roleId),
         });
+      }
+      if ((settings.economyRewards ?? []).length > 0) {
+        const economyStore = createPrismaEconomyStore(prisma);
+        const economyResult = await syncLevelEconomyRewards(
+          economyStore,
+          { botId: ctx.botId, guildId: message.guild.id, userId: message.author.id, xp: result.xp },
+          settings.economyRewards ?? [],
+        );
+        const coinsGranted = economyResult.grants.filter((g) => g.status === 'granted');
+        if (coinsGranted.length > 0) {
+          ctx.logger.info('Récompense économique de niveau attribuée', {
+            guildId: message.guild.id,
+            userId: message.author.id,
+            level: economyResult.level,
+            coins: coinsGranted.reduce((sum, g) => sum + g.coins, 0),
+          });
+        }
       }
     } catch (err) {
       ctx.logger.warn('Attribution XP ignorée', {
