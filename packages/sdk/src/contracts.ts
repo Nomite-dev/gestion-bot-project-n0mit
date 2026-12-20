@@ -39,15 +39,23 @@ export interface OutboundWebhookEventV2 {
   signature?: string;
 }
 
+const noDuplicate = (label: string) => (values: string[], ctx: z.RefinementCtx) => {
+  const seen = new Set<string>();
+  values.forEach((value, index) => {
+    if (seen.has(value)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index], message: label + ' en double : ' + value });
+    seen.add(value);
+  });
+};
+
 export const extensionContractSchema = z.object({
   id: z.string().regex(/^[a-z][a-z0-9-]{1,31}$/),
   name: z.string().min(1).max(80),
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
   sdkVersion: z.string().min(1).max(32),
   apiVersion: z.literal(EXTENSION_API_VERSION),
-  capabilities: z.array(z.string().min(1).max(64)).max(32).default([]),
-  webhookEvents: z.array(z.enum(OUTBOUND_WEBHOOK_EVENT_TYPES)).max(OUTBOUND_WEBHOOK_EVENT_TYPES.length).default([]),
-  permissions: z.array(z.string().min(1).max(64)).max(32).default([]),
+  capabilities: z.array(z.string().trim().regex(/^[a-z][a-z0-9-]{1,31}$/, 'capacité invalide')).max(32).default([]).superRefine(noDuplicate('capacité')),
+  webhookEvents: z.array(z.enum(OUTBOUND_WEBHOOK_EVENT_TYPES)).max(OUTBOUND_WEBHOOK_EVENT_TYPES.length).default([]).superRefine(noDuplicate('événement webhook')),
+  permissions: z.array(z.string().trim().regex(/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/, 'permission invalide (namespace.action attendu)')).max(32).default([]).superRefine(noDuplicate('permission')),
 }).strict();
 
 export const outboundWebhookEventSchema = z.object({
