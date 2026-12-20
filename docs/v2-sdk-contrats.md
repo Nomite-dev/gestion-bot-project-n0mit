@@ -1,9 +1,23 @@
-# Préparation V2 — SDK et contrats
+# SDK public V2 — contrat stabilisé (V2-07)
 
-Interfaces gelées dans `@nomite/sdk` :
+La surface publique de `@nomite/sdk` est stabilisée en version **2.0.0** (`SDK_CONTRACT_VERSION`).
+Toute évolution incompatible passe par une nouvelle version majeure ; une extension déclare
+`sdkVersion` et `apiVersion: 1` dans son contrat.
 
-- `ExtensionContractV2` et `extensionContractSchema` (version API `1`, version SDK `2.0.0-draft`).
-- `OutboundWebhookEventV2` et `outboundWebhookEventSchema` (version webhook `1`, événements typés).
-- `FROZEN_V2_INTERFACES` : objet profondément gelé servant de référence.
+## Fonctions publiques garanties
 
-Garde-fous `quarantine` : événements inconnus, charge utile trop volumineuse, signature absente/invalide, cible privée ou locale et trop de tentatives sont refusés et mis en quarantaine. Les modules existants, dont `school-rp`, ne sont pas modifiés.
+`defineModule`, `runIsolated`, `validateModuleSettings`, `parseModuleSettings`,
+`moduleSettingsOrDefaults`, `mergeModuleSettings`, `resolveLoadOrder`,
+`validateDependencies`, `assertValidDependencies`, `validateExtensionContract`,
+`freezeContract`, `evaluateQuarantine`, `getSdkPublicContract`, `assertSdkCompatibility`.
+
+Erreur publique : `ModuleContractError`. Constante de référence : `SDK_PUBLIC_SURFACE`
+(profondément gelée), accessible aussi via `getSdkPublicContract()`.
+
+## Compatibilité
+
+`assertSdkCompatibility({ sdkVersion, apiVersion })` refuse une API d'extension inconnue,
+un `sdkVersion` non semver ou une version majeure différente de 2. Les interfaces
+`ExtensionContractV2`, `OutboundWebhookEventV2` et `FROZEN_V2_INTERFACES` restent
+inchangées et couvertes par les tests existants. `modules/school-rp`, qui importe
+`defineModule` depuis `@nomite/sdk`, n'est pas modifié.
