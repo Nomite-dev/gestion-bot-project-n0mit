@@ -42,7 +42,8 @@ import {
   rememberPartnerProfile,
   type PartnersPanelRuntime,
 } from './partners-command';
-import { ackPartnerPanelUpdate, isPartnerSettingsSelectInteraction } from './partners-interactions';
+import { ackPartnerPanelUpdate, isPartnerChannelSelectInteraction, isPartnerStringSelectInteraction } from './partners-interactions';
+import { ackHelpSelectThenEdit, isHelpSelectInteraction } from './help-interactions';
 import {
   createDiscordPartnerTransport,
   defaultPartnerChannelSettings,
@@ -1002,14 +1003,15 @@ export class BotRunner {
     });
 
     client.on(Events.InteractionCreate, async (i) => {
-      if (i.isStringSelectMenu() && (i.customId === 'aide:cat' || i.customId === 'aide:sub') && i.guild) {
+      if (isHelpSelectInteraction(i) && i.guild) {
         const guild = i.guild;
         const member = (i.member as GuildMember | null) ?? null;
-        const choice = i.values[0];
-        await ackUpdateThenEdit(i, () => self.helpPayload(bot, guild, member, choice, 0));
+        const choice = i.values[0] ?? '';
+        await ackHelpSelectThenEdit(i, () => self.helpPayload(bot, guild, member, choice, 0));
         return;
       }
-      if (isPartnerSettingsSelectInteraction(i) && i.guild) {
+      if (isPartnerChannelSelectInteraction(i) && i.guild) {
+        const guild = i.guild;
         const member = (i.member as GuildMember | null) ?? null;
         if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
           await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
@@ -1019,15 +1021,28 @@ export class BotRunner {
         await ackPartnerPanelUpdate(
           i,
           async () => {
-            if (i.customId === 'partenariat:mention') {
-              const mention = selected === 'here' || selected === 'everyone' ? selected : 'none';
-              await updatePartnerChannelSettings(i.guild!.id, { mention });
-            } else if (i.customId === 'partenariat:salon:annonces') {
-              await updatePartnerChannelSettings(i.guild!.id, { salon_annonces: selected || null });
-            } else {
-              await updatePartnerChannelSettings(i.guild!.id, { salon_staff: selected || null });
-            }
-            return self.partnersPayload(i.guild!, member, []);
+            if (i.customId === 'partenariat:salon:annonces') await updatePartnerChannelSettings(guild.id, { salon_annonces: selected || null });
+            else await updatePartnerChannelSettings(guild.id, { salon_staff: selected || null });
+            return self.partnersPayload(guild, member, []);
+          },
+          { errorNotice: 'Réglages Partenariats non enregistrés. Réessaie.' },
+        );
+        return;
+      }
+      if (isPartnerStringSelectInteraction(i) && i.guild) {
+        const guild = i.guild;
+        const member = (i.member as GuildMember | null) ?? null;
+        if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+          await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
+          return;
+        }
+        const selected = i.values[0] ?? '';
+        await ackPartnerPanelUpdate(
+          i,
+          async () => {
+            const mention = selected === 'here' || selected === 'everyone' ? selected : 'none';
+            await updatePartnerChannelSettings(guild.id, { mention });
+            return self.partnersPayload(guild, member, []);
           },
           { errorNotice: 'Réglages Partenariats non enregistrés. Réessaie.' },
         );

@@ -17,6 +17,22 @@ interface SelectKindLike {
   isStringSelectMenu?: () => boolean;
 }
 
+export const PARTNER_CHANNEL_SELECT_IDS = ['partenariat:salon:annonces', 'partenariat:salon:staff'] as const;
+export const PARTNER_STRING_SELECT_IDS = ['partenariat:mention'] as const;
+
+export function isPartnerChannelSelectInteraction(interaction: unknown): interaction is ChannelSelectMenuInteraction {
+  const live = interaction as SelectKindLike | null;
+  if (!live || !(PARTNER_CHANNEL_SELECT_IDS as readonly string[]).includes(String(live.customId ?? ''))) return false;
+  return typeof live.isChannelSelectMenu === 'function' && live.isChannelSelectMenu();
+}
+
+export function isPartnerStringSelectInteraction(interaction: unknown): interaction is StringSelectMenuInteraction {
+  const live = interaction as SelectKindLike | null;
+  if (!live || !(PARTNER_STRING_SELECT_IDS as readonly string[]).includes(String(live.customId ?? ''))) return false;
+  if (typeof live.isChannelSelectMenu === 'function' && live.isChannelSelectMenu()) return false;
+  return typeof live.isStringSelectMenu === 'function' && live.isStringSelectMenu();
+}
+
 /** Les salons utilisent un ChannelSelectMenu : ne pas le limiter aux StringSelectMenu. */
 export function isPartnerSettingsSelectInteraction(
   interaction: unknown,
