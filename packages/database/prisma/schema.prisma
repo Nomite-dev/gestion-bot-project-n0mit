@@ -385,3 +385,49 @@ model Tag {
 
   @@unique([botId, guildId, name])
 }
+
+model EconomyAccount {
+  id            String   @id
+  botId         String
+  guildId       String
+  kind          String
+  ownerId       String
+  balance       Int      @default(0)
+  allowNegative Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  entries       EconomyLedgerEntry[]
+
+  @@unique([botId, guildId, kind, ownerId])
+  @@index([botId, guildId, kind])
+  @@map("economy_accounts")
+}
+
+model EconomyTransaction {
+  id             String   @id @default(cuid())
+  botId          String
+  guildId        String
+  type           String
+  idempotencyKey String   @unique
+  actorId        String?
+  reason         String?
+  createdAt      DateTime @default(now())
+  entries        EconomyLedgerEntry[]
+
+  @@index([botId, guildId, createdAt])
+  @@map("economy_transactions")
+}
+
+model EconomyLedgerEntry {
+  id            String             @id @default(cuid())
+  transactionId String
+  accountId     String
+  delta         Int
+  createdAt     DateTime           @default(now())
+  transaction   EconomyTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  account       EconomyAccount     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([transactionId])
+  @@index([accountId, createdAt])
+  @@map("economy_ledger_entries")
+}
