@@ -3,6 +3,8 @@
  * Il transforme le payload /health en synthèse lisible par les commandes et le panel,
  * sans jamais recopier de secret ni de détail brut non maîtrisé.
  */
+import { buildServerDigest } from '../../../packages/experience/src/server-digest';
+
 export type ServerHealthStatus = 'ok' | 'degraded' | 'starting';
 
 export interface ServerHealthModule {
@@ -29,6 +31,7 @@ export interface ServerHealthSummary {
   automationFailures: number;
   lastError: string | null;
   alerts: string[];
+  digest: string;
 }
 
 export interface ServerHealthSummaryInput {
@@ -110,7 +113,7 @@ export function buildServerHealthSummary(input: ServerHealthSummaryInput): Serve
       ? (modules.length === 0 && guilds === 0 ? 'Indisponible' : 'Degrade')
       : (alerts.length > 0 ? 'Operationnel avec avertissements' : 'Operationnel');
 
-  return {
+  const base: Omit<ServerHealthSummary, 'digest'> = {
     ok: status === 'ok',
     status,
     statusLabel,
@@ -129,6 +132,7 @@ export function buildServerHealthSummary(input: ServerHealthSummaryInput): Serve
     lastError,
     alerts,
   };
+  return { ...base, digest: buildServerDigest({ health: base }).text };
 }
 
 function clip(value: string, max: number): string {
@@ -155,6 +159,7 @@ export function healthSummaryFields(summary: ServerHealthSummary): Array<{ name:
     { name: 'Version', value: clip(versionValue, 1024), inline: false },
   ];
   if (summary.alerts.length > 0) fields.push({ name: 'Alertes', value: clip(summary.alerts.join(' ; '), 1024), inline: false });
+  if (summary.digest) fields.push({ name: 'Digest', value: clip(summary.digest, 1024), inline: false });
   return fields;
 }
 
@@ -186,5 +191,6 @@ export function formatServerHealthForPanel(summary: ServerHealthSummary): Record
     alerts: [...summary.alerts],
     version: summary.version,
     revision: summary.revision,
+    digest: summary.digest,
   };
 }
