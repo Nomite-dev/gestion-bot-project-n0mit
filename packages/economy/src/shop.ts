@@ -102,6 +102,10 @@ export async function setShopItemStock(store: EconomyShopStore, input: { botId: 
   return store.setShopItemStock(input.botId, input.guildId, input.sku, input.stock);
 }
 
+export async function getInventoryQuantity(store: EconomyShopStore, botId: string, guildId: string, userId: string, sku: string): Promise<number> {
+  return store.getInventoryQuantity(botId, guildId, userId, sku);
+}
+
 export async function purchaseShopItem(store: EconomyShopStore, input: ShopPurchaseInput): Promise<ShopPurchaseResult> {
   const errors: string[] = [];
   if (!String(input.botId ?? '').trim() || !String(input.guildId ?? '').trim() || !String(input.userId ?? '').trim()) errors.push('acheteur ou serveur manquant');
