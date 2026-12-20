@@ -431,3 +431,35 @@ model EconomyLedgerEntry {
   @@index([accountId, createdAt])
   @@map("economy_ledger_entries")
 }
+
+model EconomyShopItem {
+  id          String   @id @default(cuid())
+  botId       String
+  guildId     String
+  sku         String
+  name        String
+  description String?
+  price       Int
+  stock       Int?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([botId, guildId, sku])
+  @@index([botId, guildId, active])
+  @@map("economy_shop_items")
+}
+
+model EconomyInventoryItem {
+  id        String   @id @default(cuid())
+  botId     String
+  guildId   String
+  userId    String
+  sku       String
+  quantity  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([botId, guildId, userId, sku])
+  @@index([botId, guildId, userId])
+  @@map("economy_inventory_items")
+}
