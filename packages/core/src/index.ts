@@ -10,3 +10,4 @@ export * from './ux';
 export * from './platform-event';
 export * from './licence-policy';
 export * from './config-preview';
+export * from './observability';
