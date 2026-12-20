@@ -32,10 +32,11 @@ const SECRET_KEY = /(token|secret|password|passwd|pwd|api[_-]?key|authorization|
 const BEARER = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const URL_CREDENTIALS = /([a-z][a-z0-9+.-]*:\/\/)([^\s:/@]+):([^\s@]+)@/gi;
 const LONG_TOKEN = /\b(?:sk|pk|rk|ghp|gho|ghs|glpat|xox[baprs])_[A-Za-z0-9_-]{8,}\b/g;
+const KEY_VALUE = /\b(token|secret|password|passwd|pwd|api[_-]?key|authorization|cookie|database_url|dsn|credential)=([^\s&;,]+)/gi;
 
 export function redactSecrets<T>(value: T): T {
   if (typeof value === 'string') {
-    return value.replace(BEARER, 'Bearer [REDACTED]').replace(URL_CREDENTIALS, '$1[REDACTED]@').replace(LONG_TOKEN, '[REDACTED]') as T;
+    return value.replace(BEARER, 'Bearer [REDACTED]').replace(URL_CREDENTIALS, '$1[REDACTED]@').replace(KEY_VALUE, '$1=[REDACTED]').replace(LONG_TOKEN, '[REDACTED]') as T;
   }
   if (Array.isArray(value)) return value.map((item) => redactSecrets(item)) as T;
   if (value && typeof value === 'object') {
