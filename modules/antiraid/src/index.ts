@@ -11,6 +11,15 @@ import {
 } from 'discord.js';
 import { z } from 'zod';
 import { ACTION_LABELS, RaidState, SlidingCounter, assess, effectiveAction, isExempt } from './detector';
+import {
+  beginAntiRaidAction,
+  completeAntiRaidAction,
+  failAntiRaidAction,
+  failureStatus,
+  openAntiRaidIncident,
+  reloadAntiRaidLedger,
+  resolveAntiRaidIncident,
+} from './incidents';
 
 /**
  * Réglages par serveur. Les clés historiques (enabled, joinsPerMinute) restent
@@ -35,6 +44,8 @@ type Settings = z.infer<typeof settingsSchema>;
 const joins = new SlidingCounter(60_000);
 const nukes = new SlidingCounter(60_000);
 const raids = new RaidState();
+/** Incident persistant en cours par serveur (clé bot:guild). */
+const activeIncidents = new Map<string, string>();
 /** Derniers arrivants (60 s), pour appliquer l'action aussi à ceux qui ont précédé le déclenchement. */
 const recent = new Map<string, Array<{ member: GuildMember; at: number }>>();
 
@@ -71,12 +82,20 @@ async function alert(ctx: ModuleContext, guild: Guild, title: string, descriptio
  * propriétaire ou un membre de confiance ; sans rôle de quarantaine, retombe
  * sur une alerte. Renvoie un libellé lisible de ce qui a été fait.
  */
-async function applyAction(ctx: ModuleContext, member: GuildMember, s: Settings, urgency: 'calme' | 'vigilance' | 'alerte' | 'critique'): Promise<string> {
+async function applyAction(ctx: ModuleContext, member: GuildMember, s: Settings, urgency: 'calme' | 'vigilance' | 'alerte' | 'critique', incidentId?: string | null): Promise<string> {
   if (isExempt({ id: member.id, isBot: member.user.bot }, { ownerId: member.guild.ownerId, botId: ctx.client.user?.id, whitelist: s.whitelist })) {
     return 'membre protégé';
   }
   const act = effectiveAction(s.action, urgency, { hasQuarantineRole: Boolean(s.quarantineRoleId) });
   if (act === 'alert') return ACTION_LABELS.alert;
+  let ledgerKey: string | null = null;
+  if (incidentId) {
+    try {
+      const begun = await beginAntiRaidAction(incidentId, act, member.id);
+      if (begun.skip) return ACTION_LABELS[act] + ' (déjà appliquée)';
+      ledgerKey = begun.key;
+    } catch { /* registre indisponible : action directe */ }
+  }
   try {
     if (act === 'quarantine' && s.quarantineRoleId) {
       await member.roles.add(s.quarantineRoleId, 'AntiRaid : quarantaine');
@@ -85,11 +104,13 @@ async function applyAction(ctx: ModuleContext, member: GuildMember, s: Settings,
     } else if (act === 'kick') {
       await member.kick('AntiRaid : expulsion pendant un raid');
     }
+    if (ledgerKey) await completeAntiRaidAction(ledgerKey);
     ctx.logger.info('Action AntiRaid appliquée', { member: member.id, action: act, urgency });
     return ACTION_LABELS[act];
   } catch (err) {
-    ctx.logger.warn('Action AntiRaid impossible (permissions ou hiérarchie)', { member: member.id, error: String(err) });
-    return 'échec (permissions ou hiérarchie)';
+    const status = ledgerKey ? await failAntiRaidAction(ledgerKey, err) : failureStatus(err);
+    ctx.logger.warn(status === 'UNKNOWN' ? 'Action AntiRaid au résultat incertain (timeout)' : 'Action AntiRaid impossible (permissions ou hiérarchie)', { member: member.id, action: act, urgency, status, error: String(err) });
+    return status === 'UNKNOWN' ? 'résultat incertain (timeout)' : 'échec (permissions ou hiérarchie)';
   }
 }
 
@@ -110,6 +131,8 @@ const onJoin: EventDefinition<'guildMemberAdd'> = {
     if (!raids.active(k) && verdict.hit) {
       raids.start(k, s.raidMinutes * 60_000);
       joins.reset(k);
+      const incident = await openAntiRaidIncident(ctx.botId, member.guild.id, 'raid', verdict.urgency).catch(() => null);
+      if (incident) activeIncidents.set(k, incident.id);
       const label = ACTION_LABELS[effectiveAction(s.action, verdict.urgency, { hasQuarantineRole: Boolean(s.quarantineRoleId) })];
       await alert(
         ctx,
@@ -120,13 +143,13 @@ const onJoin: EventDefinition<'guildMemberAdd'> = {
       );
       const results = new Map<string, number>();
       for (const x of recent.get(k) ?? []) {
-        const done = await applyAction(ctx, x.member, s, verdict.urgency);
+        const done = await applyAction(ctx, x.member, s, verdict.urgency, incident?.id ?? null);
         results.set(done, (results.get(done) ?? 0) + 1);
       }
       ctx.logger.info('Raid traité', { guild: member.guild.id, count, urgency: verdict.urgency, actions: Object.fromEntries(results) });
       return;
     }
-    if (raids.active(k)) await applyAction(ctx, member, s, 'alerte');
+    if (raids.active(k)) await applyAction(ctx, member, s, 'alerte', activeIncidents.get(k) ?? null);
   },
 };
 
@@ -151,16 +174,26 @@ async function handleDestructor(ctx: ModuleContext, guild: Guild, who: string, k
   const member = await guild.members.fetch(who).catch(() => null);
   if (member?.manageable) {
     const reason = 'AntiRaid : suppressions en série';
-    try {
-      await member.roles.set([], reason);
-      result = 'tous ses rôles ont été retirés';
-      if (verdict.urgency === 'critique') {
-        await member.timeout(s.raidMinutes * 60_000, reason).catch(() => {});
-        result += ` et exclusion temporaire de ${s.raidMinutes} min`;
+    const incident = await openAntiRaidIncident(ctx.botId, guild.id, 'nuke', verdict.urgency).catch(() => null);
+    const ledger = incident ? await beginAntiRaidAction(incident.id, 'strip-roles', who).catch(() => null) : null;
+    if (ledger?.skip) {
+      result = 'action déjà appliquée, non rejouée';
+    } else {
+      try {
+        await member.roles.set([], reason);
+        result = 'tous ses rôles ont été retirés';
+        if (verdict.urgency === 'critique') {
+          await member.timeout(s.raidMinutes * 60_000, reason).catch(() => {});
+          result += ` et exclusion temporaire de ${s.raidMinutes} min`;
+        }
+        if (ledger) await completeAntiRaidAction(ledger.key);
+      } catch (err) {
+        const status = ledger ? await failAntiRaidAction(ledger.key, err) : failureStatus(err);
+        ctx.logger.warn(status === 'UNKNOWN' ? 'Sanction anti-saccage incertaine (timeout)' : 'Sanction anti-saccage impossible', { member: who, status, error: String(err) });
+        result = status === 'UNKNOWN' ? 'résultat incertain (timeout)' : 'échec (permissions ou hiérarchie)';
       }
-    } catch (err) {
-      ctx.logger.warn('Sanction anti-saccage impossible', { member: who, error: String(err) });
     }
+    await resolveAntiRaidIncident(incident?.id);
   }
   await alert(
     ctx,
@@ -305,6 +338,9 @@ const command = {
     }
     if (sub === 'lever') {
       raids.end(k);
+      const incidentId = activeIncidents.get(k);
+      activeIncidents.delete(k);
+      await resolveAntiRaidIncident(incidentId);
       message = 'Mode raid terminé.';
     } else if (sub === 'activer') {
       const actif = interaction.options.getBoolean('actif', true);
@@ -365,5 +401,8 @@ export default defineModule({
     }, 30_000);
     timer.unref?.();
     pollers.set(id, timer);
+    void reloadAntiRaidLedger(id)
+      .then((r) => ctx.logger.info('AntiRaid : registre rechargé', { bot: id, incidents: r.incidents.length, appliedSkipped: r.appliedSkipped, recoveredPending: r.recoveredPending }))
+      .catch((err) => ctx.logger.warn('AntiRaid : rechargement du registre impossible', { error: String(err) }));
   },
 });
