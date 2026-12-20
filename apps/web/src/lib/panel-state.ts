@@ -3,6 +3,8 @@
  * métadonnées d'action et des réponses d'audit. Aucune logique métier du bot.
  */
 
+import { maskSecrets } from './dashboard-format';
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
@@ -59,7 +61,51 @@ export function extractConfigIssues(data: unknown): string[] {
 }
 
 /** Entrées d'audit d'une réponse /api/manager/actions, vide sinon. */
+/** Entrées d'audit masquées : aucune valeur sensible ne doit atteindre l'affichage. */
 export function parseAuditEntries(data: unknown): unknown[] {
   const record = asRecord(data);
-  return record && Array.isArray(record.entries) ? record.entries : [];
+  return record && Array.isArray(record.entries) ? record.entries.map((entry) => maskSecrets(entry)) : [];
+}
+
+/** Événements unifiés PlatformEvent renvoyés par l'API admin (déjà masqués côté serveur). */
+export function parsePlatformEvents(data: unknown): Array<Record<string, unknown>> {
+  const record = asRecord(data);
+  if (!record || !Array.isArray(record.events)) return [];
+  return record.events
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    .map((item) => maskSecrets(item) as Record<string, unknown>);
+}
+
+export interface DeploymentView {
+  version: string;
+  revision: string | null;
+  startedAt: string | null;
+  uptimeSec: number | null;
+  starting: boolean;
+  status: string;
+}
+
+/** Résumé réel du déploiement du bot et du panneau, sans inventer de valeur absente. */
+export function describeDeployment(manager: unknown, web: unknown): { bot: DeploymentView; panel: DeploymentView } {
+  const m = asRecord(manager) ?? {};
+  const w = asRecord(web) ?? {};
+  const str = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+  return {
+    bot: {
+      version: str(m.version) ?? 'inconnue',
+      revision: str(m.revision),
+      startedAt: str(m.startedAt),
+      uptimeSec: typeof m.uptimeSec === 'number' ? m.uptimeSec : null,
+      starting: m.starting === true || m.serviceStatus === 'starting',
+      status: str(m.status) ?? str(m.serviceStatus) ?? str(m.state) ?? 'inconnu',
+    },
+    panel: {
+      version: str(w.version) ?? 'inconnue',
+      revision: str(w.revision),
+      startedAt: str(w.startedAt),
+      uptimeSec: typeof w.uptimeSec === 'number' ? w.uptimeSec : null,
+      starting: w.starting === true,
+      status: w.ready === true ? 'ready' : w.ready === false ? 'config incomplète' : 'inconnu',
+    },
+  };
 }

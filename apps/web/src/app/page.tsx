@@ -7,7 +7,7 @@ import { checkCounterAlignment, countByVisibility, filterCommands, listCategorie
 import { prettySafe } from '../lib/dashboard-format';
 import { normalizeManagerModules, type ModuleHealthView } from '../lib/module-health';
 import type { ManagerAction } from '../lib/manager-admin';
-import { describeHttpError, extractConfigIssues, parseAdminMetadata, parseAuditEntries } from '../lib/panel-state';
+import { describeDeployment, describeHttpError, extractConfigIssues, parseAdminMetadata, parseAuditEntries, parsePlatformEvents } from '../lib/panel-state';
 
 const DASHBOARD_VERSION = '1.0.0';
 const PAGE_SIZE = 40;
@@ -59,6 +59,7 @@ export default function HomePage() {
   const [adminMetadata, setAdminMetadata] = useState('{}');
   const [adminResult, setAdminResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [auditEntries, setAuditEntries] = useState<unknown[]>([]);
+  const [platformEvents, setPlatformEvents] = useState<Array<Record<string, unknown>>>([]);
   const [adminBusy, setAdminBusy] = useState(false);
 
   useEffect(() => {
@@ -84,6 +85,7 @@ export default function HomePage() {
   const managerView = useMemo(() => normalizeManagerModules(managerHealth.data), [managerHealth.data]);
   const managerBody = asRecord(managerHealth.data);
   const managerOk = managerBody?.ok === true || managerBody?.connected === true;
+  const deployment = useMemo(() => describeDeployment(managerHealth.data, webHealth.data), [managerHealth.data, webHealth.data]);
 
   const moduleRows = useMemo<ModuleRow[]>(() => {
     const breakdown = moduleBreakdown(COMMAND_CATALOG_SNAPSHOT);
@@ -133,8 +135,10 @@ export default function HomePage() {
       const response = await fetch('/api/manager/actions?limit=20', { headers: { authorization: 'Bearer ' + adminKey.trim() }, cache: 'no-store' });
       const data: unknown = await response.json().catch(() => null);
       const entries = parseAuditEntries(data);
+      const events = parsePlatformEvents(data);
       setAuditEntries(entries);
-      setAdminResult({ ok: response.ok, text: response.ok ? 'Audit chargé : ' + entries.length + ' entrée(s).' : describeHttpError(response.status, data) });
+      setPlatformEvents(events);
+      setAdminResult({ ok: response.ok, text: response.ok ? 'Audit chargé : ' + entries.length + ' entrée(s), ' + events.length + ' événement(s).' : describeHttpError(response.status, data) });
     } catch (err) {
       setAdminResult({ ok: false, text: err instanceof Error ? err.message : 'erreur réseau' });
     } finally { setAdminBusy(false); }
@@ -224,7 +228,10 @@ export default function HomePage() {
         <div className="nm-grid2">
           <div>
             <div className="nm-kv"><span>Manager</span><strong>{managerHealth.loading ? '…' : textValue(managerBody?.state, managerOk ? 'ok' : 'injoignable')}</strong></div>
-            <div className="nm-kv"><span>Version manager</span><strong>{textValue(managerBody?.version)}</strong></div>
+            <div className="nm-kv"><span>Version bot réelle</span><strong>{deployment.bot.version}</strong></div>
+            <div className="nm-kv"><span>Révision déployée</span><strong className="nm-mono">{deployment.bot.revision ?? '—'}</strong></div>
+            <div className="nm-kv"><span>Démarrage bot</span><strong className="nm-mono">{deployment.bot.startedAt ?? '—'}</strong></div>
+            <div className="nm-kv"><span>Version panneau</span><strong>{deployment.panel.version} · {deployment.panel.status}</strong></div>
             <div className="nm-kv"><span>Serveurs</span><strong>{textValue(managerBody?.guilds)}</strong></div>
             <div className="nm-kv"><span>Ping</span><strong>{typeof managerBody?.pingMs === 'number' ? managerBody.pingMs + ' ms' : '—'}</strong></div>
             <div className="nm-kv"><span>Modules coupés</span><strong>{managerView.cutCount}</strong></div>
@@ -371,6 +378,8 @@ export default function HomePage() {
                 <option value="bot.stop">bot.stop</option>
                 <option value="module.toggle">module.toggle</option>
                 <option value="guild.config.update">guild.config.update</option>
+                <option value="licence.suspend">licence.suspend</option>
+                <option value="licence.resume">licence.resume</option>
                 <option value="key.revoke">key.revoke</option>
               </select>
             </label>
@@ -392,8 +401,10 @@ export default function HomePage() {
             {adminResult && <pre className={'nm-pre ' + (adminResult.ok ? '' : 'nm-badge err')} style={{ marginTop: 10 }}>{adminResult.text}</pre>}
           </div>
           <div>
-            <h4 style={{ marginTop: 0 }}>Dernières entrées d’audit</h4>
+            <h4 style={{ marginTop: 0 }}>Dernières entrées d’audit (masquées)</h4>
             {auditEntries.length ? auditEntries.map((entry, index) => <pre key={index} className="nm-pre">{prettySafe(entry)}</pre>) : <p className="nm-note">Aucune entrée chargée. Utilise « Lire l’audit » avec une clé disposant de audit.read.</p>}
+            <h4 style={{ marginTop: 16 }}>Événements plateforme (corrélation)</h4>
+            {platformEvents.length ? platformEvents.map((event, index) => <pre key={index} className="nm-pre">{prettySafe(event)}</pre>) : <p className="nm-note">Aucun événement chargé. Chaque mutation admin produit un PlatformEvent corrélé et masqué.</p>}
           </div>
         </div>
       </section>

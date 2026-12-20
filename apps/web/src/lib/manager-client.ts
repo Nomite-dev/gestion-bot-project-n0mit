@@ -21,6 +21,18 @@ export interface ManagerHealthResponse {
   pingMs?: number;
   reconnectRequired?: boolean;
   error?: string;
+  /** Etat reel du bot : version applicative, revision de deploiement, demarrage. */
+  version?: string | null;
+  revision?: string | null;
+  startedAt?: string | null;
+  uptimeSec?: number | null;
+  starting?: boolean;
+  serviceStatus?: string | null;
+  /** Etat reel des modules (id, version, cut, error) pour le panneau. */
+  modules?: unknown[];
+  errors?: unknown[];
+  cutModules?: number;
+  lastHeartbeatAt?: string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -43,9 +55,23 @@ export function parseManagerHealth(status: number, body: unknown): ManagerHealth
   if (typeof body.cutModules === 'number') input.cutModules = body.cutModules;
   if (typeof body.lastHeartbeatAt === 'string' || body.lastHeartbeatAt === null) input.lastHeartbeatAt = body.lastHeartbeatAt as string | null;
   const payload = managerHealthPayload(input);
+  const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+  const modules = Array.isArray(body.modules) ? body.modules : Array.isArray(body.moduleHealth) ? body.moduleHealth : undefined;
+  const errors = Array.isArray(body.errors) ? body.errors : undefined;
   return {
     ...payload,
+    state: text(body.status) === 'starting' ? 'reconnecting' : payload.state,
     statusCode: status,
+    version: text(body.version),
+    revision: text(body.revision) ?? text(body.commit) ?? text(body.gitSha),
+    startedAt: text(body.startedAt) ?? text(body.deployedAt),
+    uptimeSec: typeof body.uptimeSec === 'number' ? body.uptimeSec : null,
+    starting: body.starting === true || text(body.status) === 'starting',
+    serviceStatus: text(body.status),
+    ...(modules ? { modules } : {}),
+    ...(errors ? { errors } : {}),
+    ...(typeof body.cutModules === 'number' ? { cutModules: body.cutModules } : {}),
+    lastHeartbeatAt: typeof body.lastHeartbeatAt === 'string' || body.lastHeartbeatAt === null ? body.lastHeartbeatAt as string | null : payload.lastHeartbeatAt,
   };
 }
 

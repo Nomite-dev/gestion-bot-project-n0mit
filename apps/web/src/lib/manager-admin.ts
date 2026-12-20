@@ -1,5 +1,7 @@
 import {
   createAdminAuditEntry,
+  createPlatformEvent,
+  sanitizePlatformPayload,
   fingerprintAccessKey,
   formatAuditLine,
   redactAuditMetadata,
@@ -8,6 +10,7 @@ import {
   type AccessKeyRecord,
   type AdminAuditEntry,
   type AuditSeverity,
+  type PlatformEvent,
 } from '@nomite/core';
 
 export type ManagerAction =
@@ -15,6 +18,8 @@ export type ManagerAction =
   | 'bot.stop'
   | 'module.toggle'
   | 'guild.config.update'
+  | 'licence.suspend'
+  | 'licence.resume'
   | 'key.revoke'
   | 'audit.read';
 
@@ -23,6 +28,8 @@ export const MANAGER_ACTION_SCOPES: Record<ManagerAction, string> = {
   'bot.stop': 'bots.manage',
   'module.toggle': 'modules.manage',
   'guild.config.update': 'guilds.manage',
+  'licence.suspend': 'licences.manage',
+  'licence.resume': 'licences.manage',
   'key.revoke': 'keys.revoke',
   'audit.read': 'audit.read',
 };
@@ -30,12 +37,14 @@ export const MANAGER_ACTION_SCOPES: Record<ManagerAction, string> = {
 export interface ManagerAdminStore {
   keys: Map<string, AccessKeyRecord>;
   audit: AdminAuditEntry[];
+  /** Evenements unifies (PlatformEvent) pour rendre chaque mutation observable dans le panneau. */
+  events: PlatformEvent[];
 }
 
 export function createManagerAdminStore(input: { keys?: AccessKeyRecord[]; audit?: AdminAuditEntry[] } = {}): ManagerAdminStore {
   const keys = new Map<string, AccessKeyRecord>();
   for (const key of input.keys ?? []) keys.set(key.fingerprint, key);
-  return { keys, audit: [...(input.audit ?? [])] };
+  return { keys, audit: [...(input.audit ?? [])], events: [] };
 }
 
 /** Ajoute une clé à partir de la clé brute uniquement en mémoire : seule l'empreinte est conservée. */
@@ -77,7 +86,7 @@ function findKeyById(store: ManagerAdminStore, id: string): AccessKeyRecord | nu
 }
 
 function severityFor(action: ManagerAction): AuditSeverity {
-  if (action === 'key.revoke') return 'critical';
+  if (action === 'key.revoke' || action === 'licence.suspend') return 'critical';
   if (action === 'bot.restart' || action === 'bot.stop') return 'warning';
   return 'info';
 }
@@ -89,7 +98,7 @@ function audit(store: ManagerAdminStore, actorId: string, action: string, target
     target,
     guildId,
     severity,
-    metadata: redactAuditMetadata(metadata),
+    metadata: sanitizePlatformPayload(redactAuditMetadata(metadata)) as Record<string, unknown>,
   }, now);
   store.audit.push(entry);
   return entry;
@@ -97,6 +106,7 @@ function audit(store: ManagerAdminStore, actorId: string, action: string, target
 
 export interface ManagerAdminActionInput {
   rawKey: string;
+  correlationId?: string;
   actorId?: string;
   action: ManagerAction;
   target?: string | null;
@@ -106,7 +116,7 @@ export interface ManagerAdminActionInput {
 }
 
 export type ManagerAdminActionResult =
-  | { ok: true; entry: AdminAuditEntry; line: string; result: Record<string, unknown> }
+  | { ok: true; entry: AdminAuditEntry; line: string; result: Record<string, unknown>; event: PlatformEvent }
   | { ok: false; status: number; error: string; reason?: string; missing?: string[] };
 
 export function performManagerAdminAction(store: ManagerAdminStore, input: ManagerAdminActionInput): ManagerAdminActionResult {
@@ -126,6 +136,18 @@ export function performManagerAdminAction(store: ManagerAdminStore, input: Manag
       missing: verification.missing ?? [],
     }, 'warning', now);
     const status = verification.reason === 'permission manquante' ? 403 : 401;
+    const denied = createPlatformEvent({
+      type: 'admin.' + input.action,
+      correlationId: input.correlationId,
+      source: 'manager',
+      status: 'denied',
+      actorId,
+      target: input.target ?? null,
+      guildId: input.guildId ?? null,
+      payload: { ...(input.metadata ?? {}), reason: verification.reason, missing: verification.missing ?? [] },
+      error: verification.reason,
+    }, now);
+    store.events.push(denied);
     return { ok: false, status, error: 'action manager refusée', reason: verification.reason, missing: verification.missing };
   }
 
@@ -142,13 +164,34 @@ export function performManagerAdminAction(store: ManagerAdminStore, input: Manag
     result = { keyId: revoked.id, revokedAt: revoked.revokedAt, reason: revoked.revokedReason };
   }
 
+  if (input.action === 'licence.suspend' || input.action === 'licence.resume') {
+    const licenceId = input.target?.trim();
+    if (!licenceId) return { ok: false, status: 400, error: 'licence cible obligatoire' };
+    const suspended = input.action === 'licence.suspend';
+    const reason = typeof input.metadata?.reason === 'string' && input.metadata.reason.trim()
+      ? input.metadata.reason.trim()
+      : suspended ? 'suspension administrateur' : 'réactivation administrateur';
+    result = { licenceId, state: suspended ? 'SUSPENDED' : 'ACTIVE', reason, changedAt: new Date(now).toISOString() };
+  }
+
   const baseMetadata = { ...(input.metadata ?? {}), targetKeyId: input.action === 'key.revoke' ? input.target ?? null : undefined, result };
   const entry = audit(store, actorId, input.action, input.target ?? null, input.guildId ?? null, baseMetadata, severityFor(input.action), now);
-  return { ok: true, entry, line: formatAuditLine(entry), result };
+  const event = createPlatformEvent({
+    type: 'admin.' + input.action,
+    correlationId: input.correlationId,
+    source: 'manager',
+    status: 'succeeded',
+    actorId,
+    target: input.target ?? null,
+    guildId: input.guildId ?? null,
+    payload: { metadata: baseMetadata, result },
+  }, now);
+  store.events.push(event);
+  return { ok: true, entry, line: formatAuditLine(entry), result, event };
 }
 
 export type ManagerAuditListResult =
-  | { ok: true; entries: AdminAuditEntry[] }
+  | { ok: true; entries: AdminAuditEntry[]; events: PlatformEvent[] }
   | { ok: false; status: number; error: string; reason?: string };
 
 export function listManagerAudit(store: ManagerAdminStore, rawKey: string, limit: number = 50, now: number = Date.now()): ManagerAuditListResult {
@@ -161,5 +204,6 @@ export function listManagerAudit(store: ManagerAdminStore, rawKey: string, limit
   }
   const bounded = Math.max(1, Math.min(200, Math.floor(Number.isFinite(limit) ? limit : 50)));
   const entries = store.audit.slice(-bounded).reverse();
-  return { ok: true, entries };
+  const events = store.events.slice(-bounded).reverse();
+  return { ok: true, entries, events };
 }
