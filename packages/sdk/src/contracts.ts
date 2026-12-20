@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const SDK_CONTRACT_VERSION = '2.0.0-draft';
+export const SDK_CONTRACT_VERSION = '2.0.0';
 export const EXTENSION_API_VERSION = 1 as const;
 export const OUTBOUND_WEBHOOK_VERSION = 1 as const;
 
