@@ -2,8 +2,8 @@ import { auditCommandCatalog, buildCommandCatalog, summarizeCommandCatalog, type
 import { REGISTRY } from './commands';
 import { SUBGROUPS, type SubGroup } from './help';
 
-/** Statuts vérifiés : seules les commandes réellement en aperçu sont marquées comme telles. */
-export const COMMAND_STATUS_OVERRIDES = { rolemenu: 'preview' } as const;
+/** Statuts vérifiés : rolemenu est désormais implémenté (préfixe, slash et menu à sélection), plus aucune commande n'est en aperçu. */
+export const COMMAND_STATUS_OVERRIDES = {} as const;
 
 /**
  * Ancien registre de niveaux (module historique « niveaux ») vs nouveau module autonome « niveau » :

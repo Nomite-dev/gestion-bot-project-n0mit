@@ -11,6 +11,8 @@ import { buildConfig, type ConfigState } from './config-ui';
 import { readTempRoles, writeTempRoles } from './temproles';
 import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitingEmbed, SETUP_EXEMPT } from './onboarding';
 import { VERSION } from './changelog';
+import { planSlashSync } from './slash-sync';
+import { planRoleToggle, roleMenuRoles, ROLE_MENU_MAX_SELECT } from './role-menu';
 
 interface RunningBot {
   id: string;
@@ -560,14 +562,20 @@ export class BotRunner {
         }).catch(() => {});
       }
       try {
-        const all = [...modules.commandsJson(), ...(SLASH_JSON as unknown[])];
-        const global = all.slice(0, 100);
-        const rest = all.slice(100, 200);
-        await c.application.commands.set(global as never);
+        const plan = planSlashSync({ moduleCommands: modules.commandsJson(), botCommands: SLASH_JSON });
+        await c.application.commands.set(plan.global as never);
         for (const guild of c.guilds.cache.values()) {
-          await guild.commands.set(rest as never).catch(() => {});
+          await guild.commands.set(plan.perGuild as never).catch(() => {});
         }
-        self.logger.info('Commandes slash enregistrees', { id: bot.id, count: all.length, global: global.length, parServeur: rest.length });
+        self.logger.info('Commandes slash enregistrees', {
+          id: bot.id, disponibles: plan.counts.available, uniques: plan.counts.unique,
+          global: plan.counts.global, parServeur: plan.counts.perGuild, ignorees: plan.counts.skipped,
+        });
+        if (plan.skipped.length) {
+          self.logger.warn('Commandes slash au-dela de la limite Discord (accessibles en prefixe et dans l aide)', {
+            id: bot.id, ignorees: plan.counts.skipped, noms: plan.skipped.map((s) => s.name).join(', '),
+          });
+        }
       } catch (err) {
         self.logger.warn('Enregistrement des commandes slash impossible', { error: String(err) });
       }
@@ -610,7 +618,8 @@ export class BotRunner {
         await onJoin(bot.id, bot.name, guild, publicUrl);
       } catch { /* base indisponible : le balayage reprendra */ }
       try {
-        await guild.commands.set([...(bot.modules?.commandsJson() ?? []), ...(SLASH_JSON as unknown[])].slice(100, 200) as never);
+        const plan = planSlashSync({ moduleCommands: bot.modules?.commandsJson() ?? [], botCommands: SLASH_JSON });
+        await guild.commands.set(plan.perGuild as never);
       } catch { /* slash de serveur indisponibles */ }
     });
 
@@ -961,14 +970,21 @@ export class BotRunner {
         const member = i.member as GuildMember;
         const added: string[] = [];
         const removed: string[] = [];
-        for (const id of i.values.slice(0, 5)) {
-          const role = i.guild.roles.cache.get(id);
-          if (!role || role.position >= i.guild.members.me!.roles.highest.position) continue;
-          if (member.roles.cache.has(id)) {
-            await member.roles.remove(role).then(() => removed.push(role.name)).catch(() => {});
-          } else {
-            await member.roles.add(role).then(() => added.push(role.name)).catch(() => {});
-          }
+        const plan = planRoleToggle(member.roles.cache.keys(), i.values);
+        const highest = i.guild.members.me!.roles.highest.position;
+        const eligible = (id: string) => {
+          const role = i.guild!.roles.cache.get(id);
+          return role && role.position < highest ? role : null;
+        };
+        for (const id of plan.toRemove) {
+          const role = eligible(id);
+          if (!role) continue;
+          await member.roles.remove(role).then(() => removed.push(role.name)).catch(() => {});
+        }
+        for (const id of plan.toAdd) {
+          const role = eligible(id);
+          if (!role) continue;
+          await member.roles.add(role).then(() => added.push(role.name)).catch(() => {});
         }
         const parts: string[] = [];
         if (added.length) parts.push('ajoute : ' + added.join(', '));
@@ -1382,16 +1398,13 @@ export class BotRunner {
   }
 
   private roleMenuPayload(guild: Guild) {
-    const roles = guild.roles.cache
-      .filter((r) => r.id !== guild.id && !r.managed && r.name !== '@everyone')
-      .sort((a, b) => b.position - a.position)
-      .first(25);
+    const roles = roleMenuRoles(guild.roles.cache.values(), guild.id);
     if (!roles.length) return null;
     const menu = new StringSelectMenuBuilder()
       .setCustomId('rr:pick')
       .setPlaceholder('Choisir un role')
       .setMinValues(1)
-      .setMaxValues(Math.min(roles.length, 5))
+      .setMaxValues(Math.min(roles.length, ROLE_MENU_MAX_SELECT))
       .addOptions(roles.map((r) => ({ label: r.name.slice(0, 100), value: r.id })));
     return {
       embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Roles').setDescription('Choisis un ou plusieurs roles pour les recevoir, ou pour les retirer.')],
