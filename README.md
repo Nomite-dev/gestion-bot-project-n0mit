@@ -1,4 +1,4 @@
-# Nomite — plateforme de bots de gestion Discord
+# n0mit GestionBot -Ext — plateforme de bots de gestion Discord
 
 Une seule application Render, plusieurs bots, un tableau de bord d'administration.
 
@@ -37,7 +37,7 @@ n'est execute, une extension cassee ne peut donc pas empecher le demarrage.
   "name": "reglement",
   "version": "1.0.0",
   "description": "Reglement et partenariat",
-  "author": "Nomite",
+  "author": "n0mit GestionBot -Ext",
   "category": "Administration",
   "commands": [
     { "name": "reglement", "description": "Affiche le reglement", "response": "Bienvenue...", "permission": "admin" }
@@ -53,6 +53,11 @@ n'est execute, une extension cassee ne peut donc pas empecher le demarrage.
 Deposer une extension : copier le dossier dans `apps/bot/extensions/<nom>/`, redemarrer le service.
 Les commandes de l'extension suivent exactement le meme chemin que les commandes natives
 (prefixe, slash, aide, permissions).
+
+## Panel web (apps/web) — accès
+- **Local** : lancer le manager/API bot sur `http://localhost:3100` (`HEALTH_PORT=3100 npm run dev`), renseigner `MANAGER_URL=http://localhost:3100`, `MANAGER_API_KEY` et `MANAGER_ADMIN_KEYS_JSON` (empreintes uniquement), puis `npm run dev --workspace @nomite/web` et ouvrir `http://localhost:3000`.
+- **Service Render dédié** : créer un second Web Service Node sur ce dépôt (build `npm install && npm run build --workspace @nomite/web`, start `npm run start --workspace @nomite/web`, health check `/api/health`) avec `MANAGER_URL`, `MANAGER_API_KEY` et `MANAGER_ADMIN_KEYS_JSON`. Le service `nomite-bot` reste l'API manager et le bot Discord.
+- Détail : `docs/panel-web-acces.md`. Le nom de produit affiché est **n0mit GestionBot -Ext** ; les identifiants techniques `@nomite/*` et le service Render `nomite-bot` restent inchangés.
 
 ## Panneau
 `GET /` sert le panneau, protege par `ADMIN_TOKEN`. Pages : Bots, Serveurs, Communaute,

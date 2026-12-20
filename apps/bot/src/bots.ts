@@ -32,7 +32,7 @@ interface RunningBot {
 const LICENCE_EXEMPT = new Set(['licence', 'aide', 'help', 'prefixe', 'config', 'setup']);
 
 function licenceBlockEmbed(snapshot: LicenceSnapshot) {
-  return { title: 'Licence ' + snapshot.state, description: snapshot.message, fields: [{ name: 'Motif', value: snapshot.reason }], footer: 'Nomite · licence' };
+  return { title: 'Licence ' + snapshot.state, description: snapshot.message, fields: [{ name: 'Motif', value: snapshot.reason }], footer: 'n0mit GestionBot -Ext · licence' };
 }
 
 const moduleStore = new SettingsStore();
@@ -420,7 +420,7 @@ export class BotRunner {
     if (!cfg?.logChannelId) throw new Error('aucun salon de journal configure');
     const ch = guild.channels.cache.get(cfg.logChannelId);
     if (!ch || !ch.isTextBased()) throw new Error('salon ' + cfg.logChannelId + ' introuvable ou non textuel');
-    const sent = await ch.send({ embeds: [toEmbed({ title: 'Test du journal', description: 'Verification envoyee depuis le panneau le ' + new Date().toISOString(), footer: 'Nomite' })] });
+    const sent = await ch.send({ embeds: [toEmbed({ title: 'Test du journal', description: 'Verification envoyee depuis le panneau le ' + new Date().toISOString(), footer: 'n0mit GestionBot -Ext' })] });
     await prisma.botEvent.create({ data: { botId, kind: 'ok', message: 'test du journal reussi dans ' + guild.name } }).catch(() => {});
     return { guild: guild.name, channel: ch.name, channelId: ch.id, messageId: sent.id };
   }
@@ -657,7 +657,7 @@ export class BotRunner {
               description: (cfg.welcomeText || 'Tu es le membre numero ' + member.guild.memberCount + ' de ' + member.guild.name + '.')
                 .replace('{membre}', '<@' + member.id + '>')
                 .replace('{serveur}', member.guild.name),
-              footer: 'Nomite',
+              footer: 'n0mit GestionBot -Ext',
             })] }).catch(() => {});
           }
         }

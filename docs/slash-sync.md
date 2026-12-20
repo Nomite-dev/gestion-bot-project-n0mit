@@ -5,7 +5,7 @@
 - 100 commandes de chat **globales** par application ;
 - 100 commandes de **serveur** (guild commands) par serveur.
 
-Le registre Nomite expose 437 commandes (plus celles des modules charges). Un seul appel `application.commands.set()` ne peut donc pas tout publier.
+Le registre n0mit GestionBot -Ext expose 437 commandes (plus celles des modules charges). Un seul appel `application.commands.set()` ne peut donc pas tout publier.
 
 ## Strategie en place
 

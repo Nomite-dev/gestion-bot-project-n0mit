@@ -12,6 +12,14 @@ import {
 } from 'discord.js';
 import { z } from 'zod';
 import { canCloseTicket, cleanTicketSubject, ticketChannelName, ticketStatusLabel, ticketWelcomeText, type TicketSettings } from './helpers';
+import {
+  closeTicketRecord,
+  closeTicketsForChannel,
+  findOpenTicketForUser,
+  openTicketRecord,
+  reconcileGuildTickets,
+  ticketIdempotencyKey,
+} from './ledger';
 
 const settingsSchema = z.object({
   categoryId: z.string().nullable().optional(),
@@ -144,6 +152,11 @@ const command = {
 
     if (sub === 'ouvrir') {
       const userId = interaction.user.id;
+      const existingOpen = await findOpenTicketForUser(ctx.botId, guild.id, userId);
+      if (existingOpen) {
+        await interaction.reply({ content: translate(locale, 'tickets.limit', { opened: 1, max: 1 }), ephemeral: true });
+        return;
+      }
       const max = Math.max(1, Math.min(5, s.maxOpenPerUser ?? 1));
       const opened = await prisma.ticket.count({ where: { botId: ctx.botId, guildId: guild.id, userId, status: 'open' } });
       if (opened >= max) {
@@ -168,9 +181,21 @@ const command = {
           topic: `Ticket de <@${userId}> : ${subject}`.slice(0, 1024),
           permissionOverwrites,
         });
-        const ticket = await prisma.ticket.create({
-          data: { botId: ctx.botId, guildId: guild.id, channelId: channel.id, userId, subject, status: 'open' },
+        const openedTicket = await openTicketRecord({
+          botId: ctx.botId,
+          guildId: guild.id,
+          channelId: channel.id,
+          userId,
+          subject,
+          idempotencyKey: ticketIdempotencyKey(ctx.botId, guild.id, userId, interaction.id),
         });
+        const ticket = openedTicket.ticket;
+        if (!ticket) throw new Error('enregistrement du ticket impossible');
+        if (openedTicket.duplicate) {
+          if (ticket.channelId !== channel.id) await channel.delete('Ticket déjà ouvert').catch(() => {});
+          await interaction.reply({ content: translate(locale, 'tickets.limit', { opened: 1, max: 1 }), ephemeral: true });
+          return;
+        }
         await channel.send({
           embeds: [
             new EmbedBuilder()
@@ -180,7 +205,7 @@ const command = {
               .setFooter({ text: 'Ticket ' + ticket.id.slice(-6) }),
           ],
         });
-        await audit(ctx, userId, 'tickets.ouvrir', guild.id, { ticket: ticket.id, channelId: channel.id, subject });
+        await audit(ctx, userId, 'tickets.ouvrir', guild.id, { ticket: ticket.id, channelId: channel.id, subject, activeKey: ticket.activeKey ?? null });
         await interaction.reply({ content: translate(locale, 'tickets.opened', { channel: '<#' + channel.id + '>' }), ephemeral: true });
       } catch (err) {
         ctx.logger.error('Ouverture du ticket impossible', { guildId: guild.id, userId, error: errorText(err) });
@@ -210,7 +235,8 @@ const command = {
     }
     const reason = interaction.options.getString('raison')?.trim() || 'Fermeture du ticket';
     try {
-      await prisma.ticket.update({ where: { id: ticket.id }, data: { status: 'closed' } });
+      const closed = await closeTicketRecord({ ticketId: ticket.id, actorId: interaction.user.id, reason });
+      if (!closed) throw new Error('ticket introuvable ou déjà fermé');
       if (s.archiveCategoryId) {
         const ch = guild.channels.cache.get(ticket.channelId) ?? (await guild.channels.fetch(ticket.channelId).catch(() => null));
         if (ch && 'setParent' in ch) await ch.setParent(s.archiveCategoryId, { lockPermissions: false }).catch((err) => ctx.logger.warn('Archive du ticket non déplacée', { error: errorText(err) }));
@@ -228,9 +254,8 @@ const onChannelDelete: EventDefinition<'channelDelete'> = {
   event: 'channelDelete',
   async execute(ctx, channel) {
     if (!('guild' in channel)) return;
-    await prisma.ticket
-      .updateMany({ where: { botId: ctx.botId, guildId: channel.guild.id, channelId: channel.id, status: 'open' }, data: { status: 'closed' } })
-      .catch((err) => ctx.logger.warn('Ticket supprimé non clôturé en base', { channelId: channel.id, error: errorText(err) }));
+    const closed = await closeTicketsForChannel(ctx.botId, channel.guild.id, channel.id, 'salon supprimé');
+    if (closed > 0) ctx.logger.info('Tickets clôturés après suppression du salon', { channelId: channel.id, closed });
   },
 };
 
@@ -242,4 +267,23 @@ export default defineModule({
   permissions: ['tickets.open', 'tickets.manage'],
   commands: [command],
   events: [onChannelDelete as EventDefinition],
+  async setup(ctx) {
+    const reconcileAll = async () => {
+      const guilds = Array.from(ctx.client.guilds.cache.values());
+      for (const guild of guilds) {
+        const liveChannelIds = new Set(guild.channels.cache.keys());
+        const result = await reconcileGuildTickets(ctx.botId, guild.id, liveChannelIds);
+        if (result.closedOrphans > 0 || result.backfilled > 0) {
+          ctx.logger.info('Réconciliation des tickets terminée', { guildId: guild.id, ...result });
+        }
+      }
+    };
+    if (ctx.client.isReady()) {
+      await reconcileAll().catch((err) => ctx.logger.warn('Réconciliation des tickets impossible', { error: errorText(err) }));
+    } else {
+      ctx.client.once('ready', () => {
+        void reconcileAll().catch((err) => ctx.logger.warn('Réconciliation des tickets impossible', { error: errorText(err) }));
+      });
+    }
+  },
 });
