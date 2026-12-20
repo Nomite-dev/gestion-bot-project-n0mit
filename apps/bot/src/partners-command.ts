@@ -204,6 +204,50 @@ function pushProfileFields(fields: PanelFieldLike[], profile: PartnerProfileLike
   }
 }
 
+const partnerProfileCache = new Map<string, { profile: PartnerProfileLike | null; cachedAt: number }>();
+const PARTNER_PROFILE_CACHE_TTL_MS = 120_000;
+
+/** Mémorise la dernière fiche connue pour ouvrir le modal sans appel API bloquant. */
+export function rememberPartnerProfile(guildId: string, profile: PartnerProfileLike | null, now = Date.now()): void {
+  const key = String(guildId ?? '').trim();
+  if (!key) return;
+  const safe: PartnerProfileLike | null = profile
+    ? {
+        code: profile.code ?? null,
+        guild_id: profile.guild_id,
+        name: profile.name,
+        members: profile.members,
+        online: profile.online,
+        icon: profile.icon ?? null,
+        invite: profile.invite ?? null,
+        pub: profile.pub ?? null,
+        open: profile.open,
+        min_members: profile.min_members,
+        new_code: profile.new_code,
+      }
+    : null;
+  partnerProfileCache.set(key, { profile: safe, cachedAt: now });
+}
+
+export function cachedPartnerProfile(
+  guildId: string,
+  now = Date.now(),
+  ttlMs = PARTNER_PROFILE_CACHE_TTL_MS,
+): PartnerProfileLike | null | undefined {
+  const key = String(guildId ?? '').trim();
+  const entry = partnerProfileCache.get(key);
+  if (!entry) return undefined;
+  if (now - entry.cachedAt > Math.max(0, ttlMs)) {
+    partnerProfileCache.delete(key);
+    return undefined;
+  }
+  return entry.profile;
+}
+
+export function clearPartnerProfileCache(): void {
+  partnerProfileCache.clear();
+}
+
 export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, input: PartnersPanelInput): Promise<PartnersPanelPayload> {
   const configured = Boolean(runtime?.configured);
   const status = safeStatus(runtime);
@@ -254,11 +298,13 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
       const result = await runtime.getServer(input.guildId);
       ownProfile = result.server ?? null;
       ownCode = result.code ?? ownProfile?.code ?? null;
+      rememberPartnerProfile(input.guildId, ownProfile);
     } catch (error) {
       const info = readApiError(error);
       if (info.status === 404) {
         ownProfile = null;
         ownCode = null;
+        rememberPartnerProfile(input.guildId, null);
       } else {
         apiError = error;
       }
@@ -500,6 +546,19 @@ export async function preparePartnerEditModal(
     if (info.status !== 404) return { ok: false, message: describePartnerError(error) };
     profile = null;
   }
+  return { ok: true, modal: buildPartnerEditModal(profile, guildName) };
+}
+
+/** Variante immédiate : ouvre le modal avec la dernière fiche connue, sans attendre l'API. */
+export function buildCachedPartnerEditModal(
+  runtime: PartnersPanelRuntime | null,
+  guildId: string,
+  guildName = '',
+): PartnerEditPreparation {
+  if (!runtime?.configured) {
+    return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY pour modifier la fiche.' };
+  }
+  const profile = cachedPartnerProfile(guildId) ?? null;
   return { ok: true, modal: buildPartnerEditModal(profile, guildName) };
 }
 
