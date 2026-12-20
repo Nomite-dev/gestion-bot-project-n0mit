@@ -18,6 +18,15 @@ import { maskLicenceKey } from './licence-admin';
 import { buildOwnerReminder } from './owner-reminder';
 import { buildServerHealthSummary } from './server-summary';
 import { embedCharterColor, embedCharterTitle } from './embed-charter';
+import { routePrefixMessage } from './prefix-router';
+import {
+  NEUTRAL_PARTNER_PREVIEW,
+  buildPartnerRequestModal,
+  buildPartnersLinksPanel,
+  dispatchPartnersCommand,
+  performPartnerRequest,
+  type PartnersPanelRuntime,
+} from './partners-command';
 
 interface RunningBot {
   id: string;
@@ -284,8 +293,14 @@ async function prefixFor(botId: string, guildId: string, fallback: string) {
 export class BotRunner {
   private running = new Map<string, RunningBot>();
   private cut = new Map<string, Set<string>>();
+  private partnersRuntime: PartnersPanelRuntime | null = null;
 
   constructor(private logger: Logger) {}
+
+  /** Branche le runtime partenariats pour le panneau interactif ?partenariat. */
+  setPartnersRuntime(runtime: PartnersPanelRuntime | null) {
+    this.partnersRuntime = runtime;
+  }
 
   list() {
     return [...this.running.values()].map((b) => ({
@@ -568,6 +583,15 @@ export class BotRunner {
     return new Client({ intents });
   }
 
+  private partnersPayload(guild: Guild, member: GuildMember | null, args: string[]) {
+    return dispatchPartnersCommand(this.partnersRuntime, {
+      guildId: guild.id,
+      guildName: guild.name,
+      args,
+      memberCanManage: Boolean(member?.permissions.has(PermissionFlagsBits.ManageGuild)),
+    });
+  }
+
   private moduleManifests: ModuleManifest[] = [];
   private manifestsLoaded = false;
 
@@ -838,10 +862,11 @@ export class BotRunner {
       if (!bot.prefixEnabled || msg.author.bot || !msg.guild) return;
       const prefix = await prefixFor(bot.id, msg.guild.id, '!');
       if (!msg.content.startsWith(prefix)) return;
-      const body = msg.content.slice(prefix.length).trim();
-      if (!body) return;
-      const [name, ...args] = body.split(/\s+/);
-      const cmd = findCommand((name ?? '').toLowerCase());
+      const routed = routePrefixMessage(msg.content, prefix);
+      if (!routed) return;
+      const name = routed.name;
+      const args = routed.args;
+      const cmd = findCommand(name);
       if (!cmd) return;
       if (!licenceAllows(bot.licenceState) && !LICENCE_EXEMPT.has(cmd.name)) {
         await msg.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))] }).catch(() => {});
@@ -899,6 +924,11 @@ export class BotRunner {
       }
       if (cmd.name === 'aide' || cmd.name === 'help') {
         const payload = await self.helpPayload(bot, msg.guild, msg.member ?? null, args[0], Number(args[1] ?? 0)).catch(() => null);
+        if (payload) await msg.reply(payload).catch(() => {});
+        return;
+      }
+      if (cmd.name === 'partenariat') {
+        const payload = await self.partnersPayload(msg.guild, msg.member ?? null, args).catch(() => null);
         if (payload) await msg.reply(payload).catch(() => {});
         return;
       }
@@ -1397,6 +1427,49 @@ export class BotRunner {
         if (payload) await i.update(payload).catch(() => {});
         return;
       }
+      if (i.isButton() && i.customId.startsWith('partenariat:') && i.guild) {
+        const parts = i.customId.split(':');
+        const action = parts[1] ?? '';
+        const code = parts[2] ?? '';
+        const member = (i.member as GuildMember | null) ?? null;
+        if (action === 'proposer') {
+          await i.showModal(buildPartnerRequestModal()).catch(() => {});
+          return;
+        }
+        if (action === 'apercu') {
+          await i.reply({
+            embeds: [toEmbed({ title: 'Aperçu neutre', domain: 'accueil', description: NEUTRAL_PARTNER_PREVIEW })],
+            ephemeral: true,
+          }).catch(() => {});
+          return;
+        }
+        if (action === 'liste') {
+          const payload = await buildPartnersLinksPanel(self.partnersRuntime, i.guild.id).catch(() => null);
+          if (payload) await i.update(payload).catch(() => {});
+          return;
+        }
+        if (action === 'demander') {
+          if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+            await i.reply({ content: 'Permission Gérer le serveur requise.', ephemeral: true }).catch(() => {});
+            return;
+          }
+          const result = await performPartnerRequest(self.partnersRuntime, i.guild.id, code, member.user.tag);
+          await i.reply({ content: result.message, ephemeral: true }).catch(() => {});
+          return;
+        }
+        if (action === 'refresh') {
+          const payload = await self.partnersPayload(i.guild, member, code ? [code] : []).catch(() => null);
+          if (payload) await i.update(payload).catch(() => {});
+          return;
+        }
+        return;
+      }
+      if (i.isModalSubmit() && i.customId === 'partenariat:code' && i.guild) {
+        const code = i.fields.getTextInputValue('code');
+        const payload = await self.partnersPayload(i.guild, (i.member as GuildMember | null) ?? null, code ? [code] : []).catch(() => null);
+        if (payload) await i.reply({ ...payload, ephemeral: true }).catch(() => {});
+        return;
+      }
       if (!i.isChatInputCommand() || !i.guild) return;
       const cmd = findCommand(i.commandName);
       if (!cmd) return;
@@ -1466,6 +1539,12 @@ export class BotRunner {
       if (cmd.name === 'aide' || cmd.name === 'help') {
         const p = i.options.data.filter((o) => o.type === 3).map((o) => String(o.value));
         const payload = await self.helpPayload(bot, i.guild, i.member as GuildMember | null, p[0], Number(p[1] ?? 0)).catch(() => null);
+        if (payload) await i.reply(payload).catch(() => {});
+        return;
+      }
+      if (cmd.name === 'partenariat') {
+        const argList = i.options.data.filter((o) => o.type === 3).map((o) => String(o.value));
+        const payload = await self.partnersPayload(i.guild, (i.member as GuildMember | null) ?? null, argList).catch(() => null);
         if (payload) await i.reply(payload).catch(() => {});
         return;
       }

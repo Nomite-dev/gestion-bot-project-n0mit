@@ -1,6 +1,6 @@
 {
   "name": "Messages types",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Modèles de messages prêts à adapter (règlement, partenariat).",
   "author": "Nomite",
   "category": "Administration",
@@ -14,8 +14,8 @@
     {
       "name": "partenariat",
       "title": "Partenariat",
-      "description": "Texte type pour une demande de partenariat.",
-      "response": "Bonjour, nous gérons {serveur} et proposons un partenariat simple : échange d’annonces, respect mutuel, retrait possible à tout moment."
+      "description": "Ouvre le panneau interactif de partenariat inter-serveurs.",
+      "response": "Le panneau interactif de partenariat est disponible avec la commande partenariat."
     }
   ]
 }
