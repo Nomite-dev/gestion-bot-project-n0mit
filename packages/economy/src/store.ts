@@ -4,11 +4,13 @@ import {
   economyAccountId,
   isEconomyAccountKind,
   type EconomyAccountKind,
-  type EconomyLedgerStore,
   type LedgerCommitResult,
   type LedgerTransactionRecord,
   type PostLedgerTransactionInput,
 } from './ledger';
+
+import type { Prisma } from '@prisma/client';
+import type { EconomyWalletStore } from './wallet';
 
 type PrismaLike = typeof databasePrisma;
 
@@ -18,7 +20,7 @@ function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002';
 }
 
-export function createPrismaEconomyStore(db: PrismaLike = databasePrisma): EconomyLedgerStore {
+export function createPrismaEconomyStore(db: PrismaLike = databasePrisma): EconomyWalletStore {
   return {
     async findTransactionByIdempotencyKey(idempotencyKey: string): Promise<LedgerTransactionRecord | null> {
       const row = await db.economyTransaction.findUnique({
@@ -106,6 +108,36 @@ export function createPrismaEconomyStore(db: PrismaLike = databasePrisma): Econo
     async getBalance(account) {
       const row = await db.economyAccount.findUnique({ where: { id: economyAccountId(account) }, select: { balance: true } });
       return row?.balance ?? 0;
+    },
+
+    async listAccountEntries(accountId, limit) {
+      const capped = Number.isFinite(limit) ? Math.max(1, Math.min(200, Math.floor(limit))) : 50;
+      const rows = await db.economyLedgerEntry.findMany({
+        where: { accountId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: capped,
+        include: { transaction: true },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        transactionId: row.transactionId,
+        type: row.transaction.type,
+        delta: row.delta,
+        createdAt: row.createdAt,
+        actorId: row.transaction.actorId,
+        reason: row.transaction.reason,
+      }));
+    },
+
+    async recordAudit(entry) {
+      await db.auditLog.create({
+        data: {
+          actorId: entry.actorId,
+          action: entry.action,
+          target: entry.target,
+          details: entry.metadata as Prisma.InputJsonValue,
+        },
+      });
     },
   };
 }

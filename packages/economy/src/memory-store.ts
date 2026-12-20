@@ -2,14 +2,21 @@ import {
   accountAllowsOverdraft,
   economyAccountId,
   type EconomyAccountRef,
-  type EconomyLedgerStore,
   type LedgerCommitResult,
   type LedgerTransactionRecord,
   type PostLedgerTransactionInput,
 } from './ledger';
+import type { EconomyAuditEvent, EconomyWalletStore, WalletHistoryEntry } from './wallet';
 
-export class InMemoryEconomyStore implements EconomyLedgerStore {
+interface StoredEntry {
+  accountId: string;
+  entry: WalletHistoryEntry;
+}
+
+export class InMemoryEconomyStore implements EconomyWalletStore {
   private readonly transactions = new Map<string, LedgerTransactionRecord>();
+  private readonly entries: StoredEntry[] = [];
+  private readonly audits: EconomyAuditEvent[] = [];
   private balances = new Map<string, number>();
   private sequence = 0;
 
@@ -38,6 +45,7 @@ export class InMemoryEconomyStore implements EconomyLedgerStore {
     this.balances = nextBalances;
     this.sequence += 1;
     const id = 'tx_' + this.sequence;
+    const createdAt = input.createdAt ?? new Date();
     const record: LedgerTransactionRecord = {
       id,
       botId: input.botId,
@@ -46,14 +54,47 @@ export class InMemoryEconomyStore implements EconomyLedgerStore {
       idempotencyKey: input.idempotencyKey,
       actorId: input.actorId ?? null,
       reason: input.reason ?? null,
-      createdAt: input.createdAt ?? new Date(),
+      createdAt,
       lines: input.lines.map((line) => ({ account: { ...line.account }, delta: line.delta })),
     };
     this.transactions.set(input.idempotencyKey, record);
+    for (let i = 0; i < input.lines.length; i += 1) {
+      const line = input.lines[i];
+      if (!line) continue;
+      this.entries.push({
+        accountId: economyAccountId(line.account),
+        entry: {
+          id: 'le_' + this.sequence + '_' + (i + 1),
+          transactionId: id,
+          type: input.type,
+          delta: line.delta,
+          createdAt: new Date(createdAt.getTime()),
+          actorId: record.actorId,
+          reason: record.reason,
+        },
+      });
+    }
     return { ok: true, transactionId: id };
   }
 
   async getBalance(account: EconomyAccountRef): Promise<number> {
     return this.balances.get(economyAccountId(account)) ?? 0;
+  }
+
+  async listAccountEntries(accountId: string, limit: number): Promise<WalletHistoryEntry[]> {
+    const capped = Number.isFinite(limit) ? Math.max(1, Math.min(200, Math.floor(limit))) : 50;
+    return this.entries
+      .filter((item) => item.accountId === accountId)
+      .slice(-capped)
+      .reverse()
+      .map((item) => ({ ...item.entry, createdAt: new Date(item.entry.createdAt.getTime()) }));
+  }
+
+  async recordAudit(entry: EconomyAuditEvent): Promise<void> {
+    this.audits.push({ ...entry, metadata: { ...entry.metadata } });
+  }
+
+  listAudits(): EconomyAuditEvent[] {
+    return this.audits.map((entry) => ({ ...entry, metadata: { ...entry.metadata } }));
   }
 }
