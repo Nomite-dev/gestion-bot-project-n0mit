@@ -74,12 +74,17 @@ export function isPlaceholderTestData(...values: unknown[]): boolean {
   return values.some((value) => TEST_PLACEHOLDER.test(String(value ?? '').trim()));
 }
 
+/** Retire les champs dont le nom ou la valeur est un jeu de données de test. */
+export function normalizePanelFields(fields: PanelField[] | undefined): PanelField[] {
+  return (fields ?? []).filter((field) => !isPlaceholderTestData(field.name, field.value));
+}
+
 export function createPanelCard(input: PanelCardInput): PanelCard {
   const domain = input.domain ?? 'general';
   const rawTitle = whitelabelText(input.title) || 'Panneau';
   const title = domain === 'general' ? rawTitle : embedCharterTitle(domain, rawTitle);
   const description = clip(whitelabelText(input.description), 4096);
-  const fields = (input.fields ?? []).map((field) => ({
+  const fields = normalizePanelFields(input.fields).map((field) => ({
     name: clip(whitelabelText(field.name, 'Information'), 256),
     value: clip(whitelabelText(field.value) || '-', 1024),
     ...(field.inline === undefined ? {} : { inline: field.inline }),

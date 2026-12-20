@@ -1,7 +1,9 @@
 import {
   buttonRow,
   createPanelCard,
+  normalizePanelFields,
   panelPayload,
+  whitelabelText,
   type PanelButtonInput,
   type PanelField,
   type PanelPayload,
@@ -100,11 +102,11 @@ export function buildOpsPanel(
 ): PanelPayload {
   const meta = OPS_META[name];
   const card = createPanelCard({
-    title: spec.title || meta.title,
+    title: whitelabelText(spec.title) || meta.title,
     domain: meta.domain,
-    description: spec.description || meta.description,
-    fields: spec.fields ?? [],
-    footer: spec.footer ?? meta.footer,
+    description: whitelabelText(spec.description) || meta.description,
+    fields: normalizePanelFields(spec.fields),
+    footer: whitelabelText(spec.footer) || meta.footer,
   });
   const buttons: PanelButtonInput[] = [];
   if (meta.refresh) {

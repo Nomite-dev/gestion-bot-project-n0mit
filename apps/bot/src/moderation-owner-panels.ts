@@ -1,7 +1,9 @@
 import {
   buttonRow,
   createPanelCard,
+  normalizePanelFields,
   panelPayload,
+  whitelabelText,
   type PanelButtonInput,
   type PanelField,
   type PanelPayload,
@@ -110,17 +112,17 @@ export function buildModerationOwnerPanel(
   opts: ModOwnerPanelOptions = {},
 ): PanelPayload {
   const meta = MOD_OWNER_META[name];
-  const fields = (spec.fields ?? []).map((field) => ({
+  const fields = normalizePanelFields((spec.fields ?? []).map((field) => ({
     ...field,
     name: maskLicenceTokens(field.name),
     value: maskLicenceTokens(field.value),
-  }));
+  })));
   const card = createPanelCard({
-    title: maskLicenceTokens(spec.title) || meta.title,
+    title: whitelabelText(maskLicenceTokens(spec.title)) || meta.title,
     domain: meta.domain,
-    description: maskLicenceTokens(spec.description) || meta.description,
+    description: whitelabelText(maskLicenceTokens(spec.description)) || meta.description,
     fields,
-    footer: maskLicenceTokens(spec.footer) || meta.footer,
+    footer: whitelabelText(maskLicenceTokens(spec.footer)) || meta.footer,
   });
   const buttons: PanelButtonInput[] = [];
   if (meta.refresh) {
