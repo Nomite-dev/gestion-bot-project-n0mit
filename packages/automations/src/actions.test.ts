@@ -128,7 +128,7 @@ describe('V2-06 — actions d’automatisations isolées, idempotentes et audit�
         log: async () => ({ ok: true }),
       },
     });
-    const engine = new AutomationEngine({ runner: executor, clock: () => new Date('2026-12-20T12:00:00Z'), maxDepth: 3 });
+    const engine = new AutomationEngine({ runner: executor.run, clock: () => new Date('2026-12-20T12:00:00Z'), maxDepth: 3 });
     const report = await engine.dispatch(event(), [automation({ cooldownMs: 0, maxRunsPerWindow: 100 })]);
     expect(report.executed).toBe(1);
     expect(report.blockedLoops).toBeGreaterThanOrEqual(1);

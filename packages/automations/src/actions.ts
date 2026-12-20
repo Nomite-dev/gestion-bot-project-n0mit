@@ -131,7 +131,7 @@ export interface AutomationActionExecutorOptions {
   entryId?: (sequence: number) => string;
 }
 
-export class AutomationActionExecutor implements AutomationRunner {
+export class AutomationActionExecutor {
   private readonly handlers: Record<string, AutomationActionHandler>;
   private readonly journal: AutomationAuditSink;
   private readonly idempotency: AutomationIdempotencyStore;
@@ -158,6 +158,8 @@ export class AutomationActionExecutor implements AutomationRunner {
     };
     await this.journal.append(redactAutomationEntry(entry));
   }
+
+  readonly run: AutomationRunner = (request: AutomationRunRequest): Promise<AutomationRunResponse> => this.execute(request);
 
   async execute(request: AutomationRunRequest): Promise<AutomationRunResponse> {
     const { automation, event } = request;
