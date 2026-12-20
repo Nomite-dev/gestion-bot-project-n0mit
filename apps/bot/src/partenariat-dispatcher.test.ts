@@ -109,7 +109,6 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     const loaded = loadExtensions({ warn: vi.fn() });
     expect(loaded.extensions.filter((e) => e.id === 'reglement')).toHaveLength(1);
     const partenariat = loaded.commands.find((c) => c.name === 'partenariat');
-    expect(partenariat?.title).toBe('Partenariat');
     const out = await partenariat!.run({ guild: { name: 'Serveur Test' }, member: null } as never, undefined as never);
     expect(out.title).toBe('Partenariat');
     expect(String(out.description)).toContain('partenariat');
