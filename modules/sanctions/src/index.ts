@@ -1,5 +1,5 @@
 import { defineModule, type ModuleContext } from '@nomite/core';
-import { normalizeLocale, translate } from '@nomite/core';
+import { normalizeLocale, translate, uxColor, uxTitle } from '@nomite/core';
 import { prisma, sanctionEvents } from '@nomite/database';
 import {
   EmbedBuilder,
@@ -103,7 +103,7 @@ async function notify(ctx: ModuleContext, guildId: string, description: string) 
     ctx.logger.debug('Sanction automatique : salon de journal non configuré ou introuvable', { guildId, channelId: logChannelId });
     return;
   }
-  const embed = new EmbedBuilder().setColor(0xe0a800).setTitle(translate(locale, 'sanctions.auto.title')).setDescription(description).setFooter({ text: translate(locale, 'sanctions.auto.footer') });
+  const embed = new EmbedBuilder().setColor(uxColor('warn')).setTitle(uxTitle('warn', translate(locale, 'sanctions.auto.title'))).setDescription(description).setFooter({ text: translate(locale, 'sanctions.auto.footer') });
   try {
     await ch.send({ embeds: [embed] });
   } catch (err) {
@@ -244,8 +244,8 @@ const dossiers = {
         (r) => `\`${shortId(r.id)}\` · ${r.type} · <t:${Math.floor(r.createdAt.getTime() / 1000)}:d> · <@${r.moderatorId}>` + (r.reason ? ` · ${r.reason.slice(0, 80)}` : ''),
       );
       const embed = new EmbedBuilder()
-        .setColor(0x2f62f0)
-        .setTitle(translate(locale, 'sanctions.record.title', { user: user.username }))
+        .setColor(uxColor('info'))
+        .setTitle(uxTitle('info', translate(locale, 'sanctions.record.title', { user: user.username })))
         .setDescription(`${summary}\n\n${lines.join('\n')}`.slice(0, 4000))
         .setFooter({ text: rows.length === 15 ? '15 dernières sanctions affichées' : 'Dossier complet' });
       await interaction.reply({ embeds: [embed], ephemeral: true });
@@ -324,8 +324,8 @@ const escalade = {
 
     if (sub === 'statut') {
       const embed = new EmbedBuilder()
-        .setColor(0x2f62f0)
-        .setTitle(translate(locale, 'sanctions.auto.status_title'))
+        .setColor(uxColor(!s.enabled || missing.length ? 'warn' : 'success'))
+        .setTitle(uxTitle(!s.enabled || missing.length ? 'warn' : 'success', translate(locale, 'sanctions.auto.status_title')))
         .addFields(
           { name: 'État', value: s.enabled ? 'activées' : 'désactivées', inline: true },
           { name: 'Avertissements comptés', value: s.windowDays ? `ceux des ${s.windowDays} derniers jours` : 'tous', inline: true },

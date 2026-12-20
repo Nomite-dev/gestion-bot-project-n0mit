@@ -246,6 +246,33 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "heure",
         "date"
       ]
+    },
+    {
+      "emoji": "🧰",
+      "id": "outils-plus",
+      "label": "Outils complémentaires",
+      "names": [
+        "acronyme",
+        "anagramme",
+        "camel-case",
+        "cesar",
+        "doublons",
+        "echeance",
+        "fibonacci",
+        "hexadecimal",
+        "initiales",
+        "mediane",
+        "min-max",
+        "nombre-premier",
+        "partage",
+        "pourboire",
+        "ppcm",
+        "remise",
+        "romain",
+        "semaine",
+        "snake-case",
+        "variation"
+      ]
     }
   ],
   "Administration": [
@@ -327,6 +354,16 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "diagnostic-serveur",
         "aide-logs",
         "guide-logs"
+      ]
+    },
+    {
+      "emoji": "🧭",
+      "label": "Référents et responsabilités",
+      "id": "responsables",
+      "names": [
+        "responsable",
+        "raid",
+        "boutique-ajouter"
       ]
     }
   ],
@@ -413,6 +450,22 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "aide-giveaway",
         "aide-sondages"
       ]
+    },
+    {
+      "emoji": "🪙",
+      "id": "jeux-plus",
+      "label": "Économie et jeux",
+      "names": [
+        "boutique",
+        "daily",
+        "de-alias",
+        "melanger",
+        "payer",
+        "riche",
+        "solde",
+        "tirage-au-sort",
+        "boutique-acheter"
+      ]
     }
   ],
   "Moderation": [
@@ -472,6 +525,14 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "procedure-ban",
         "procedure-unban",
         "procedure-signalement"
+      ]
+    },
+    {
+      "emoji": "📜",
+      "id": "sanctions-recentes",
+      "label": "Dernières sanctions",
+      "names": [
+        "dernieres-sanctions"
       ]
     }
   ],
@@ -790,7 +851,7 @@ function homePayload(ctx: HelpContext) {
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
     .setTitle('📚 Centre d\'aide · ' + allowed.length + ' commandes')
-    .setDescription(blocs.join('\n') + '\n\nChoisis une rubrique ci-dessous, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.')
+    .setDescription(blocs.join('\n') + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.')
     .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · plan ' + ctx.plan + ' · chaque commande existe aussi en slash' });
   return { embeds: [embed], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, '')), buttons()] as any };
 }
@@ -839,7 +900,8 @@ export function buildHelp(ctx: HelpContext, category?: string, _page = 0) {
 export function searchHelp(ctx: HelpContext, query: string) {
   const q = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const allowed = visible(ctx);
-  const hits = allowed.filter((c) => (c.name + ' ' + c.description).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q));
+  const haystack = (c: Command) => [c.name, c.description, ...(c.alias ?? []), ...(c.options ?? []).flatMap((o) => [o.name, o.description ?? ''])].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const hits = allowed.filter((c) => haystack(c).includes(q));
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
     .setTitle('🔎 Recherche : ' + query.slice(0, 60))

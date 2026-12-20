@@ -1,5 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/sdk';
-import { normalizeLocale, translate } from '@nomite/core';
+import { normalizeLocale, translate, uxColor, uxTitle, type UxTone } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import {
   ChannelType,
@@ -110,12 +110,13 @@ const command = {
       await ctx.setSettings(guild.id, patch);
       await audit(ctx, interaction.user.id, 'tickets.configurer', guild.id, patch);
       const next = await ctx.getSettings<TicketSettings>(guild.id);
+      const savedText = translate(locale, 'tickets.config.saved', {
+        category: next.categoryId ? '<#' + next.categoryId + '>' : translate(locale, 'tickets.status.unset_category'),
+        staff: next.supportRoleId ? '<@&' + next.supportRoleId + '>' : translate(locale, 'tickets.status.unset_staff'),
+        max: next.maxOpenPerUser ?? 1,
+      });
       await interaction.reply({
-        content: translate(locale, 'tickets.config.saved', {
-          category: next.categoryId ? '<#' + next.categoryId + '>' : translate(locale, 'tickets.status.unset_category'),
-          staff: next.supportRoleId ? '<@&' + next.supportRoleId + '>' : translate(locale, 'tickets.status.unset_staff'),
-          max: next.maxOpenPerUser ?? 1,
-        }),
+        embeds: [new EmbedBuilder().setColor(uxColor('success')).setTitle(uxTitle('success', translate(locale, 'tickets.status.title'))).setDescription(savedText).setTimestamp()],
         ephemeral: true,
       });
       return;
@@ -126,9 +127,10 @@ const command = {
         prisma.ticket.count({ where: { botId: ctx.botId, guildId: guild.id, status: 'open' } }),
         prisma.ticket.count({ where: { botId: ctx.botId, guildId: guild.id, status: 'closed' } }),
       ]);
+      const tone: UxTone = s.categoryId && s.supportRoleId ? 'success' : 'warn';
       const embed = new EmbedBuilder()
-        .setColor(0x2f62f0)
-        .setTitle(translate(locale, 'tickets.status.title'))
+        .setColor(uxColor(tone))
+        .setTitle(uxTitle(tone, translate(locale, 'tickets.status.title')))
         .addFields(
           { name: translate(locale, 'tickets.status.open'), value: String(open), inline: true },
           { name: translate(locale, 'tickets.status.closed'), value: String(closed), inline: true },
@@ -172,8 +174,8 @@ const command = {
         await channel.send({
           embeds: [
             new EmbedBuilder()
-              .setColor(0x2f62f0)
-              .setTitle(translate(locale, 'tickets.open.title'))
+              .setColor(uxColor('info'))
+              .setTitle(uxTitle('info', translate(locale, 'tickets.open.title')))
               .setDescription(ticketWelcomeText({ userId, subject, supportRoleId: s.supportRoleId }))
               .setFooter({ text: 'Ticket ' + ticket.id.slice(-6) }),
           ],

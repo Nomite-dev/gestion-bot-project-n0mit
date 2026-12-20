@@ -1,4 +1,5 @@
 import { defineModule, type ModuleContext } from '@nomite/sdk';
+import { uxColor, uxTitle, type UxTone } from '@nomite/core';
 import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type TextChannel } from 'discord.js';
 import { z } from 'zod';
 import { chooseWinners, giveawayEndsAt, normalizePrize, parseDurationMinutes, timeLeftLabel, type GiveawaySettings } from './helpers';
@@ -41,9 +42,10 @@ const command = {
     const settings = await ctx.getSettings<GiveawaySettings>(guild.id);
 
     if (sub === 'statut') {
+      const tone: UxTone = settings.active ? 'info' : 'neutral';
       const embed = new EmbedBuilder()
-        .setColor(0x9b59b6)
-        .setTitle('Tirages')
+        .setColor(uxColor(tone))
+        .setTitle(uxTitle(tone, 'Tirages'))
         .addFields(
           { name: 'Actif', value: settings.active ? 'oui' : 'non', inline: true },
           { name: 'Lot', value: settings.active && settings.prize ? settings.prize : 'aucun', inline: true },
@@ -83,7 +85,7 @@ const command = {
       const timestamp = Math.floor(Date.parse(endsAt) / 1000);
       try {
         const embed = new EmbedBuilder()
-          .setColor(0x9b59b6)
+          .setColor(uxColor('info'))
           .setTitle('🎉 Tirage — ' + normalized.value)
           .setDescription('Réagis avec 🎉 pour participer.\nFin : <t:' + timestamp + ':R> • Gagnants : ' + winnersCount)
           .setFooter({ text: 'Durée : ' + timeLeftLabel(endsAt, Date.now()) })

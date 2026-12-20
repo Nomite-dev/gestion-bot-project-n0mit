@@ -1,5 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/core';
-import { normalizeLocale, translate } from '@nomite/core';
+import { normalizeLocale, translate, uxColor, uxTitle, type UxTone } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import {
   AuditLogEvent,
@@ -356,8 +356,8 @@ const command = {
       }
       const yn = (v: boolean) => (v ? 'oui' : 'non');
       const embed = new EmbedBuilder()
-        .setColor(0x2f62f0)
-        .setTitle('Journal avancé')
+        .setColor(uxColor(g.logChannelId && g.on ? 'info' : 'warn'))
+        .setTitle(uxTitle(g.logChannelId && g.on ? 'info' : 'warn', 'Journal avancé'))
         .addFields(
           { name: 'Salon de journal', value: g.logChannelId ? `<#${g.logChannelId}>` : '**non défini** (réglé dans /config)', inline: true },
           { name: 'Journal actif', value: yn(g.on), inline: true },
@@ -407,8 +407,8 @@ const command = {
         );
       const missing = access?.missing ?? [];
       const embed = new EmbedBuilder()
-        .setColor(desactiver ? 0xe0a800 : missing.length ? 0xe0a800 : 0x2e9e5b)
-        .setTitle(desactiver ? 'Salon de journal retiré' : 'Salon de journal enregistré')
+        .setColor(uxColor(desactiver || missing.length ? 'warn' : 'success'))
+        .setTitle(uxTitle(desactiver || missing.length ? 'warn' : 'success', desactiver ? 'Salon de journal retiré' : 'Salon de journal enregistré'))
         .setDescription(desactiver ? 'Les journaux ne seront plus envoyés dans aucun salon.' : 'Les journaux seront envoyés dans <#' + logChannelId + '>.')
         .addFields({ name: missing.length ? 'Attention' : 'Vérification', value: missing.length ? 'Permissions manquantes dans ce salon : ' + missing.join(', ') + '. Utilise /logs diagnostic pour le détail.' : 'Utilise /logs diagnostic pour contrôler les permissions et les catégories actives.', inline: false });
       await interaction.reply({ embeds: [embed], ephemeral: true });
@@ -432,8 +432,8 @@ const command = {
         voice: s.voice,
         ignoredCount: s.ignoredChannels.length,
       });
-      const color = health.state === 'ok' ? 0x2e9e5b : health.state === 'attention' ? 0xe0a800 : 0xd93f3f;
-      const embed = new EmbedBuilder().setColor(color).setTitle(health.title).setDescription(health.summary).addFields(...health.fields.map((f) => ({ name: f.name, value: f.value, inline: f.inline })));
+      const tone: UxTone = health.state === 'ok' ? 'success' : health.state === 'attention' ? 'warn' : 'error';
+      const embed = new EmbedBuilder().setColor(uxColor(tone)).setTitle(uxTitle(tone, health.title)).setDescription(health.summary).addFields(...health.fields.map((f) => ({ name: f.name, value: f.value, inline: f.inline })));
       if (health.advice) embed.addFields({ name: 'À faire', value: health.advice, inline: false });
       await interaction.reply({ embeds: [embed], ephemeral: true });
       return;

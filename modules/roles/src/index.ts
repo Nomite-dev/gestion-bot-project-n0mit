@@ -1,4 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/sdk';
+import { uxColor, uxTitle, type UxTone } from '@nomite/core';
 import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type Message, type MessageReaction, type PartialMessageReaction, type PartialUser, type TextChannel, type User } from 'discord.js';
 import { z } from 'zod';
 import { isPanelReactionMatch, normalizeRoleEmoji, rolePanelText, type RolePanelSettings } from './helpers';
@@ -61,9 +62,10 @@ const command = {
     const settings = await ctx.getSettings<RolePanelSettings>(guild.id);
 
     if (sub === 'statut') {
+      const tone: UxTone = !settings.roleId ? 'warn' : settings.messageId ? 'success' : 'info';
       const embed = new EmbedBuilder()
-        .setColor(0x5865f2)
-        .setTitle('Panneau de rôles')
+        .setColor(uxColor(tone))
+        .setTitle(uxTitle(tone, 'Panneau de rôles'))
         .addFields(
           { name: 'État', value: settings.enabled === false ? 'désactivé' : 'activé', inline: true },
           { name: 'Rôle', value: settings.roleId ? '<@&' + settings.roleId + '>' : 'non configuré', inline: true },
@@ -88,7 +90,7 @@ const command = {
         return;
       }
       await ctx.setSettings(guild.id, { roleId: role.id, emoji: normalized.value, enabled: true });
-      await interaction.reply({ content: 'Panneau configuré : ' + rolePanelText(role.id, normalized.value), ephemeral: true });
+      await interaction.reply({ embeds: [new EmbedBuilder().setColor(uxColor('success')).setTitle(uxTitle('success', 'Panneau configuré')).setDescription(rolePanelText(role.id, normalized.value)).setTimestamp()], ephemeral: true });
       return;
     }
 
@@ -109,8 +111,8 @@ const command = {
     const emoji = settings.emoji || '✅';
     try {
       const embed = new EmbedBuilder()
-        .setColor(0x5865f2)
-        .setTitle('Rôles par réaction')
+        .setColor(uxColor('info'))
+        .setTitle(uxTitle('info', 'Rôles par réaction'))
         .setDescription(rolePanelText(settings.roleId, emoji))
         .setTimestamp();
       const message = await channel.send({ embeds: [embed] });

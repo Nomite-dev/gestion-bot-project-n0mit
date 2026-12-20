@@ -1,6 +1,7 @@
 import { PermissionFlagsBits } from 'discord.js';
 import { prisma } from '@nomite/database';
 import type { Command, Ctx, EmbedSpec } from './commands';
+import { buildSetupGuide, normalizeLocale, translate, uxTitle } from '@nomite/core';
 
 const U = 'Outils';
 const S = 'Serveur';
@@ -744,22 +745,23 @@ add('setup', 'Owner', 'Etat de la configuration du serveur et prochaines etapes.
   const g = guild(ctx);
   if (!g) return { title: 'Serveur uniquement', description: 'Cette commande se lance dans un serveur.' };
   const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } }).catch(() => null);
-  const ok = (v: unknown) => (v ? 'OK' : 'A faire');
-  const etapes = [
-    ok(cfg?.onboarded) + ' · Préfixe : ' + (cfg?.prefix ?? ctx.prefix),
-    ok(cfg?.welcomeChannelId) + ' · Salon d accueil : ' + (cfg?.welcomeChannelId ? '<#' + cfg.welcomeChannelId + '>' : 'non défini'),
-    ok(cfg?.logChannelId) + ' · Salon de journal : ' + (cfg?.logChannelId ? '<#' + cfg.logChannelId + '>' : 'non défini'),
-    ok(cfg?.autoRoleId) + ' · Autorôle : ' + (cfg?.autoRoleId ? '<@&' + cfg.autoRoleId + '>' : 'facultatif'),
-  ];
-  const manque = !cfg || !cfg.onboarded;
+  const locale = normalizeLocale((cfg as any)?.locale);
+  const guide = buildSetupGuide([
+    { id: 'onboarded', label: translate(locale, 'setup.step.onboarded'), done: Boolean(cfg?.onboarded), hint: translate(locale, 'setup.hint.onboarded') },
+    { id: 'prefix', label: translate(locale, 'setup.step.prefix'), done: Boolean(cfg?.prefix), hint: translate(locale, 'setup.hint.prefix', { cmd: ctx.prefix + 'prefixe' }) },
+    { id: 'welcome', label: translate(locale, 'setup.step.welcome'), done: Boolean(cfg?.welcomeChannelId), hint: translate(locale, 'setup.hint.welcome', { cmd: '/config' }) },
+    { id: 'logs', label: translate(locale, 'setup.step.logs'), done: Boolean(cfg?.logChannelId), hint: translate(locale, 'setup.hint.logs', { cmd: '/logs configurer' }) },
+  ], locale);
   return {
-    title: manque ? 'Configuration à terminer' : 'Configuration complète',
-    description: etapes.join('\n'),
+    title: uxTitle(guide.tone, guide.title),
+    tone: guide.tone,
+    description: guide.checklist,
     fields: [
-      { name: 'Corriger en commande', value: '!prefixe <ton préfixe> · !config pour les salons', inline: false },
-      { name: 'Corriger dans le panneau', value: 'Onglet Serveurs, bouton Configurer.', inline: false },
+      ...guide.fields,
+      { name: translate(locale, 'setup.field.commands'), value: translate(locale, 'setup.commands_value', { prefix: ctx.prefix }), inline: false },
+      { name: translate(locale, 'setup.field.panel'), value: translate(locale, 'setup.panel_hint'), inline: false },
     ],
-    footer: manque ? 'Le bot reste en veille tant que le préfixe n est pas défini' : 'Aucune action requise',
+    footer: guide.footer,
   };
 }, { owner: true });
 /* ---------------- troisieme vague : actions rapides ---------------- */

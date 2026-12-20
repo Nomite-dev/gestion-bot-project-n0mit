@@ -14,9 +14,11 @@ import { loadExtensions } from './extensions';
 import { EXTRA_PACKS } from './packs3';
 import { addTempRole } from './temproles';
 import { activeFlagsFromSettings, formatLogGuide } from './log-guide';
+import { inferTone, uxColor, type UxTone } from '@nomite/core';
 
 export interface EmbedSpec {
   title: string;
+  tone?: UxTone;
   description?: string;
   footer?: string;
   fields?: Array<{ name: string; value: string; inline?: boolean }>;
@@ -1231,8 +1233,9 @@ export function capFirst(text: string): string {
   return t;
 }
 
-export function toEmbed(spec: EmbedSpec, color = 0x2f62f0): EmbedBuilder {
-  const e = new EmbedBuilder().setColor(color).setTitle(capFirst(spec.title)).setTimestamp();
+export function toEmbed(spec: EmbedSpec, color?: number): EmbedBuilder {
+  const tone = spec.tone ?? inferTone(spec.title + ' ' + (spec.description ?? ''));
+  const e = new EmbedBuilder().setColor(color ?? uxColor(tone)).setTitle(capFirst(spec.title)).setTimestamp();
   if (spec.description) e.setDescription(polishFr(spec.description));
   if (spec.fields?.length) e.addFields(spec.fields.map((f) => ({ name: capFirst(f.name), value: f.value ? polishFr(f.value) : '-', inline: Boolean(f.inline) })));
   if (spec.footer) e.setFooter({ text: polishFr(spec.footer) });
