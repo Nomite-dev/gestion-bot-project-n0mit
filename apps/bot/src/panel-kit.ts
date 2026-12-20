@@ -144,7 +144,6 @@ export function createSelectMenu(input: PanelSelectInput): StringSelectMenuBuild
           .setDefault(Boolean(option.default));
         if (option.description) built.setDescription(clip(whitelabelText(option.description), 100));
         if (option.emoji) built.setEmoji(option.emoji);
-        if (option.disabled) built.setDisabled(true);
         return built;
       }),
     );
