@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SLASH_JSON, capFirst, polishFr, toEmbed } from './commands';
+import { embedCharterColor } from './embed-charter';
 
 describe('affichage français', () => {
   it('corrige accents, apostrophes et ponctuation sans casser les lignes', () => {
@@ -22,7 +23,8 @@ describe('affichage français', () => {
       footer: 'Extensions chargees',
       fields: [{ name: 'roles', value: 'Aucun membre trouve.' }],
     });
-    expect(embed.data.title).toBe('Modération');
+    expect(embed.data.title).toBe('🛡️ Modération');
+    expect(embed.data.color).toBe(embedCharterColor('moderation'));
     expect(embed.data.description).toBe('Première ligne\nDeuxième ligne avec déjà du texte');
     expect(embed.data.footer?.text).toBe('Extensions chargées');
     expect(embed.data.fields?.[0]?.name).toBe('Rôles');

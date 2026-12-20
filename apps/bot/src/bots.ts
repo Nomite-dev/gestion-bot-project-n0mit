@@ -17,6 +17,7 @@ import { planRoleToggle, roleMenuRoles, ROLE_MENU_MAX_SELECT } from './role-menu
 import { maskLicenceKey } from './licence-admin';
 import { buildOwnerReminder } from './owner-reminder';
 import { buildServerHealthSummary } from './server-summary';
+import { embedCharterColor, embedCharterTitle } from './embed-charter';
 
 interface RunningBot {
   id: string;
@@ -921,7 +922,7 @@ export class BotRunner {
           }
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
-        await msg.reply({ embeds: [toEmbed(spec)] });
+        await msg.reply({ embeds: [toEmbed(spec, undefined, cmd.category)] });
       } catch (err) {
         self.logger.error('Commande en echec', { cmd: cmd.name, error: String(err) });
         await msg.reply('Erreur pendant l execution de ' + prefix + cmd.name + '.').catch(() => {});
@@ -936,7 +937,7 @@ export class BotRunner {
       }
       if (i.isButton() && i.customId === 'cfg:btn:ticketpanel' && i.guild && i.channel && 'send' in i.channel) {
         const panel = {
-          embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Assistance').setDescription('Besoin d aide ? Ouvre un ticket prive.\nUn membre du staff te repondra dans le salon cree.')],
+          embeds: [new EmbedBuilder().setColor(embedCharterColor('tickets')).setTitle(embedCharterTitle('tickets', 'Assistance')).setDescription('Besoin d aide ? Ouvre un ticket prive.\nUn membre du staff te repondra dans le salon cree.')],
           components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('ticket:open').setLabel('Ouvrir un ticket').setEmoji('🎫').setStyle(ButtonStyle.Primary))],
         };
         await (i.channel as any).send(panel).catch(() => {});
@@ -984,7 +985,7 @@ export class BotRunner {
         await (prisma as any).ticket.create({ data: { botId: bot.id, guildId: i.guild.id, channelId: channel.id, userId: member.id, subject: sujet } }).catch(() => {});
         await (channel as any).send({
           content: '<@' + member.id + '>',
-          embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Ticket ouvert').setDescription(sujet).setFooter({ text: 'Ferme avec /close ou le bouton ci-dessous' })],
+          embeds: [new EmbedBuilder().setColor(embedCharterColor('tickets')).setTitle(embedCharterTitle('tickets', 'Ticket ouvert')).setDescription(sujet).setFooter({ text: 'Ferme avec /close ou le bouton ci-dessous' })],
           components: [
             new ActionRowBuilder<ButtonBuilder>().addComponents(
               new ButtonBuilder().setCustomId('ticket:close').setLabel('Fermer').setStyle(ButtonStyle.Danger),
@@ -1490,7 +1491,7 @@ export class BotRunner {
           }
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
-        await i.reply({ embeds: [toEmbed(spec)] });
+        await i.reply({ embeds: [toEmbed(spec, undefined, cmd.category)] });
       } catch (err) {
         self.logger.error('Commande slash en echec', { cmd: cmd.name, error: String(err) });
         if (!i.replied) await i.reply({ content: 'Erreur pendant la commande.', ephemeral: true }).catch(() => {});
@@ -1514,8 +1515,8 @@ export class BotRunner {
 
   private modPanelPayload() {
     const embed = new EmbedBuilder()
-      .setColor(0x2f62f0)
-      .setTitle('Moderation rapide')
+      .setColor(embedCharterColor('moderation'))
+      .setTitle(embedCharterTitle('moderation', 'Modération rapide'))
       .setDescription('Choisis un membre, puis une sanction.\nChaque action est enregistree dans le dossier du membre.')
       .setFooter({ text: 'Reserve aux moderateurs' });
     return {
@@ -1536,7 +1537,7 @@ export class BotRunner {
       .setMaxValues(Math.min(roles.length, ROLE_MENU_MAX_SELECT))
       .addOptions(roles.map((r) => ({ label: r.name.slice(0, 100), value: r.id })));
     return {
-      embeds: [new EmbedBuilder().setColor(0x2f62f0).setTitle('Roles').setDescription('Choisis un ou plusieurs roles pour les recevoir, ou pour les retirer.')],
+      embeds: [new EmbedBuilder().setColor(embedCharterColor('administration')).setTitle(embedCharterTitle('administration', 'Rôles')).setDescription('Choisis un ou plusieurs roles pour les recevoir, ou pour les retirer.')],
       components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
     };
   }
@@ -1770,8 +1771,8 @@ export class BotRunner {
       const owner = await g.members.fetch(g.ownerId).catch(() => null);
       if (!owner) continue;
       const embed = new EmbedBuilder()
-        .setColor(0xe0a800)
-        .setTitle('Un réglage Discord manque')
+        .setColor(embedCharterColor('administration'))
+        .setTitle(embedCharterTitle('administration', 'Un réglage Discord manque'))
         .setDescription('Les commandes avec préfixe ne fonctionnent pas encore sur **' + g.name + '**, parce que l’intent « Message Content » n’est pas activé sur l’application du bot.')
         .addFields(
           { name: 'À faire, une seule fois', value: 'Portail développeur Discord → ton application → Bot → active **Message Content Intent**, puis enregistre.' },
