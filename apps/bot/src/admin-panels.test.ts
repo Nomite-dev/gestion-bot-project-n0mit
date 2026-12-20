@@ -23,7 +23,17 @@ function idsOf(payload: { components: Array<{ toJSON: () => any }> }): string[] 
 describe('V2-26 — panneaux critiques sur panel-kit', () => {
   it('déclare les cinq cartes admin/owner et laisse Outils et Jeux sur le rendu léger', () => {
     expect([...ADMIN_CARD_COMMANDS]).toEqual(['setup', 'maintenance', 'permissions-recommandees', 'diagnostic-serveur', 'etat-modules']);
-    expect([...STRUCTURED_PANEL_COMMANDS]).toEqual([...ADMIN_CARD_COMMANDS, 'licence', 'prefixe']);
+    expect([...STRUCTURED_PANEL_COMMANDS]).toEqual([
+      ...ADMIN_CARD_COMMANDS,
+      'licence',
+      'prefixe',
+      'ticket',
+      'tickets-ouverts',
+      'aide-tickets',
+      'automod',
+      'automod-etat',
+      'antiraid-etat',
+    ]);
     expect(isAdminCardCommand('setup')).toBe(true);
     expect(isStructuredPanelCommand('licence')).toBe(true);
     expect(isStructuredPanelCommand('prefixe')).toBe(true);
