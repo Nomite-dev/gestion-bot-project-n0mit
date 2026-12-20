@@ -1,8 +1,142 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { prisma } from '@nomite/database';
 import { startServer, type HealthPayload } from './http';
+
+vi.mock('@nomite/database', () => {
+  type Row = Record<string, any>;
+  const bots: Row[] = [];
+  const moduleSettings: Row[] = [];
+  const botModules: Row[] = [];
+  const botEvents: Row[] = [];
+  let nextEventId = 1;
+  const prefix = (value: any): string | null => (value && typeof value.startsWith === 'string' ? value.startsWith : null);
+  const findBot = (where: any): Row | undefined => bots.find((b: Row) => b.id === where?.id);
+  const prisma = {
+    bot: {
+      findMany: async (_args?: any) => [...bots].sort((a: Row, b: Row) => a.createdAt.getTime() - b.createdAt.getTime()),
+      findUnique: async (args: any) => findBot(args?.where) ?? null,
+      findFirst: async (args: any) => {
+        const where = args?.where ?? {};
+        const excluded = where.NOT?.id;
+        return bots.find((b: Row) => b.licenceKey === where.licenceKey && b.id !== excluded) ?? null;
+      },
+      create: async (args: any) => {
+        const data = args?.data ?? {};
+        const at = new Date();
+        const row: Row = {
+          id: data.id ?? 'bot-' + (bots.length + 1), name: data.name, mode: data.mode ?? 'PUBLIC_SHARED',
+          licenceKey: data.licenceKey ?? null, plan: data.plan ?? 'free', prefix: data.prefix ?? '!',
+          tokenEncrypted: data.tokenEncrypted ?? null, version: data.version ?? '0.1.0', status: data.status ?? 'offline',
+          licenceStatus: data.licenceStatus ?? 'ACTIVE', licenceValidUntil: data.licenceValidUntil ?? null,
+          licenceGraceUntil: data.licenceGraceUntil ?? null, licenceReason: data.licenceReason ?? null,
+          licenceRevokedAt: data.licenceRevokedAt ?? null, createdAt: at, updatedAt: at,
+        };
+        bots.push(row);
+        return row;
+      },
+      update: async (args: any) => {
+        const row = findBot(args?.where);
+        if (!row) throw new Error('bot inconnu');
+        Object.assign(row, args?.data ?? {});
+        row.updatedAt = new Date();
+        return row;
+      },
+      deleteMany: async (args: any) => {
+        const start = prefix(args?.where?.id);
+        if (!start) return { count: 0 };
+        const before = bots.length;
+        for (let i = bots.length - 1; i >= 0; i -= 1) if (String(bots[i]!.id).startsWith(start)) bots.splice(i, 1);
+        return { count: before - bots.length };
+      },
+    },
+    moduleSettings: {
+      findMany: async (args?: any) => {
+        const where = args?.where ?? {};
+        const start = prefix(where.moduleId);
+        return moduleSettings.filter((r: Row) => (
+          (!start || String(r.moduleId).startsWith(start))
+          && (!where.guildId || r.guildId === where.guildId)
+          && (typeof where.moduleId !== 'string' || r.moduleId === where.moduleId)
+        ));
+      },
+      findUnique: async (args?: any) => {
+        const key = args?.where?.guildId_moduleId;
+        if (!key) return null;
+        return moduleSettings.find((r: Row) => r.guildId === key.guildId && r.moduleId === key.moduleId) ?? null;
+      },
+      create: async (args: any) => {
+        const data = args?.data ?? {};
+        const row: Row = { guildId: data.guildId, moduleId: data.moduleId, enabled: data.enabled ?? true, settings: data.settings ?? {}, updatedAt: new Date() };
+        moduleSettings.push(row);
+        return row;
+      },
+      upsert: async (args: any) => {
+        const key = args?.where?.guildId_moduleId ?? {};
+        let row = moduleSettings.find((r: Row) => r.guildId === key.guildId && r.moduleId === key.moduleId);
+        if (!row) { row = { guildId: key.guildId, moduleId: key.moduleId, enabled: true, settings: {}, updatedAt: new Date() }; moduleSettings.push(row); }
+        Object.assign(row, args?.update ?? {}, args?.create ?? {});
+        return row;
+      },
+      delete: async (args?: any) => {
+        const key = args?.where?.guildId_moduleId;
+        const index = key ? moduleSettings.findIndex((r: Row) => r.guildId === key.guildId && r.moduleId === key.moduleId) : -1;
+        return index >= 0 ? moduleSettings.splice(index, 1)[0] : null;
+      },
+      deleteMany: async (args?: any) => {
+        const start = prefix(args?.where?.moduleId);
+        if (!start) return { count: 0 };
+        const before = moduleSettings.length;
+        for (let i = moduleSettings.length - 1; i >= 0; i -= 1) if (String(moduleSettings[i]!.moduleId).startsWith(start)) moduleSettings.splice(i, 1);
+        return { count: before - moduleSettings.length };
+      },
+    },
+    botModule: {
+      findMany: async (args?: any) => {
+        const where = args?.where ?? {};
+        return botModules.filter((r: Row) => (
+          (!where.botId || r.botId === where.botId)
+          && (where.enabled === undefined || r.enabled === where.enabled)
+        ));
+      },
+      deleteMany: async (args?: any) => {
+        const start = prefix(args?.where?.botId);
+        if (!start) return { count: 0 };
+        const before = botModules.length;
+        for (let i = botModules.length - 1; i >= 0; i -= 1) if (String(botModules[i]!.botId).startsWith(start)) botModules.splice(i, 1);
+        return { count: before - botModules.length };
+      },
+    },
+    botEvent: {
+      create: async (args: any) => {
+        const data = args?.data ?? {};
+        const row: Row = { id: nextEventId, kind: data.kind, message: data.message, createdAt: new Date() };
+        nextEventId += 1;
+        botEvents.push(row);
+        return row;
+      },
+      findMany: async (args?: any) => {
+        const take = typeof args?.take === 'number' ? args.take : 100;
+        return [...botEvents].sort((a: Row, b: Row) => Number(b.id) - Number(a.id)).slice(0, take);
+      },
+      count: async () => botEvents.length,
+      groupBy: async () => [],
+    },
+    guildConfig: {
+      findMany: async () => [],
+      upsert: async (args: any) => args?.create ?? {},
+      count: async () => 0,
+    },
+    sanction: { count: async () => 0, findMany: async () => [] },
+    ticket: { count: async () => 0, findMany: async () => [] },
+    level: { count: async () => 0, findMany: async () => [] },
+    giveaway: { count: async () => 0, findMany: async () => [] },
+    tag: { findMany: async () => [] },
+    $queryRaw: async (..._args: any[]) => [{ ok: 1 }],
+  };
+  return { prisma };
+});
 
 const ADMIN_TOKEN = 'test-admin-token-v215';
 const servers: Server[] = [];
