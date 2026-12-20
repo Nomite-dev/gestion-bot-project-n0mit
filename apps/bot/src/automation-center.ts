@@ -47,7 +47,7 @@ export function bindAutomationEvents(client: Client, runtime: AutomationRuntime)
     });
   });
   client.on('guildMemberAdd', (member) => {
-    void runtime.handleMemberJoin({ guildId: member.guild.id, memberId: member.id, joinedAt: member.joinedTimestamp });
+    void runtime.handleMemberJoin({ guildId: member.guild.id, memberId: member.id, joinedAt: member.joinedTimestamp ?? undefined });
   });
   client.on('guildMemberUpdate', (oldMember, newMember) => {
     const guild = newMember.guild;
