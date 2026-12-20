@@ -476,3 +476,24 @@ model AutomationActionReceipt {
   @@index([automationId, createdAt])
   @@map("automation_action_receipts")
 }
+
+model AutomationDefinitionRecord {
+  id              String   @id @default(cuid())
+  botId           String
+  guildId         String
+  name            String
+  enabled         Boolean  @default(true)
+  trigger         Json
+  conditions      Json     @default("[]")
+  actions         Json     @default("[]")
+  cooldownMs      Int      @default(0)
+  maxRunsPerWindow Int     @default(100)
+  windowMs        Int      @default(60000)
+  createdBy       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+
+  @@index([botId, enabled])
+  @@index([botId, guildId, enabled])
+  @@map("automation_definitions")
+}

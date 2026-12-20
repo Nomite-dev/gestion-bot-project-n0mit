@@ -4,6 +4,7 @@ import {
   AutomationEngine,
   AutomationRuntime,
   InMemoryAutomationJournal,
+  loadActiveAutomationDefinitions,
   type AutomationDefinition,
   type AutomationJournalReader,
 } from '@nomite/automations';
@@ -16,6 +17,7 @@ export interface AutomationCenterOptions {
 
 /** Construit le centre admin d'automatisations du bot (moteur, exécuteur, journal, runtime). */
 export function createAutomationCenter(options: AutomationCenterOptions = {}) {
+  const botId = options.botId ?? 'discord';
   const journal: AutomationJournalReader = options.journal ?? new InMemoryAutomationJournal();
   const executor = new AutomationActionExecutor({
     journal,
@@ -25,11 +27,12 @@ export function createAutomationCenter(options: AutomationCenterOptions = {}) {
   });
   const engine = new AutomationEngine({ runner: executor.run, maxDepth: 3 });
   const runtime = new AutomationRuntime({
-    botId: options.botId ?? 'discord',
+    botId,
     engine,
     journal,
-    definitions: options.definitions ?? (() => []),
+    definitions: options.definitions ?? (() => loadActiveAutomationDefinitions({ botId })),
   });
+  if (!options.definitions) void runtime.refreshDefinitions();
   return { journal, executor, engine, runtime, snapshot: (limit: number = 20) => runtime.panelSnapshot(limit) };
 }
 

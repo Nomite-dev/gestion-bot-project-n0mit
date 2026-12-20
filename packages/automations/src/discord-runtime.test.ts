@@ -78,4 +78,11 @@ describe('V2-11 — runtime automatisations et centre admin', () => {
     await broken.handleMessageCreate(message({ id: 'm10' }) as never);
     expect(broken.status().ignoredWhileDisabled).toBe(1);
   });
+
+  it('précharge les définitions actives pour le centre admin sans attendre un événement', async () => {
+    const runtime = new AutomationRuntime({ botId: 'bot-1', engine: new AutomationEngine(), definitions: () => [def()] });
+    expect(runtime.panelSnapshot().automationsLoaded).toBe(0);
+    await expect(runtime.refreshDefinitions()).resolves.toBe(1);
+    expect(runtime.panelSnapshot().automationsLoaded).toBe(1);
+  });
 });

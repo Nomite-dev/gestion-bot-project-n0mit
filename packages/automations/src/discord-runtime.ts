@@ -197,11 +197,11 @@ export class AutomationRuntime {
   async dispatchEvent(event: AutomationEvent | null, info?: { ignoredBot?: boolean }): Promise<AutomationDispatchReport | null> {
     if (info?.ignoredBot) { this.stats.ignoredBotMessages += 1; return null; }
     if (!event) return null;
-    this.stats.eventsReceived += 1;
-    this.stats.lastEventAt = this.clock().toISOString();
     if (!this.enabled) { this.stats.ignoredWhileDisabled += 1; return null; }
     if (event.botId !== this.botId) event = { ...event, botId: this.botId };
     if (!this.remember(event.id)) { this.stats.ignoredDuplicates += 1; return null; }
+    this.stats.eventsReceived += 1;
+    this.stats.lastEventAt = this.clock().toISOString();
     try {
       const definitions = await this.definitionsProvider();
       this.automationsLoaded = definitions.length;
@@ -252,6 +252,18 @@ export class AutomationRuntime {
       depth,
     };
     return this.dispatchEvent(event);
+  }
+
+  /** Charge le nombre de définitions actives sans attendre un premier événement. */
+  async refreshDefinitions(): Promise<number> {
+    try {
+      const definitions = await this.definitionsProvider();
+      this.automationsLoaded = definitions.length;
+      return definitions.length;
+    } catch (err) {
+      this.stats.lastError = err instanceof Error ? err.message : String(err);
+      return 0;
+    }
   }
 
   status(): AutomationRuntimeStats { return { ...this.stats }; }

@@ -16,11 +16,21 @@ observable (compteurs + journal) et rendre cet état consultable depuis le panel
 
 ## Centre admin (`apps/bot/src/automation-center.ts`)
 - `createAutomationCenter({ botId, definitions, journal })` compose le journal, l'exécuteur
-  d'actions (handler `log` par défaut), le moteur (profondeur 3) et le runtime.
+  d'actions (handler `log` par défaut), le moteur (profondeur 3) et le runtime. Sans provider
+  explicite, il charge les définitions actives depuis PostgreSQL via
+  `loadActiveAutomationDefinitions({ botId })`.
 - `snapshot(limit)` retourne le titre « Centre admin — Automatisations », `botId`, `enabled`,
   le nombre d'automatisations chargées, les statistiques et les dernières entrées du journal.
 - `bindAutomationEvents(client, runtime)` écoute `messageCreate`, `guildMemberAdd` et
   `guildMemberUpdate` (ajout de rôles) sans modifier les fichiers historiques `bots.ts`.
+
+## Définitions persistées (`packages/automations/src/definitions.ts`)
+- Modèle Prisma `AutomationDefinitionRecord` (`automation_definitions`), migration
+  `20261220190000_v2_11_automation_definitions` : `botId`, `guildId`, `name`, `enabled`,
+  `trigger`, `conditions`, `actions`, cooldowns et quotas.
+- `loadActiveAutomationDefinitions` filtre `botId`, `enabled: true` et le serveur (`guildId`
+  ou `*`), valide les lignes JSON (trigger/conditions/actions) et ignore les lignes invalides
+  sans faire échouer le runtime. Le quota est borné entre 1 et 500.
 
 ## Branchement minimal (micro-branchements documentés)
 - `apps/bot/src/index.ts` : instancie le centre, appelle `bindAutomationEvents` après le
@@ -34,4 +44,5 @@ observable (compteurs + journal) et rendre cet état consultable depuis le panel
 - Les définitions d'automatisations ne sont pas encore chargées depuis PostgreSQL : le centre
   utilise `definitions: () => []` tant qu'un registre persistant n'est pas branché.
 - Le handler d'action disponible est `log` uniquement.
-- Le panneau Next n'affiche pas encore `/api/automations` ; la route et le health l'exposent.
+- Le panneau Next expose désormais `/api/automations` (proxy serveur avec clé admin) et affiche
+  le snapshot du centre admin dans une section dédiée ; le health l'expose aussi.
