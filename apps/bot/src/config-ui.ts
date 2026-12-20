@@ -166,7 +166,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
       id: 'cfg:mod:' + key,
       label: (state.modules[key] === false ? 'Activer ' : 'Couper ') + label,
       style: state.modules[key] === false ? 'success' : 'secondary',
-    })));
+    }))));
   } else if (chosen.id === 'tickets') {
     lines.push('Tickets ouverts : **' + state.tickets + '**');
     lines.push('Catégorie des tickets : ' + (state.ticketCategoryId ? '<#' + state.ticketCategoryId + '>' : '**racine du serveur**'));
