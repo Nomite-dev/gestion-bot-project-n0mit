@@ -16,6 +16,7 @@ import { planSlashSync } from './slash-sync';
 import { planRoleToggle, roleMenuRoles, ROLE_MENU_MAX_SELECT } from './role-menu';
 import { maskLicenceKey } from './licence-admin';
 import { buildOwnerReminder } from './owner-reminder';
+import { buildServerHealthSummary } from './server-summary';
 
 interface RunningBot {
   id: string;
@@ -1568,6 +1569,19 @@ export class BotRunner {
   }
 
   private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string, channelId: string): Ctx {
+    const guildCount = bot.client.guilds.cache.size;
+    const uptimeSec = Math.round((Date.now() - bot.startedAt) / 1000);
+    const pingMs = Math.round(bot.client.ws.ping);
+    const health = buildServerHealthSummary({
+      ok: true,
+      starting: false,
+      status: 'ok',
+      guilds: guildCount,
+      pingMs,
+      uptimeSec,
+      version: VERSION,
+      modules: bot.modules ? bot.modules.list() : [],
+    });
     return {
       botId: bot.id,
       channelId,
@@ -1578,9 +1592,10 @@ export class BotRunner {
       licence: maskLicenceKey(bot.licence),
       plan: bot.plan,
       botName: bot.client.user?.username ?? bot.name,
-      guildCount: bot.client.guilds.cache.size,
-      uptimeSec: Math.round((Date.now() - bot.startedAt) / 1000),
-      pingMs: Math.round(bot.client.ws.ping),
+      guildCount,
+      uptimeSec,
+      pingMs,
+      health,
     };
   }
 
