@@ -56,7 +56,7 @@ describe('V2-18 — gabarits de tickets et réponses', () => {
   });
 
   it('applique les valeurs par défaut et neutralise les mentions de masse', () => {
-    const view = renderTicketTemplate('question-generale', { user: '@everyone', ticket: 'T-7' });
+    const view = renderTicketTemplate('question-generale', { user: '@everyone', subject: 'T-7' });
     expect(view?.description).toContain('Question générale');
     expect(view?.description).not.toContain('@everyone');
     expect(view?.description).toContain('l’équipe de support');
