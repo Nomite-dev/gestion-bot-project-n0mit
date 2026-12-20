@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
 import { applyConfigPreview, evaluateLicence, licenceAllows, previewConfigChange, type ConfigPreview, type LicenceSnapshot, type Logger, type ModuleManifest } from '@nomite/core';
 import { z } from 'zod';
 import { prisma } from '@nomite/database';
@@ -13,12 +13,22 @@ import { readTempRoles, writeTempRoles } from './temproles';
 import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitingEmbed, SETUP_EXEMPT } from './onboarding';
 import { VERSION } from './changelog';
 import { planSlashSync } from './slash-sync';
-import { planRoleToggle, roleMenuRoles, ROLE_MENU_MAX_SELECT } from './role-menu';
+import { planRoleToggle, roleMenuRoles } from './role-menu';
 import { maskLicenceKey } from './licence-admin';
 import { buildOwnerReminder } from './owner-reminder';
 import { buildServerHealthSummary } from './server-summary';
 import { embedCharterColor, embedCharterTitle } from './embed-charter';
 import { routePrefixMessage } from './prefix-router';
+import {
+  buildLicenceBlockPanel,
+  buildLicenceNoticePanel,
+  buildLicenceRevealPanel,
+  buildModPanel,
+  buildRoleMenuPanel,
+  buildStructuredPanel,
+  isStructuredPanelCommand,
+  modActionRow,
+} from './admin-panels';
 import {
   NEUTRAL_PARTNER_PREVIEW,
   buildPartnerRequestModal,
@@ -44,10 +54,6 @@ interface RunningBot {
 }
 
 const LICENCE_EXEMPT = new Set(['licence', 'aide', 'help', 'prefixe', 'config', 'setup']);
-
-function licenceBlockEmbed(snapshot: LicenceSnapshot) {
-  return { title: 'Licence ' + snapshot.state, description: snapshot.message, fields: [{ name: 'Motif', value: snapshot.reason }], footer: 'n0mit GestionBot -Ext · licence' };
-}
 
 const moduleStore = new SettingsStore();
 
@@ -869,31 +875,26 @@ export class BotRunner {
       const cmd = findCommand(name);
       if (!cmd) return;
       if (!licenceAllows(bot.licenceState) && !LICENCE_EXEMPT.has(cmd.name)) {
-        await msg.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))] }).catch(() => {});
+        await msg.reply(buildLicenceBlockPanel(bot.licenceState)).catch(() => {});
         return;
       }
       if (cmd.name === 'licence' && /^(prive|privé|mp|dm|reveal|complet|complete)$/i.test((args[0] ?? '').trim())) {
         const licenceOwner = await botOwner(bot.id);
         const canReveal = licenceOwner ? msg.author.id === licenceOwner : msg.author.id === msg.guild.ownerId;
         if (!canReveal) {
-          await msg.reply({ embeds: [toEmbed({ title: 'Licence', description: 'Seul le proprietaire du bot (ou du serveur a defaut) peut demander la cle complete en message prive.' })] }).catch(() => {});
+          await msg.reply(buildLicenceNoticePanel('Licence', 'Seul le propriétaire du bot (ou du serveur à défaut) peut demander la clé complète en message privé.')).catch(() => {});
           return;
         }
         try {
-          await msg.author.send({ embeds: [toEmbed({
-            title: 'Licence de ' + bot.name,
-            description: 'Cle complete : \u0060' + bot.licence + '\u0060',
-            fields: [{ name: 'Plan', value: bot.plan, inline: true }, { name: 'Etat', value: bot.licenceState.state, inline: true }],
-            footer: 'Message prive - ne partage pas cette cle',
-          })] });
-          await msg.reply({ embeds: [toEmbed({ title: 'Licence', description: 'Cle complete envoyee en message prive.' })] }).catch(() => {});
+          await msg.author.send(buildLicenceRevealPanel(bot.name, bot.licence, bot.plan, bot.licenceState.state));
+          await msg.reply(buildLicenceNoticePanel('Licence', 'Clé complète envoyée en message privé.')).catch(() => {});
         } catch {
-          await msg.reply({ embeds: [toEmbed({ title: 'Licence', description: 'Impossible de t envoyer un message prive : active les MP pour ce serveur puis reessaie.' })] }).catch(() => {});
+          await msg.reply(buildLicenceNoticePanel('Licence', 'Impossible de t’envoyer un message privé : active les MP pour ce serveur puis réessaie.')).catch(() => {});
         }
         return;
       }
       if (cmd.name === 'licence' && bot.licenceState.state !== 'ACTIVE') {
-        await msg.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))] }).catch(() => {});
+        await msg.reply(buildLicenceBlockPanel(bot.licenceState)).catch(() => {});
         return;
       }
       if (!(await self.moduleOn(bot.id, cmd.category))) return;
@@ -952,7 +953,11 @@ export class BotRunner {
           }
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
-        await msg.reply({ embeds: [toEmbed(spec, undefined, cmd.category)] });
+        if (isStructuredPanelCommand(cmd.name)) {
+          await msg.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
+        } else {
+          await msg.reply({ embeds: [toEmbed(spec, undefined, cmd.category)] });
+        }
       } catch (err) {
         self.logger.error('Commande en echec', { cmd: cmd.name, error: String(err) });
         await msg.reply('Erreur pendant l execution de ' + prefix + cmd.name + '.').catch(() => {});
@@ -1127,16 +1132,11 @@ export class BotRunner {
           await i.reply({ content: 'Permission insuffisante.', ephemeral: true }).catch(() => {});
           return;
         }
-        const target = i.values[0];
+        const target = String(i.values[0] ?? '');
         await i.reply({
           content: 'Sanction pour <@' + target + '> :',
           ephemeral: true,
-          components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder().setCustomId('mod:act:ban:' + target).setLabel('Bannir').setStyle(ButtonStyle.Danger),
-            new ButtonBuilder().setCustomId('mod:act:kick:' + target).setLabel('Expulser').setStyle(ButtonStyle.Danger),
-            new ButtonBuilder().setCustomId('mod:act:timeout:' + target).setLabel('Timeout 10 min').setStyle(ButtonStyle.Secondary),
-            new ButtonBuilder().setCustomId('mod:act:warn:' + target).setLabel('Avertir').setStyle(ButtonStyle.Primary),
-          )],
+          components: [modActionRow(target)],
         }).catch(() => {});
         return;
       }
@@ -1497,35 +1497,57 @@ export class BotRunner {
         if (payload) await i.reply({ ...payload, ephemeral: true }).catch(() => {});
         return;
       }
+      if (i.isButton() && i.customId.startsWith('admin:refresh:') && i.guild) {
+        const name = i.customId.slice('admin:refresh:'.length);
+        if (!isStructuredPanelCommand(name)) return;
+        const cmd = findCommand(name);
+        if (!cmd) return;
+        const ownerId = await botOwner(bot.id);
+        const ownerOk = i.user.id === i.guild.ownerId || i.user.id === ownerId;
+        if (cmd.owner && !ownerOk) {
+          await i.reply({ content: 'Réservé au propriétaire du bot ou du serveur.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        if (cmd.permission && !i.memberPermissions?.has(cmd.permission) && i.user.id !== ownerId) {
+          await i.reply({ content: 'Permission insuffisante pour actualiser ce panneau.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        try {
+          const prefix = await prefixFor(bot.id, i.guild.id, '!');
+          const ctx = self.context(bot, i.guild, (i.member as GuildMember | null) ?? null, [], prefix, i.channelId);
+          const spec = await cmd.run(ctx);
+          const payload = buildStructuredPanel(name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id });
+          await i.update(payload).catch(() => {});
+        } catch (err) {
+          self.logger.error('Actualisation panneau admin en echec', { cmd: name, error: String(err) });
+          if (!i.replied) await i.reply({ content: 'Impossible d actualiser ce panneau.', ephemeral: true }).catch(() => {});
+        }
+        return;
+      }
       if (!i.isChatInputCommand() || !i.guild) return;
       const cmd = findCommand(i.commandName);
       if (!cmd) return;
       if (!licenceAllows(bot.licenceState) && !LICENCE_EXEMPT.has(cmd.name)) {
-        await i.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))], ephemeral: true }).catch(() => {});
+        await i.reply({ ...buildLicenceBlockPanel(bot.licenceState), ephemeral: true }).catch(() => {});
         return;
       }
       if (cmd.name === 'licence' && /^(prive|privé|mp|dm|reveal|complet|complete)$/i.test(String(i.options.data.find((o) => o.type === 3)?.value ?? '').trim())) {
         const licenceOwner = await botOwner(bot.id);
         const canReveal = licenceOwner ? i.user.id === licenceOwner : i.user.id === i.guild.ownerId;
         if (!canReveal) {
-          await i.reply({ content: 'Seul le proprietaire du bot (ou du serveur a defaut) peut demander la cle complete en message prive.', ephemeral: true }).catch(() => {});
+          await i.reply({ ...buildLicenceNoticePanel('Licence', 'Seul le propriétaire du bot (ou du serveur à défaut) peut demander la clé complète en message privé.'), ephemeral: true }).catch(() => {});
           return;
         }
         try {
-          await i.user.send({ embeds: [toEmbed({
-            title: 'Licence de ' + bot.name,
-            description: 'Cle complete : \u0060' + bot.licence + '\u0060',
-            fields: [{ name: 'Plan', value: bot.plan, inline: true }, { name: 'Etat', value: bot.licenceState.state, inline: true }],
-            footer: 'Message prive - ne partage pas cette cle',
-          })] });
-          await i.reply({ content: 'Cle complete envoyee en message prive.', ephemeral: true }).catch(() => {});
+          await i.user.send(buildLicenceRevealPanel(bot.name, bot.licence, bot.plan, bot.licenceState.state));
+          await i.reply({ ...buildLicenceNoticePanel('Licence', 'Clé complète envoyée en message privé.'), ephemeral: true }).catch(() => {});
         } catch {
-          await i.reply({ content: 'Impossible de t envoyer un message prive : active les MP puis reessaie.', ephemeral: true }).catch(() => {});
+          await i.reply({ ...buildLicenceNoticePanel('Licence', 'Impossible de t’envoyer un message privé : active les MP puis réessaie.'), ephemeral: true }).catch(() => {});
         }
         return;
       }
       if (cmd.name === 'licence' && bot.licenceState.state !== 'ACTIVE') {
-        await i.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))], ephemeral: true }).catch(() => {});
+        await i.reply({ ...buildLicenceBlockPanel(bot.licenceState), ephemeral: true }).catch(() => {});
         return;
       }
       if (!(await self.moduleOn(bot.id, cmd.category))) {
@@ -1597,7 +1619,11 @@ export class BotRunner {
           }
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
-        await i.reply({ embeds: [toEmbed(spec, undefined, cmd.category)] });
+        if (isStructuredPanelCommand(cmd.name)) {
+          await i.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
+        } else {
+          await i.reply({ embeds: [toEmbed(spec, undefined, cmd.category)] });
+        }
       } catch (err) {
         self.logger.error('Commande slash en echec', { cmd: cmd.name, error: String(err) });
         if (!i.replied) await i.reply({ content: 'Erreur pendant la commande.', ephemeral: true }).catch(() => {});
@@ -1620,32 +1646,12 @@ export class BotRunner {
   }
 
   private modPanelPayload() {
-    const embed = new EmbedBuilder()
-      .setColor(embedCharterColor('moderation'))
-      .setTitle(embedCharterTitle('moderation', 'Modération rapide'))
-      .setDescription('Choisis un membre, puis une sanction.\nChaque action est enregistree dans le dossier du membre.')
-      .setFooter({ text: 'Reserve aux moderateurs' });
-    return {
-      embeds: [embed],
-      components: [new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(
-        new UserSelectMenuBuilder().setCustomId('mod:target').setPlaceholder('Choisir un membre').setMinValues(1).setMaxValues(1),
-      )],
-    };
+    return buildModPanel();
   }
 
   private roleMenuPayload(guild: Guild) {
     const roles = roleMenuRoles(guild.roles.cache.values(), guild.id);
-    if (!roles.length) return null;
-    const menu = new StringSelectMenuBuilder()
-      .setCustomId('rr:pick')
-      .setPlaceholder('Choisir un role')
-      .setMinValues(1)
-      .setMaxValues(Math.min(roles.length, ROLE_MENU_MAX_SELECT))
-      .addOptions(roles.map((r) => ({ label: r.name.slice(0, 100), value: r.id })));
-    return {
-      embeds: [new EmbedBuilder().setColor(embedCharterColor('administration')).setTitle(embedCharterTitle('administration', 'Rôles')).setDescription('Choisis un ou plusieurs roles pour les recevoir, ou pour les retirer.')],
-      components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
-    };
+    return buildRoleMenuPanel(roles.map((r) => ({ id: r.id, name: r.name })));
   }
 
   private async cfgPayload(bot: RunningBot, guild: Guild, rubric?: string) {

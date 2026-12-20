@@ -5,6 +5,7 @@ import {
   EmbedBuilder,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
+  UserSelectMenuBuilder,
 } from 'discord.js';
 import { embedCharterColor, embedCharterTitle, type EmbedDomain } from './embed-charter';
 
@@ -153,6 +154,29 @@ export function createSelectMenu(input: PanelSelectInput): StringSelectMenuBuild
 
 export function selectRow(input: PanelSelectInput): ActionRowBuilder<StringSelectMenuBuilder> {
   return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(createSelectMenu(input));
+}
+
+export interface PanelUserSelectInput {
+  id: string;
+  placeholder: string;
+  minValues?: number;
+  maxValues?: number;
+  disabled?: boolean;
+}
+
+/** Sélecteur d'utilisateur Discord, pour les panneaux d'action ciblés. */
+export function createUserSelectMenu(input: PanelUserSelectInput): UserSelectMenuBuilder {
+  const menu = new UserSelectMenuBuilder()
+    .setCustomId(input.id)
+    .setPlaceholder(clip(whitelabelText(input.placeholder) || 'Choisir un membre', 150));
+  if (input.minValues !== undefined) menu.setMinValues(input.minValues);
+  if (input.maxValues !== undefined) menu.setMaxValues(input.maxValues);
+  if (input.disabled) menu.setDisabled(true);
+  return menu;
+}
+
+export function userSelectRow(input: PanelUserSelectInput): ActionRowBuilder<UserSelectMenuBuilder> {
+  return new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(createUserSelectMenu(input));
 }
 
 export type PanelButtonStyle = 'primary' | 'secondary' | 'success' | 'danger';
