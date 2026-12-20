@@ -8,6 +8,7 @@ import {
   type GuildMember,
 } from 'discord.js';
 import { REGISTRY, type Command } from './commands';
+import { embedCharterColor } from './embed-charter';
 import { CATEGORIES } from './registry';
 import { commandVisibility } from '@nomite/core';
 
@@ -867,7 +868,7 @@ function homePayload(ctx: HelpContext) {
     return (m ? m.emoji : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
   });
   const embed = new EmbedBuilder()
-    .setColor(0x2f62f0)
+    .setColor(embedCharterColor('outils'))
     .setTitle("📚 Centre d'aide · " + primary.length + ' commandes')
     .setDescription(blocs.join('\n') + (secondary.length ? '\n\n🧰 **' + secondary.length + ' autres commandes** (convertisseurs, texte, calculs, jeux) sont repliées hors de l’affichage principal : choisis « Autres commandes » ou tape \u0060' + ctx.prefix + 'aide secondaire\u0060.' : '') + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.')
     .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · plan ' + ctx.plan + ' · chaque commande existe aussi en slash' });
@@ -899,7 +900,7 @@ export function buildHelp(ctx: HelpContext, category?: string, _page = 0) {
   const hint = isSecondaryView && !list.length ? 'Aucune commande secondaire accessible.' : pack(ctx, list) || 'Aucune commande accessible ici.';
 
   const embed = new EmbedBuilder()
-    .setColor(0x2f62f0)
+    .setColor(embedCharterColor('outils'))
     .setTitle(title)
     .setDescription(hint + (isSecondaryView ? '\n\nPrécise la famille : \u0060' + ctx.prefix + 'aide Outils\u0060 ou \u0060' + ctx.prefix + 'aide Jeux\u0060.' : ''))
     .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · ' + primary.length + ' commandes principales · plan ' + ctx.plan });
@@ -929,7 +930,7 @@ export function searchHelp(ctx: HelpContext, query: string) {
   const haystack = (c: Command) => [c.name, c.description, ...(c.alias ?? []), ...(c.options ?? []).flatMap((o) => [o.name, o.description ?? ''])].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const hits = allowed.filter((c) => haystack(c).includes(q)).sort((a, b) => (commandVisibility(a) === commandVisibility(b) ? 0 : commandVisibility(a) === 'primary' ? -1 : 1));
   const embed = new EmbedBuilder()
-    .setColor(0x2f62f0)
+    .setColor(embedCharterColor('outils'))
     .setTitle('🔎 Recherche : ' + query.slice(0, 60))
     .setDescription(hits.slice(0, 30).map((c) => '\u0060' + ctx.prefix + c.name + '\u0060 · ' + c.description).join('\n') || 'Aucun résultat.')
     .setFooter({ text: hits.length + ' résultat(s)' });

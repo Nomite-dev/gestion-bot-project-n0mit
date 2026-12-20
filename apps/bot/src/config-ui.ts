@@ -8,6 +8,7 @@ import {
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
 } from 'discord.js';
+import { embedCharterColor } from './embed-charter';
 
 export interface AutomodRulesView {
   invites: boolean;
@@ -206,7 +207,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
   }
 
   const embed = new EmbedBuilder()
-    .setColor(0x2f62f0)
+    .setColor(embedCharterColor('administration'))
     .setTitle(chosen.emoji + ' ' + chosen.label + ' · ' + state.botName)
     .setDescription(lines.join('\n'))
     .setFooter({ text: faits + '/' + checks.length + ' réglages en place · tout se règle ici, sans quitter Discord' });

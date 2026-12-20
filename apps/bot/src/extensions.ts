@@ -8,7 +8,7 @@ export interface ExtensionManifest {
   description?: string;
   author?: string;
   category?: string;
-  commands?: Array<{ name: string; description: string; response?: string; permission?: string }>;
+  commands?: Array<{ name: string; title?: string; description: string; response?: string; permission?: string }>;
 }
 
 export interface LoadedExtension {
@@ -64,10 +64,11 @@ function responseFor(text: string) {
       .replace('{membre}', ctx.member ? ctx.member.user.username : 'toi');
 }
 
-function validateCommand(raw: unknown, index: number): { name: string; description: string; response?: string; permission?: string } {
+function validateCommand(raw: unknown, index: number): { name: string; title?: string; description: string; response?: string; permission?: string } {
   if (!isRecord(raw)) throw new Error(`commande ${index + 1} : objet attendu`);
   if (typeof raw.name !== 'string' || !raw.name.trim()) throw new Error(`commande ${index + 1} : nom manquant`);
   if (typeof raw.description !== 'string' || !raw.description.trim()) throw new Error(`commande ${index + 1} (${raw.name}) : description manquante`);
+  if (raw.title !== undefined && typeof raw.title !== 'string') throw new Error(`commande ${raw.name} : titre invalide`);
   if (raw.response !== undefined && typeof raw.response !== 'string') throw new Error(`commande ${raw.name} : réponse invalide`);
   if (raw.permission !== undefined) {
     if (typeof raw.permission !== 'string' || !permissionOf(raw.permission)) {
@@ -78,6 +79,7 @@ function validateCommand(raw: unknown, index: number): { name: string; descripti
   if (name.length < 1) throw new Error(`commande ${index + 1} : nom invalide après nettoyage`);
   return {
     name,
+    ...(typeof raw.title === 'string' && raw.title.trim() ? { title: raw.title.trim().slice(0, 100) } : {}),
     description: raw.description.trim().slice(0, 100),
     ...(raw.response !== undefined ? { response: raw.response } : {}),
     ...(raw.permission !== undefined ? { permission: raw.permission } : {}),
@@ -152,6 +154,7 @@ export function loadExtensions(logger?: WarningLogger): ExtensionLoadResult {
           seenCommands.add(c.name);
           const permission = permissionOf(c.permission);
           const replyText = c.response || c.description || '';
+          const replyTitle = c.title || manifest.name + (manifest.version ? ' v' + manifest.version : '');
           commands.push({
             name: c.name,
             category: manifest.category || 'Utilite',
@@ -159,7 +162,7 @@ export function loadExtensions(logger?: WarningLogger): ExtensionLoadResult {
             permission,
             run: async (ctx) => {
               try {
-                return { title: manifest.name + (manifest.version ? ' v' + manifest.version : ''), description: responseFor(replyText)(ctx) };
+                return { title: replyTitle, description: responseFor(replyText)(ctx) };
               } catch (err) {
                 warn('Erreur d’exécution d’une commande d’extension', { extension: name, command: c.name, error: errorText(err) });
                 return { title: 'Extension en erreur', description: 'Cette commande d’extension a rencontré une erreur interne.' };

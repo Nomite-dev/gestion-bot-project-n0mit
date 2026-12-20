@@ -11,6 +11,7 @@ import { prisma } from '@nomite/database';
 import { PACKS } from './packs';
 import { CommandRegistry } from './registry';
 import { loadExtensions } from './extensions';
+import { embedCharterColor, embedCharterTitle, resolveEmbedDomain } from './embed-charter';
 import { EXTRA_PACKS } from './packs3';
 import { addTempRole } from './temproles';
 import { activeFlagsFromSettings, formatLogGuide } from './log-guide';
@@ -21,6 +22,8 @@ import { formatServerHealthForCommand, type ServerHealthSummary } from './server
 export interface EmbedSpec {
   title: string;
   tone?: UxTone;
+  /** Domaine lisible de la charte (categorie de commande ou domaine explicite). */
+  domain?: string;
   description?: string;
   footer?: string;
   fields?: Array<{ name: string; value: string; inline?: boolean }>;
@@ -1241,9 +1244,13 @@ export function capFirst(text: string): string {
   return t;
 }
 
-export function toEmbed(spec: EmbedSpec, color?: number): EmbedBuilder {
+export function toEmbed(spec: EmbedSpec, color?: number, domain?: string): EmbedBuilder {
+  const scope = resolveEmbedDomain(domain ?? spec.domain ?? spec.title + ' ' + (spec.description ?? ''));
   const tone = spec.tone ?? inferTone(spec.title + ' ' + (spec.description ?? ''));
-  const e = new EmbedBuilder().setColor(color ?? uxColor(tone)).setTitle(capFirst(spec.title)).setTimestamp();
+  const charted = scope !== 'general';
+  const title = charted ? embedCharterTitle(scope, capFirst(spec.title)) : capFirst(spec.title);
+  const palette = charted ? embedCharterColor(scope) : uxColor(tone);
+  const e = new EmbedBuilder().setColor(color ?? palette).setTitle(title).setTimestamp();
   if (spec.description) e.setDescription(polishFr(spec.description));
   if (spec.fields?.length) e.addFields(spec.fields.map((f) => ({ name: capFirst(f.name), value: f.value ? polishFr(f.value) : '-', inline: Boolean(f.inline) })));
   if (spec.footer) e.setFooter({ text: polishFr(spec.footer) });

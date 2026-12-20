@@ -1,19 +1,21 @@
 {
-  "name": "Reglement",
-  "version": "1.0.0",
-  "description": "Reglement type pret a adapter, sans code.",
+  "name": "Messages types",
+  "version": "1.1.0",
+  "description": "Modèles de messages prêts à adapter (règlement, partenariat).",
   "author": "Nomite",
   "category": "Administration",
   "commands": [
     {
       "name": "reglement",
-      "description": "Affiche le reglement du serveur.",
-      "response": "Reglement de {serveur} : respect entre membres, pas de spam, pas de publicite non autorisee, les decisions de l equipe se discutent en ticket."
+      "title": "Règlement",
+      "description": "Affiche le règlement du serveur.",
+      "response": "Règlement de {serveur} : respect entre membres, pas de spam, pas de publicité non autorisée, les décisions de l’équipe se discutent en ticket."
     },
     {
       "name": "partenariat",
+      "title": "Partenariat",
       "description": "Texte type pour une demande de partenariat.",
-      "response": "Bonjour, nous gerons {serveur} et proposons un partenariat simple : echange d annonces, respect mutuel, retrait possible a tout moment."
+      "response": "Bonjour, nous gérons {serveur} et proposons un partenariat simple : échange d’annonces, respect mutuel, retrait possible à tout moment."
     }
   ]
 }

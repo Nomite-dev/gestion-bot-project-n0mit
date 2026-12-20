@@ -2,6 +2,7 @@ import { PermissionFlagsBits } from 'discord.js';
 import { prisma } from '@nomite/database';
 import type { Command, Ctx, EmbedSpec } from './commands';
 import { buildSetupGuide, normalizeLocale, translate, uxTitle } from '@nomite/core';
+import { formatConnectors } from './connector-display';
 
 const U = 'Outils';
 const S = 'Serveur';
@@ -990,7 +991,7 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
     case 'connecteur': {
       const [action, key, ...rest] = text(ctx).split(/\s+/);
       const store = (await msGet(gid, '__connectors__:' + b)) || { items: {} };
-      if (!action || action === 'liste') return { title: 'Connecteurs', description: Object.keys(store.items || {}).length ? Object.entries(store.items).map(([k, v]) => '- **' + k + '** : ' + v).join('\n') : 'Aucun connecteur. Ajoute avec ' + p + 'connecteur ajouter <nom> <valeur>.' };
+      if (!action || action === 'liste') return { title: 'Connecteurs', description: formatConnectors(store.items, 'Aucun connecteur. Ajoute avec ' + p + 'connecteur ajouter <nom> <valeur>.') };
       if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Connecteurs', description: 'Permission Gérer le serveur requise.' };
       if (action === 'ajouter' && key) { store.items[key] = rest.join(' ') || 'actif'; await msSet(gid, '__connectors__:' + b, store); return { title: 'Connecteur ajouté', description: '**' + key + '** enregistré.' }; }
       if (action === 'retirer' && key) { delete store.items[key]; await msSet(gid, '__connectors__:' + b, store); return { title: 'Connecteur retiré', description: '**' + key + '** supprimé.' }; }
