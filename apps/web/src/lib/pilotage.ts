@@ -4,7 +4,6 @@
  * en clair ; les valeurs sensibles éventuelles passent par maskSecrets.
  */
 
-import { evaluateLicence, type LicenceState } from '@nomite/core';
 import { maskSecrets } from './dashboard-format';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -33,8 +32,10 @@ export function maskLicenceKey(raw: unknown): string {
   return '••••' + clean.slice(-4);
 }
 
+export type PilotageLicenceState = 'ACTIVE' | 'SUSPENDED' | 'EXPIRED' | 'GRACE_PERIOD' | 'VALIDATION_UNAVAILABLE' | 'REVOKED';
+
 export interface PilotageLicence {
-  state: LicenceState;
+  state: PilotageLicenceState;
   allowed: boolean;
   reason: string;
   message: string;
@@ -65,10 +66,47 @@ export interface PilotageStateView {
   error: string | null;
 }
 
+function licenceMessage(state: PilotageLicenceState, reason: string): string {
+  switch (state) {
+    case 'ACTIVE': return 'Licence active.';
+    case 'GRACE_PERIOD': return 'Licence en période de grâce : ' + reason + '. Renouvelle-la rapidement.';
+    case 'SUSPENDED': return 'Licence SUSPENDUE : ' + reason + '. Les commandes sont bloquées jusqu’à réactivation par le propriétaire.';
+    case 'EXPIRED': return 'Licence EXPIRÉE : ' + reason + '. Renouvelle la licence pour réactiver le bot.';
+    case 'REVOKED': return 'Licence RÉVOQUÉE : ' + reason + '. Le bot ne peut plus exécuter de commandes.';
+    case 'VALIDATION_UNAVAILABLE': return 'Validation de licence INDISPONIBLE : ' + reason + '. Réessaie quand le service de licences répond.';
+  }
+}
+
+/** Évaluation pure côté client (miroir de la politique de licence, sans import Node). */
+function evaluatePilotageLicence(input: { status?: string | null; validUntil?: string | null; graceUntil?: string | null; revokedAt?: string | null; reason?: string | null }): PilotageLicence {
+  const rawStatus = (input.status ?? '').trim().toUpperCase();
+  const reason = (input.reason ?? '').trim();
+  const make = (state: PilotageLicenceState, why: string, until: string | null = null): PilotageLicence => ({
+    state,
+    allowed: state === 'ACTIVE' || state === 'GRACE_PERIOD',
+    reason: why,
+    message: licenceMessage(state, why),
+    until,
+  });
+  if (input.revokedAt || rawStatus === 'REVOKED' || rawStatus === 'REVOQUEE' || rawStatus === 'RÉVOQUÉE') {
+    return make('REVOKED', reason || 'licence révoquée', input.validUntil ?? null);
+  }
+  if (rawStatus === 'SUSPENDED' || rawStatus === 'SUSPENDUE') return make('SUSPENDED', reason || 'suspension administrateur');
+  if (rawStatus === 'EXPIRED' || rawStatus === 'EXPIREE' || rawStatus === 'EXPIRÉE') return make('EXPIRED', reason || 'licence expirée', input.validUntil ?? null);
+  const now = Date.now();
+  const until = input.validUntil ? Date.parse(input.validUntil) : NaN;
+  const grace = input.graceUntil ? Date.parse(input.graceUntil) : NaN;
+  if (Number.isFinite(until) && now > until) {
+    if (Number.isFinite(grace) && now <= grace) return make('GRACE_PERIOD', reason || 'échéance dépassée, grâce active', input.graceUntil ?? null);
+    return make('EXPIRED', reason || 'date de validité dépassée', input.validUntil ?? null);
+  }
+  return make('ACTIVE', reason || 'licence active');
+}
+
 function normalizeLicence(row: Record<string, unknown>): PilotageLicence {
   const raw = asRecord(row.licenceState);
   if (raw && typeof raw.state === 'string') {
-    const state = raw.state as LicenceState;
+    const state = raw.state as PilotageLicenceState;
     return {
       state,
       allowed: typeof raw.allowed === 'boolean' ? raw.allowed : state === 'ACTIVE' || state === 'GRACE_PERIOD',
@@ -77,14 +115,13 @@ function normalizeLicence(row: Record<string, unknown>): PilotageLicence {
       until: textOrNull(raw.until),
     };
   }
-  const snapshot = evaluateLicence({
+  return evaluatePilotageLicence({
     status: typeof row.licenceStatus === 'string' ? row.licenceStatus : null,
     validUntil: textOrNull(row.licenceValidUntil),
     graceUntil: textOrNull(row.licenceGraceUntil),
     revokedAt: textOrNull(row.licenceRevokedAt),
     reason: typeof row.licenceReason === 'string' ? row.licenceReason : null,
   });
-  return snapshot;
 }
 
 /** Normalise /api/manager/state (réel ou déjà résumé) en vue de pilotage sans secret. */
