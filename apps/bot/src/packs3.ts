@@ -472,10 +472,29 @@ add('epingler', AD, 'Epingle un message par son identifiant.', async (ctx) => {
 
 /* ---------------- automod et antiraid ---------------- */
 add('automod-etat', AUTO, 'Affiche les règles automod du serveur.', async (ctx) => {
-  const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
-  const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } } }).catch(() => null);
+  const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: 'Affiche les règles depuis un serveur.' };
+  const [row, cfg] = await Promise.all([
+    prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } } }).catch(() => null),
+    prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } }).catch(() => null),
+  ]);
   const r = (row?.settings ?? {}) as any;
-  return { title: 'Automod', description: 'Invitations ' + (r.invites === false ? 'autorisees' : 'bloquees') + ', liens ' + (r.links ? 'bloques' : 'autorises') + ', seuil mentions ' + (r.mentions ?? 6) + ', mots bloques ' + ((r.words ?? []).length) + ', roles exemptes ' + ((r.exemptRoles ?? []).length) };
+  const actif = Boolean(cfg?.automod);
+  const mentions = typeof r.mentions === 'number' ? r.mentions : 6;
+  const mots = Array.isArray(r.words) ? r.words.length : 0;
+  const exemptes = Array.isArray(r.exemptRoles) ? r.exemptRoles.length : 0;
+  return {
+    title: 'État de l’automod',
+    description: actif ? 'La modération automatique est active sur ce serveur.' : 'La modération automatique est désactivée sur ce serveur.',
+    fields: [
+      { name: 'État', value: actif ? '🟢 Activé' : '🔴 Désactivé', inline: true },
+      { name: 'Invitations', value: r.invites === false ? '🟢 Autorisées' : '🔴 Bloquées', inline: true },
+      { name: 'Liens externes', value: r.links ? '🔴 Bloqués' : '🟢 Autorisés', inline: true },
+      { name: 'Seuil mentions', value: String(mentions), inline: true },
+      { name: 'Mots bloqués', value: String(mots), inline: true },
+      { name: 'Rôles exemptés', value: String(exemptes), inline: true },
+    ],
+    footer: 'Active ou coupe avec ' + ctx.prefix + 'automod oui/non.',
+  };
 });
 add('automod-liens', AUTO, 'Autorise ou bloque les liens.', async (ctx) => {
   const g = guild(ctx); const on = (ctx.args[0] || '').toLowerCase() !== 'off';
@@ -518,10 +537,21 @@ add('mots-interdits', AUTO, 'Liste les mots interdits.', async (ctx) => {
   return { title: 'Mots interdits', description: w.length ? cut(w.join(', ')) : 'Aucun mot interdit.' };
 });
 add('antiraid-etat', AUTO, 'Affiche la protection antiraid.', async (ctx) => {
-  const g = guild(ctx);
+  const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: 'Affiche la protection depuis un serveur.' };
   const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':antiraid' } } }).catch(() => null);
   const s = (row?.settings ?? {}) as any;
-  return { title: 'Antiraid', description: 'Protection ' + (s.enabled ? 'active' : 'inactive') + ', seuil ' + (s.joinsPerMinute ?? 8) + ' arrivees par minute.' };
+  const active = s.enabled === true;
+  const seuil = typeof s.joinsPerMinute === 'number' ? s.joinsPerMinute : 8;
+  return {
+    title: 'Antiraid',
+    description: active ? 'La protection antiraid est active sur ce serveur.' : 'La protection antiraid est inactive sur ce serveur.',
+    fields: [
+      { name: 'Protection', value: active ? '🟢 Active' : '🔴 Inactive', inline: true },
+      { name: 'Seuil', value: seuil + ' arrivées/min', inline: true },
+      { name: 'Réglage', value: 'Active avec ' + ctx.prefix + 'antiraid-activer.', inline: false },
+    ],
+    footer: 'n0mit GestionBot -Ext · antiraid',
+  };
 });
 add('antiraid-activer', AUTO, 'Active ou coupe l antiraid.', async (ctx) => {
   const g = guild(ctx); const on = (ctx.args[0] || '').toLowerCase() !== 'off';
@@ -560,9 +590,28 @@ add('ticket-renommer', TI, 'Renomme le ticket courant.', async (ctx) => {
   return { title: 'Ticket renomme', description: 'ticket-' + n };
 }, { permission: perm.ManageChannels });
 add('tickets-ouverts', TI, 'Liste les tickets ouverts.', async (ctx) => {
-  const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
+  const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: 'Liste les tickets depuis un serveur.' };
   const rows = await prisma.ticket.findMany({ where: { botId: ctx.botId, guildId: g.id, status: 'open' }, orderBy: { createdAt: 'desc' }, take: 20 }).catch(() => []);
-  return { title: 'Tickets ouverts', description: rows.map((r) => '<#' + r.channelId + '> - <@' + r.userId + '>' + (r.subject ? ' : ' + r.subject : '')).join('\n') || 'Aucun ticket ouvert.' };
+  if (!rows.length) return {
+    title: 'Tickets ouverts',
+    description: 'Aucun ticket ouvert.',
+    fields: [
+      { name: 'Total', value: '0', inline: true },
+      { name: 'Ouvrir', value: ctx.prefix + 'ticket', inline: true },
+    ],
+    footer: 'n0mit GestionBot -Ext · tickets',
+  };
+  const fields = rows.map((r, i) => ({
+    name: 'Ticket ' + (i + 1),
+    value: '<#' + r.channelId + '> · <@' + r.userId + '>' + (r.subject ? '\nSujet : ' + r.subject : ''),
+    inline: false,
+  }));
+  return {
+    title: 'Tickets ouverts',
+    description: rows.length + ' ticket(s) ouvert(s) sur ce serveur.',
+    fields: [{ name: 'Total', value: String(rows.length), inline: true }, ...fields],
+    footer: '20 derniers tickets maximum',
+  };
 });
 add('ticket-fermer2', TI, 'Ferme le ticket courant et l archive.', async (ctx) => {
   const g = guild(ctx); const c = g?.channels.cache.get(ctx.channelId);
@@ -928,7 +977,18 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
     }
     case 'guide-tickets': case 'aide-tickets': {
       const s = await msGet(gid, b + ':tickets');
-      return { title: 'Tickets', description: 'Réglages : ' + (s ? modLines(s) : 'aucun réglage spécifique') + '. Ouvre un ticket avec ' + p + 'ticket.' };
+      if (name === 'guide-tickets') return { title: 'Tickets', description: 'Réglages : ' + (s ? modLines(s) : 'aucun réglage spécifique') + '. Ouvre un ticket avec ' + p + 'ticket.' };
+      return {
+        title: 'Aide aux tickets',
+        description: 'Ouvre, suis et ferme les demandes d’assistance du serveur.',
+        fields: [
+          { name: 'Ouvrir', value: p + 'ticket [sujet]', inline: true },
+          { name: 'Lister', value: p + 'tickets-ouverts', inline: true },
+          { name: 'Fermer', value: 'Bouton Fermer ou ' + p + 'close', inline: true },
+          { name: 'Réglages', value: s ? modLines(s) : 'Aucun réglage spécifique.', inline: false },
+        ],
+        footer: 'Panneau de tickets : bouton d’ouverture, catégorie staff, archive.',
+      };
     }
     case 'verifier-journal': {
       if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Journal', description: 'Permission Gérer le serveur requise.' };

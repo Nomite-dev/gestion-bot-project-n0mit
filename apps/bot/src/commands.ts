@@ -18,6 +18,7 @@ import { activeFlagsFromSettings, formatLogGuide } from './log-guide';
 import { inferTone, uxColor, type UxTone } from '@nomite/core';
 import { maskLicenceKey } from './licence-admin';
 import { formatServerHealthForCommand, type ServerHealthSummary } from './server-summary';
+import { buildTicketOpenedPanel } from './tickets-automod-panels';
 
 export interface EmbedSpec {
   title: string;
@@ -788,10 +789,10 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ManageChannels,
     options: [{ name: 'sujet', description: 'Sujet du ticket', type: 'string' }],
     run: async (ctx, target) => {
-      if (!ctx.guild || !ctx.member) return { title: 'Serveur uniquement' };
+      if (!ctx.guild || !ctx.member) return { title: 'Serveur uniquement', description: 'Ouvre un ticket depuis un serveur.' };
       const sujet = (target?.value || ctx.args.join(' ') || 'Support').slice(0, 80);
       const deja = await prisma.ticket.findFirst({ where: { botId: ctx.botId, guildId: ctx.guild.id, userId: ctx.member.id, status: 'open' } }).catch(() => null);
-      if (deja) return { title: 'Ticket déjà ouvert', description: 'Tu as déjà un ticket ouvert : <#' + deja.channelId + '>' };
+      if (deja) return { title: 'Ticket déjà ouvert', description: 'Tu as déjà un ticket ouvert.', fields: [{ name: 'Salon', value: '<#' + deja.channelId + '>', inline: false }] };
       const channel = await ctx.guild.channels.create({
         name: 'ticket-' + ctx.member.user.username.slice(0, 20),
         permissionOverwrites: [
@@ -800,8 +801,16 @@ export const COMMANDS: Command[] = [
         ],
       });
       await prisma.ticket.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, channelId: channel.id, userId: ctx.member.id, subject: sujet } }).catch(() => {});
-      if ('send' in channel) await (channel as { send: (o: unknown) => Promise<unknown> }).send({ embeds: [toEmbed({ title: 'Ticket ouvert', description: ctx.member.user.tag + ' a besoin d’aide : ' + sujet, footer: 'Ferme avec /close' })] }).catch(() => {});
-      return { title: 'Ticket ouvert', description: 'Salon crée : <#' + channel.id + '>' };
+      if ('send' in channel) await (channel as { send: (o: unknown) => Promise<unknown> }).send(buildTicketOpenedPanel({ subject: sujet, memberTag: ctx.member.user.tag })).catch(() => {});
+      return {
+        title: 'Ticket ouvert',
+        description: 'Ton salon privé est prêt.',
+        fields: [
+          { name: 'Salon', value: '<#' + channel.id + '>', inline: true },
+          { name: 'Sujet', value: sujet, inline: false },
+        ],
+        footer: 'Ferme avec /close',
+      };
     },
   },
   {
@@ -948,11 +957,19 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ManageGuild,
     options: [{ name: 'etat', description: 'oui ou non', type: 'string', required: true }],
     run: async (ctx, target) => {
-      if (!ctx.guild) return { title: 'Serveur uniquement' };
+      if (!ctx.guild) return { title: 'Serveur uniquement', description: 'Réglage disponible seulement dans un serveur.' };
       const v = (target?.value || ctx.args[0] || '').toLowerCase();
       const on = v === 'oui' || v === 'on' || v === 'activer' || v === 'true';
       await prisma.guildConfig.update({ where: { botId_guildId: { botId: ctx.botId, guildId: ctx.guild.id } }, data: { automod: on } }).catch(() => {});
-      return { title: 'Automod ' + (on ? 'activé' : 'désactivé'), description: on ? 'Les invitations Discord et le spam seront supprimés automatiquement.' : 'Aucune suppression automatique.' };
+      return {
+        title: 'Automod ' + (on ? 'activé' : 'désactivé'),
+        description: on ? 'Les invitations Discord et le spam seront supprimés automatiquement.' : 'Aucune suppression automatique.',
+        fields: [
+          { name: 'État', value: on ? '🟢 Activé' : '🔴 Désactivé', inline: true },
+          { name: 'Filtres', value: 'Invitations et spam', inline: true },
+        ],
+        footer: 'n0mit GestionBot -Ext · automod',
+      };
     },
   },
   ...PACKS,
