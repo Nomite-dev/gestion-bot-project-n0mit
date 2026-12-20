@@ -25,7 +25,7 @@ const automationCenter = createAutomationCenter({
   gateway: createDiscordAutomationGateway(() => legacy?.client ?? null),
   idempotency: createPrismaAutomationIdempotencyStore(),
 });
-/** Integration Partenariats Victor Hugo : opt-in par VH_PARTNER_KEY, inactive sinon. */
+/** Integration Partenariats : opt-in par VH_PARTNER_KEY, inactive sinon. */
 const partnersRuntime = createVictorHugoPartnersRuntime({
   apiKey: env.VH_PARTNER_KEY,
   baseUrl: env.VH_PARTNER_API_URL,

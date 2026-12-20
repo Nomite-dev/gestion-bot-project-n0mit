@@ -187,7 +187,7 @@ function automationSnapshot() {
   };
 }
 
-describe('V2-21 — etat Partenariats Victor Hugo dans le panel integre', () => {
+describe('V2-21 — etat Partenariats dans le panel integre', () => {
   it('expose un etat masque, neutralise les mentions et ne fuit aucune cle', async () => {
     await (prisma.bot as any).create({ data: { id: BOT_ID, name: 'Bot V220' } });
     const rawKey = ['vhp', 'panel', 'secret', 'value'].join('_');
@@ -224,13 +224,14 @@ describe('V2-21 — etat Partenariats Victor Hugo dans le panel integre', () => 
     expect(requestPub).toContain('@\u200beveryone');
   });
 
-  it('sert la carte Partenariats Victor Hugo dans le panel integre', async () => {
+  it('sert la carte Partenariats inter-serveurs dans le panel integre', async () => {
     const base = await start(automationSnapshot);
     const res = await fetch(base + '/app.js');
     expect(res.status).toBe(200);
     const js = await res.text();
     expect(js).toContain('function opsPartnersCard');
-    expect(js).toContain('Partenariats Victor Hugo');
+    expect(js).toContain('Partenariats inter-serveurs');
+    expect(js).not.toContain('Victor Hugo');
     expect(js).toContain('h+=opsPartnersCard();');
     expect(js).toContain('p.keyMasked');
     expect(js).toContain('last_id');

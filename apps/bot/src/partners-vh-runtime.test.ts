@@ -37,7 +37,7 @@ function event(id: number, type: PartnerEvent['type'], linkId: number, pub = 'An
   };
 }
 
-describe('Partenariats Victor Hugo - runtime opt-in', () => {
+describe('Partenariats - runtime opt-in', () => {
   it('reste inactif sans cle, sans erreur et sans curseur expose', async () => {
     const runtime = createVictorHugoPartnersRuntime({ apiKey: '', store: new MemoryPartnerCursorStore() });
     const status = runtime.status();

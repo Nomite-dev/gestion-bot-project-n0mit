@@ -10,7 +10,7 @@ Guide court pour sortir de Render sans changer le code. Aucun secret dans le dé
 ## 2. Variables d’environnement (jamais de valeurs dans Git)
 | Service | Variables |
 | --- | --- |
-| Bot / API | `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DEV_GUILD_ID` (optionnel), `DATABASE_URL`, `MODULES_DIR=./modules`, `HEALTH_PORT` ou `PORT`, `LOG_LEVEL`, `ADMIN_TOKEN`, `BOT_ENCRYPTION_KEY` |
+| Bot / API | `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DEV_GUILD_ID` (optionnel), `DATABASE_URL`, `MODULES_DIR=./modules`, `HEALTH_PORT` ou `PORT`, `LOG_LEVEL`, `ADMIN_TOKEN`, `BOT_ENCRYPTION_KEY`, `VH_PARTNER_KEY` (optionnel, opt-in), `VH_PARTNER_API_URL` (optionnel) |
 | Panel Next | `MANAGER_URL`, `MANAGER_API_KEY`, `MANAGER_ADMIN_KEYS_JSON` (empreintes uniquement) |
 
 Reporter les valeurs depuis le tableau de bord Render vers l’hébergeur cible ou un `.env` local ignoré par Git. `ADMIN_TOKEN` et `BOT_ENCRYPTION_KEY` : 16 caractères minimum, aléatoires.
@@ -23,8 +23,8 @@ Reporter les valeurs depuis le tableau de bord Render vers l’hébergeur cible 
 - Panel Next : même dépôt avec Node 20, `npm install --no-audit --no-fund && npm run build --workspace @nomite/web`, puis `npm run start --workspace @nomite/web` ; health check `GET /api/health`. Placer un reverse proxy HTTPS devant (Caddy/Nginx).
 - Mettre `MANAGER_URL` à l’URL interne du bot et laisser `MANAGER_API_KEY` côté serveur Next uniquement.
 
-## 4. Pterodactyl
-Pterodactyl ne construit pas le `Dockerfile` du dépôt : utiliser une egg **Node.js 20 générique** (ou une egg personnalisée avec Node 20) et deux serveurs séparés.
+## 4. Pterodactyl et Pelican
+Pterodactyl et Pelican ne construisent pas le `Dockerfile` du dépôt : utiliser une egg **Node.js 20 générique** (ou une egg personnalisée avec Node 20) et deux serveurs séparés. Les deux panneaux exposent les mêmes variables et commandes de démarrage ; adapter seulement les chemins si l’egg place le serveur dans un autre répertoire.
 
 **Serveur bot / API**
 1. Créer un serveur, allouer le port 3000, choisir l’egg Node.js 20.
@@ -39,9 +39,24 @@ Pterodactyl ne construit pas le `Dockerfile` du dépôt : utiliser une egg **Nod
 3. Commande de démarrage : `bash -c "npm install --no-audit --no-fund && npm run build --workspace @nomite/web && npm run start --workspace @nomite/web"`.
 4. Vérifier `/api/health` : `ready:true`, puis `/api/manager/health` et `/api/manager/state` (200).
 
-## 5. Contrôles après bascule
+## 6. Contrôles après bascule
 - Bot : `GET /health` → `ok:true`, guilde(s) et modules attendus, `cut:false`.
 - Panel : `GET /api/health` → `ready:true` ; `GET /api/manager/health`, `/api/manager/state`, `/api/automations` → 200.
 - Journaliser la bascule et conserver la sauvegarde `nomite-export.dump` chiffrée.
 
-> état : procédure rédigée et relue, non exécutée sur une instance Pterodactyl dans cette PR.
+### Pelican
+
+1. Créer deux serveurs Node.js 20 (bot/API et panneau Next), avec les mêmes œufs et ports que ci-dessus.
+2. Téléverser l’archive du dépôt dans le répertoire du serveur, puis renseigner les variables dans l’onglet **Startup/Variables** (ou dans un `.env` local non versionné, permissions `600`).
+3. Utiliser les mêmes commandes de démarrage que pour Pterodactyl : `bash -c "npm install --no-audit --no-fund && npm run db:generate && npm run db:deploy && npm start"` pour le bot, puis le build/start Next pour le panneau.
+4. Vérifier `/health` et `/api/health` comme ci-dessus ; contrôler que les logs de démarrage ne contiennent jamais la valeur de `VH_PARTNER_KEY`.
+
+## 5. Garde-fou clé API hors logs
+
+- `VH_PARTNER_KEY` est **optionnelle** et strictement en variable d’environnement ou dans le gestionnaire de secrets de l’hébergeur : jamais dans Git, ni dans un `.env` versionné, ni dans une commande shell visible.
+- Ne jamais imprimer la variable ni l’en-tête `Authorization`. Les modules de journalisation et le panneau ne doivent afficher qu’une clé masquée (`vhp_••••••••`) ou `[REDACTED]`.
+- Après bascule, contrôle rapide des journaux :
+  `docker logs nomite-bot 2>&1 | grep -E 'vhp_|Bearer|Authorization'` doit ne rien retourner ; adapter la commande à Pterodactyl/Pelican (console de logs du serveur).
+- En cas de fuite suspectée : révoquer la clé auprès du fournisseur, la remplacer dans les variables de l’hébergeur, redémarrer le service et vérifier les journaux du fournisseur d’API.
+
+> état : procédure rédigée et relue, non exécutée sur une instance Pterodactyl/Pelican dans cette PR.

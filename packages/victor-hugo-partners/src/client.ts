@@ -149,7 +149,7 @@ export class VictorHugoPartnersClient {
     const headers: Record<string, string> = {
       Authorization: 'Bearer ' + this.apiKey,
       Accept: 'application/json',
-      'User-Agent': 'n0mit-GestionBot-Ext/0.1 (VictorHugo Partenariats)',
+      'User-Agent': 'n0mit-GestionBot-Ext/0.1 (Partenariats)',
     };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 

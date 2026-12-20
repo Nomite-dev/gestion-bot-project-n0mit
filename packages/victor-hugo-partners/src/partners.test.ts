@@ -34,7 +34,7 @@ function captureClient(fetchImpl: FetchLike, timeoutMs = 1000): { client: Victor
   return { client: new VictorHugoPartnersClient({ apiKey: KEY, baseUrl: 'https://api.example.test', timeoutMs, fetchImpl: wrapped }), calls };
 }
 
-describe('Partenariats Victor Hugo - mentions et masquage', () => {
+describe('Partenariats - mentions et masquage', () => {
   it('neutralise @everyone et @here sans toucher au texte normal', () => {
     expect(neutralizeMassMentions('Salut @everyone et @here et @EVERYONE')).toBe('Salut @\u200beveryone et @\u200bhere et @\u200bEVERYONE');
     expect(neutralizeMassMentions('@everyone2 reste intact')).toBe('@everyone2 reste intact');
@@ -54,7 +54,7 @@ describe('Partenariats Victor Hugo - mentions et masquage', () => {
   });
 });
 
-describe('Partenariats Victor Hugo - client HTTP', () => {
+describe('Partenariats - client HTTP', () => {
   it('appelle PUT /v1/partners/servers/{guild_id} avec Bearer et un corps JSON', async () => {
     const { client, calls } = captureClient(async () => jsonResponse(200, { ok: true, code: 'VH-7K3Q9P' }));
     await client.putServer(GUILD, { name: 'Gaming FR', members: 1240, pub: 'Tournois', invite: 'https://discord.gg/gamingfr' });
@@ -131,7 +131,7 @@ describe('Partenariats Victor Hugo - client HTTP', () => {
   });
 });
 
-describe('Partenariats Victor Hugo - curseur last_id', () => {
+describe('Partenariats - curseur last_id', () => {
   const event = (id: number, type: PartnerEvent['type']): PartnerEvent => ({
     id,
     type,
