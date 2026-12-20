@@ -355,9 +355,16 @@ export const COMMANDS: Command[] = [
     run: async (ctx, target) => {
       if (!target?.member || !ctx.guild) return { title: 'Membre introuvable', description: 'Mentionne le membre.' };
       const rows = await prisma.sanction.findMany({ where: { guildId: ctx.guild.id, userId: target.member.id }, orderBy: { createdAt: 'desc' }, take: 15 });
+      const fields = [{ name: 'Total', value: String(rows.length), inline: true }];
+      rows.forEach((r, i) => {
+        const reason = r.reason ? '\n' + r.reason : '';
+        fields.push({ name: 'Sanction ' + (i + 1), value: r.type + ' · ' + r.createdAt.toLocaleDateString('fr-FR') + reason, inline: false });
+      });
       return {
         title: 'Historique de ' + target.member.user.tag,
-        description: rows.length ? rows.map((r) => r.type + ' - ' + r.reason + ' (' + r.createdAt.toLocaleDateString('fr-FR') + ')').join('\n') : 'Aucune sanction enregistrée.',
+        description: rows.length ? 'Sanctions enregistrées pour ce membre.' : 'Aucune sanction enregistrée.',
+        fields,
+        footer: '15 dernières sanctions maximum',
       };
     },
   },

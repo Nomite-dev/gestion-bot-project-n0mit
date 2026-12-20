@@ -23,6 +23,7 @@ import {
   type OpsPanelCommand,
   type OpsPanelSpecLike,
 } from './tickets-automod-panels';
+import { MOD_OWNER_PANEL_COMMANDS } from './moderation-owner-panels';
 
 type PayloadLike = {
   embeds: Array<{ toJSON: () => any }>;
@@ -93,6 +94,7 @@ describe('V2-29 — Vague C Tickets et Automod sur panel-kit', () => {
       'licence',
       'prefixe',
       ...OPS_PANEL_COMMANDS,
+      ...MOD_OWNER_PANEL_COMMANDS,
     ]);
     for (const name of OPS_PANEL_COMMANDS) {
       expect(isStructuredPanelCommand(name)).toBe(true);

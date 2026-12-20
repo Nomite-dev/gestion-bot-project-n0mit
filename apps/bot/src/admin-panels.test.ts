@@ -13,6 +13,7 @@ import {
   isStructuredPanelCommand,
   modActionRow,
 } from './admin-panels';
+import { MOD_OWNER_PANEL_COMMANDS } from './moderation-owner-panels';
 
 const opts = { prefix: '!', panelUrl: 'https://example.test/bot/b1' };
 
@@ -33,6 +34,7 @@ describe('V2-26 — panneaux critiques sur panel-kit', () => {
       'automod',
       'automod-etat',
       'antiraid-etat',
+      ...MOD_OWNER_PANEL_COMMANDS,
     ]);
     expect(isAdminCardCommand('setup')).toBe(true);
     expect(isStructuredPanelCommand('licence')).toBe(true);

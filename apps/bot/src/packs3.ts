@@ -3,6 +3,7 @@ import { prisma } from '@nomite/database';
 import type { Command, Ctx, EmbedSpec } from './commands';
 import { buildSetupGuide, normalizeLocale, translate, uxTitle } from '@nomite/core';
 import { formatConnectors } from './connector-display';
+import { maskLicenceKey } from './licence-admin';
 
 const U = 'Outils';
 const S = 'Serveur';
@@ -340,7 +341,16 @@ add('dossier', MO, 'Affiche le dossier de sanctions d un membre.', async (ctx) =
 add('sanctions-recentes', MO, 'Dernieres sanctions du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const rows = await prisma.sanction.findMany({ where: { botId: ctx.botId, guildId: g.id }, orderBy: { createdAt: 'desc' }, take: 15 }).catch(() => []);
-  return { title: 'Sanctions recentes', description: rows.map((r) => r.type + ' - <@' + r.userId + '>' + (r.reason ? ' : ' + r.reason : '')).join('\n') || 'Aucune sanction.' };
+  const fields = [{ name: 'Total', value: String(rows.length), inline: true }];
+  rows.forEach((r, i) => {
+    fields.push({ name: 'Sanction ' + (i + 1), value: r.type + ' · <@' + r.userId + '>' + (r.reason ? '\n' + r.reason : ''), inline: false });
+  });
+  return {
+    title: 'Sanctions récentes',
+    description: rows.length ? 'Dernières sanctions enregistrées sur ce serveur.' : 'Aucune sanction enregistrée.',
+    fields,
+    footer: '15 dernières sanctions maximum',
+  };
 });
 add('renvoyer', MO, 'Expulse un membre.', async (ctx) => {
   const m = await targetMember(ctx); if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre.' };
@@ -660,7 +670,15 @@ add('bienvenue-test', 'Accueil', 'Teste le message de bienvenue sur toi.', async
   return { title: 'Message envoye', description: '#' + ch.name };
 }, { permission: perm.ManageGuild });
 add('maintenance', 'Owner', 'Bascule le bot en maintenance (owner).', async () => ({ title: 'Maintenance', description: 'Mode maintenance a piloter depuis le panneau, pas depuis Discord.' }), { owner: true });
-add('licence-info', 'Owner', 'Affiche la licence et le plan du bot.', async (ctx) => ({ title: 'Licence', description: 'Cle ' + ctx.licence + ' - plan ' + ctx.plan }));
+add('licence-info', 'Owner', 'Affiche la licence et le plan du bot.', async (ctx) => ({
+  title: 'Licence du bot',
+  description: 'Licence et plan du bot, clé toujours masquée.',
+  fields: [
+    { name: 'Clé masquée', value: maskLicenceKey(ctx.licence), inline: false },
+    { name: 'Plan', value: String(ctx.plan || 'gratuit'), inline: true },
+  ],
+  footer: 'La clé complète reste dans l’onglet Licences du panneau.',
+}));
 
 export const EXTRA_PACKS: Command[] = OUT;
 
@@ -932,7 +950,16 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
       return { title: 'Offre et licence', description: 'Plan actuel : **' + ctx.plan + '**. Licence : ' + lic + '.' + (name === 'plan-changer' ? ' Le changement de plan se fait avec le propriétaire du bot ; aucune modification n est possible depuis ce serveur.' : ' Le premium ajoute les modules avancés et la priorité de support.') };
     }
     case 'licence-verifier':
-      return { title: 'Licence', description: 'Licence : ' + (ctx.licence ? ctx.licence.slice(0, 4) + '…' : 'aucune') + ' — plan **' + ctx.plan + '**. Vérifiée pour ' + ctx.botName + '.' };
+      return {
+        title: 'Vérification de licence',
+        description: 'Licence et plan affichés en lecture seule, sans la clé complète.',
+        fields: [
+          { name: 'Clé masquée', value: maskLicenceKey(ctx.licence), inline: false },
+          { name: 'Plan', value: String(ctx.plan || 'gratuit'), inline: true },
+          { name: 'Bot', value: ctx.botName, inline: true },
+        ],
+        footer: 'Vérification en lecture seule · clé masquée',
+      };
     case 'invitation-bot': case 'ou-est-le-panneau': {
       const url = (process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com') + '/bot/' + b;
       return { title: name === 'invitation-bot' ? 'Inviter le bot' : 'Panneau du bot', description: 'Panneau de gestion : ' + url };
@@ -1039,7 +1066,16 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
       let mods: any[] = []; try { mods = await (prisma as any).moduleSettings.findMany({ where: { guildId: gid } }); } catch { /* ignore */ }
       const payload = { at: new Date().toISOString(), cfg, mods };
       await msSet(gid, '__backup__:' + b, payload);
-      return { title: 'Sauvegarde effectuée', description: 'Sauvegarde enregistrée : configuration du serveur' + (cfg ? '' : ' (absente)') + ' et **' + mods.length + '** réglages de modules. Restaure avec ' + p + 'restaurer.' };
+      return {
+        title: 'Sauvegarde effectuée',
+        description: 'Sauvegarde enregistrée pour ce serveur.',
+        fields: [
+          { name: 'Configuration', value: cfg ? 'Enregistrée' : 'Absente', inline: true },
+          { name: 'Réglages modules', value: String(mods.length), inline: true },
+          { name: 'Restauration', value: 'Lance ' + p + 'restaurer.', inline: false },
+        ],
+        footer: 'Sauvegarde locale du serveur',
+      };
     }
     case 'restaurer': {
       if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Restauration', description: 'Permission Gérer le serveur requise.' };
