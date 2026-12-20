@@ -124,17 +124,36 @@ model BotEvent {
 
 /// Sanctions : avertissements, exclusions, bannissements, mutes.
 model Sanction {
-  id          String   @id @default(cuid())
-  botId       String
-  guildId     String
-  userId      String
-  moderatorId String
-  type        String
-  reason      String   @default("")
-  createdAt   DateTime @default(now())
+  id             String   @id @default(cuid())
+  botId          String
+  guildId        String
+  userId         String
+  moderatorId    String
+  type           String
+  reason         String   @default("")
+  status         String   @default("APPLIED")
+  idempotencyKey String?  @unique
+  appliedAt      DateTime?
+  expiresAt      DateTime?
+  revokedAt      DateTime?
+  lastError      String?
+  createdAt      DateTime @default(now())
+  notes          SanctionNote[]
 
   @@index([guildId, userId])
   @@map("sanctions")
+}
+
+model SanctionNote {
+  id         String   @id @default(cuid())
+  sanctionId String
+  sanction   Sanction @relation(fields: [sanctionId], references: [id], onDelete: Cascade)
+  authorId   String
+  content    String
+  createdAt  DateTime @default(now())
+
+  @@index([sanctionId])
+  @@map("sanction_notes")
 }
 
 model Ticket {

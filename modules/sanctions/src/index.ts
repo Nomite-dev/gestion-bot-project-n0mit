@@ -29,6 +29,7 @@ import {
   type Step,
   type StepPermission,
 } from './ladder';
+import { beginSanction, completeSanction, escalationIdempotencyKey, expireDueSanctions, failSanction, revokeSanction } from './casier';
 
 /**
  * Sanctions automatiques par paliers : quand un membre atteint un certain nombre d'avertissements,
@@ -117,7 +118,7 @@ async function escalate(ctx: ModuleContext, row: SanctionRow) {
   const s = await ctx.getSettings<Settings>(row.guildId);
   if (!s.enabled) return;
 
-  const where: Record<string, unknown> = { botId: row.botId, guildId: row.guildId, userId: row.userId, type: 'warn' };
+  const where: Record<string, unknown> = { botId: row.botId, guildId: row.guildId, userId: row.userId, type: 'warn', status: { notIn: ['REVOKED', 'EXPIRED'] } };
   if (s.windowDays > 0) where.createdAt = { gte: new Date(Date.now() - s.windowDays * 86_400_000) };
   const count = await prisma.sanction.count({ where: where as never });
 
@@ -130,9 +131,27 @@ async function escalate(ctx: ModuleContext, row: SanctionRow) {
     return;
   }
   const reason = `Sanction automatique : ${count} avertissements`;
+  const autoType = step.action === 'timeout' ? 'mute' : step.action;
+  const expiresAt = step.action === 'timeout' && step.minutes ? new Date(Date.now() + step.minutes * 60_000) : null;
+  const ledger = await beginSanction({
+    botId: row.botId,
+    guildId: row.guildId,
+    userId: row.userId,
+    moderatorId: ctx.client.user?.id ?? ctx.botId,
+    type: autoType,
+    reason,
+    idempotencyKey: escalationIdempotencyKey(row.id, step.action, step.warns),
+    expiresAt,
+  }).catch(() => ({ id: null, skip: false, duplicate: false, status: null }));
+  if (ledger.skip) {
+    ctx.logger.info('Escalade déjà enregistrée, non rejouée', { user: row.userId, step: describeStep(step), status: ledger.status });
+    await notify(ctx, row.guildId, `<@${row.userId}> : escalade déjà enregistrée (${ledger.status ?? 'APPLIED'}), non rejouée.`);
+    return;
+  }
   let applied = false;
   let recorded = false;
   let why = '';
+  let failureCause: unknown = null;
 
   const me = guild.members.me;
   const permission = requiredPermission(step.action);
@@ -167,32 +186,42 @@ async function escalate(ctx: ModuleContext, row: SanctionRow) {
         why = actionFailureReason(step.action, { memberFound: true, botHasPermission: true, hierarchyOk: false });
       }
     } catch (err) {
+      failureCause = err;
       why = discordFailureReason(step.action, err);
       ctx.logger.warn('Palier non appliqué', { user: row.userId, step: describeStep(step), reason: why, error: String(err) });
     }
   }
 
   if (applied) {
-    try {
-      await prisma.sanction.create({
-        data: {
-          botId: row.botId,
-          guildId: row.guildId,
-          userId: row.userId,
-          moderatorId: ctx.client.user?.id ?? ctx.botId,
-          type: step.action === 'timeout' ? 'mute' : step.action,
-          reason,
-        },
-      });
+    if (ledger.id && (await completeSanction(ledger.id))) {
       recorded = true;
-    } catch (err) {
-      ctx.logger.error('Sanction appliquée mais non inscrite au dossier', {
-        user: row.userId,
-        guildId: row.guildId,
-        step: describeStep(step),
-        error: String(err),
-      });
+    } else {
+      try {
+        await prisma.sanction.create({
+          data: {
+            botId: row.botId,
+            guildId: row.guildId,
+            userId: row.userId,
+            moderatorId: ctx.client.user?.id ?? ctx.botId,
+            type: autoType,
+            reason,
+            status: 'APPLIED',
+            appliedAt: new Date(),
+            expiresAt,
+          },
+        });
+        recorded = true;
+      } catch (err) {
+        ctx.logger.error('Sanction appliquée mais non inscrite au dossier', {
+          user: row.userId,
+          guildId: row.guildId,
+          step: describeStep(step),
+          error: String(err),
+        });
+      }
     }
+  } else if (ledger.id) {
+    await failSanction(ledger.id, failureCause ?? why);
   }
   await notify(ctx, row.guildId, `<@${row.userId}> : ` + escalationMessage(step, { applied, recorded, why }));
 }
@@ -227,10 +256,11 @@ const dossiers = {
       return;
     }
     const sub = interaction.options.getSubcommand();
+    await expireDueSanctions(ctx.botId).catch(() => {});
 
     if (sub === 'voir') {
       const user = interaction.options.getUser('membre', true);
-      const where = { botId: ctx.botId, guildId: guild.id, userId: user.id };
+      const where = { botId: ctx.botId, guildId: guild.id, userId: user.id, status: { not: 'REVOKED' } };
       const [rows, groups] = await Promise.all([
         prisma.sanction.findMany({ where, orderBy: { createdAt: 'desc' }, take: 15 }),
         prisma.sanction.groupBy({ by: ['type'], where, _count: { _all: true } }),
@@ -241,7 +271,7 @@ const dossiers = {
       }
       const summary = groups.map((g) => `${g.type} : ${g._count._all}`).join(' · ');
       const lines = rows.map(
-        (r) => `\`${shortId(r.id)}\` · ${r.type} · <t:${Math.floor(r.createdAt.getTime() / 1000)}:d> · <@${r.moderatorId}>` + (r.reason ? ` · ${r.reason.slice(0, 80)}` : ''),
+        (r) => `\`${shortId(r.id)}\` · ${r.type}${r.status !== 'APPLIED' ? ` (${r.status.toLowerCase()})` : ''} · <t:${Math.floor(r.createdAt.getTime() / 1000)}:d> · <@${r.moderatorId}>` + (r.reason ? ` · ${r.reason.slice(0, 80)}` : ''),
       );
       const embed = new EmbedBuilder()
         .setColor(uxColor('info'))
@@ -259,7 +289,7 @@ const dossiers = {
       await interaction.reply({ content: translate(locale, 'sanctions.record.not_found'), ephemeral: true });
       return;
     }
-    await prisma.sanction.delete({ where: { id: hit.id } });
+    await revokeSanction(hit.id);
     await prisma.auditLog
       .create({ data: { actorId: interaction.user.id, action: 'sanctions.retirer', target: guild.id, details: { sanction: hit.id, userId: hit.userId, type: hit.type } as never } })
       .catch((err) =>
@@ -386,6 +416,7 @@ export default defineModule({
   setup(ctx) {
     // Un seul écouteur pour tout le processus ; chaque bot (re)dépose son contexte à son démarrage.
     contexts.set(ctx.botId, ctx);
+    void expireDueSanctions(ctx.botId).catch(() => {});
     if (listening) return;
     listening = true;
     sanctionEvents.on('created', (row: SanctionRow) => {
