@@ -1,7 +1,74 @@
-import { defineModule, type ModuleContext } from '@nomite/sdk';
+import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/sdk';
 import { prisma } from '@nomite/database';
 import { EmbedBuilder, SlashCommandBuilder, type ChatInputCommandInteraction } from 'discord.js';
+import { z } from 'zod';
 import { formatLevelProgress, levelProgress, rankLevels } from './level';
+import { processMessageXp } from './ledger';
+import { createPrismaLevelLedgerStore } from './prisma-store';
+
+const settingsSchema = z.object({
+  xpPerMessage: z.number().int().min(1).max(100).default(15),
+  cooldownSeconds: z.number().int().min(0).max(3600).default(60),
+  dailyCap: z.number().int().min(0).max(10000).default(300),
+  minLength: z.number().int().min(1).max(500).default(3),
+  rewards: z.array(z.object({ level: z.number().int().min(2).max(1000), roleId: z.string().min(1).max(64) })).max(50).default([]),
+});
+
+type NiveauSettings = z.infer<typeof settingsSchema>;
+
+const messageXpEvent: EventDefinition<'messageCreate'> = {
+  event: 'messageCreate',
+  async execute(ctx, message) {
+    if (!message.guild || message.author.bot) return;
+    try {
+      const settings = await ctx.getSettings<NiveauSettings>(message.guild.id);
+      const store = createPrismaLevelLedgerStore(prisma);
+      const member = await message.guild.members.fetch(message.author.id).catch(() => null);
+      const content = message.content ?? '';
+      const result = await processMessageXp(
+        store,
+        {
+          botId: ctx.botId,
+          guildId: message.guild.id,
+          userId: message.author.id,
+          messageId: message.id,
+          content,
+          isBot: message.author.bot,
+          isCommand: content.trim().startsWith('/'),
+        },
+        settings.rewards ?? [],
+        {
+          now: new Date(),
+          rules: {
+            amountPerMessage: settings.xpPerMessage,
+            cooldownMs: settings.cooldownSeconds * 1000,
+            dailyCap: settings.dailyCap,
+            minLength: settings.minLength,
+          },
+          applyRole: async (roleId) => {
+            if (!member) return false;
+            await member.roles.add(roleId, 'Récompense de niveau');
+            return true;
+          },
+        },
+      );
+      const granted = result.rewards.filter((r) => r.granted);
+      if (granted.length > 0) {
+        ctx.logger.info('Récompense de niveau attribuée', {
+          guildId: message.guild.id,
+          userId: message.author.id,
+          level: result.level,
+          roles: granted.map((r) => r.roleId),
+        });
+      }
+    } catch (err) {
+      ctx.logger.warn('Attribution XP ignorée', {
+        guildId: message.guild.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  },
+};
 
 const command = {
   data: new SlashCommandBuilder()
@@ -40,8 +107,10 @@ const command = {
 export default defineModule({
   id: 'niveau',
   name: 'Niveaux — progression',
-  version: '1.0.0',
+  version: '1.1.0',
   defaultEnabled: true,
   permissions: ['niveau.view'],
+  settingsSchema,
   commands: [command],
+  events: [messageXpEvent],
 });

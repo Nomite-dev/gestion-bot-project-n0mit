@@ -249,6 +249,36 @@ model AntiRaidAction {
   @@map("antiraid_actions")
 }
 
+model XpGrant {
+  id             String   @id @default(cuid())
+  botId          String
+  guildId        String
+  userId         String
+  messageId      String
+  amount         Int
+  dayKey         String
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+
+  @@index([botId, guildId, userId, dayKey])
+  @@index([createdAt])
+  @@map("xp_grants")
+}
+
+model LevelReward {
+  id             String   @id @default(cuid())
+  botId          String
+  guildId        String
+  userId         String
+  roleId         String
+  level          Int
+  idempotencyKey String   @unique
+  grantedAt      DateTime @default(now())
+
+  @@index([botId, guildId, userId])
+  @@map("level_rewards")
+}
+
 model Level {
   id        String   @id @default(cuid())
   botId     String
