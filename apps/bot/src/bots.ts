@@ -35,7 +35,9 @@ import {
   buildPartnerRequestModal,
   buildPartnersLinksPanel,
   dispatchPartnersCommand,
+  performPartnerFicheUpdate,
   performPartnerRequest,
+  preparePartnerEditModal,
   type PartnersPanelRuntime,
 } from './partners-command';
 
@@ -984,6 +986,23 @@ export class BotRunner {
           await i.showModal(buildPartnerRequestModal()).catch(() => {});
           return;
         }
+        if (value === 'modifier') {
+          if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+            await i.reply({ content: 'Permission Gérer le serveur requise.', ephemeral: true }).catch(() => {});
+            return;
+          }
+          const prepared = await preparePartnerEditModal(self.partnersRuntime, i.guild.id, i.guild.name).catch(() => null);
+          if (!prepared) {
+            await i.reply({ content: 'Modification de la fiche indisponible.', ephemeral: true }).catch(() => {});
+            return;
+          }
+          if (!prepared.ok) {
+            await i.reply({ content: prepared.message, ephemeral: true }).catch(() => {});
+            return;
+          }
+          await i.showModal(prepared.modal).catch(() => {});
+          return;
+        }
         if (value === 'liste') {
           const payload = await buildPartnersLinksPanel(self.partnersRuntime, i.guild.id).catch(() => null);
           if (payload) await i.update(payload).catch(() => {});
@@ -1508,6 +1527,35 @@ export class BotRunner {
         const code = i.fields.getTextInputValue('code');
         const payload = await self.partnersPayload(i.guild, (i.member as GuildMember | null) ?? null, code ? [code] : []).catch(() => null);
         if (payload) await i.reply({ ...payload, ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (i.isModalSubmit() && i.customId === 'partenariat:fiche' && i.guild) {
+        const member = (i.member as GuildMember | null) ?? null;
+        if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+          await i.reply({ content: 'Permission Gérer le serveur requise.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        const readField = (id: string): string => {
+          try {
+            return i.fields.getTextInputValue(id);
+          } catch {
+            return '';
+          }
+        };
+        const result = await performPartnerFicheUpdate(self.partnersRuntime, i.guild.id, {
+          name: readField('name'),
+          pub: readField('pub'),
+          invite: readField('invite'),
+          open: readField('open'),
+          min_members: readField('min_members'),
+        }).catch(() => ({ ok: false, message: 'Mise à jour de la fiche indisponible.' }));
+        if (!result.ok) {
+          await i.reply({ content: result.message, ephemeral: true }).catch(() => {});
+          return;
+        }
+        const payload = await self.partnersPayload(i.guild, member, []).catch(() => null);
+        if (payload) await i.reply({ content: result.message, ...payload, ephemeral: true }).catch(() => {});
+        else await i.reply({ content: result.message, ephemeral: true }).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId.startsWith('admin:refresh:') && i.guild) {

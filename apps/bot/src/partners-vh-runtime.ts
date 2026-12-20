@@ -214,8 +214,16 @@ export class VictorHugoPartnersRuntime {
       this.lastError = null;
       return result;
     } catch (error) {
-      this.connected = false;
-      this.lastError = safeError(error);
+      const missingResource = error instanceof VhPartnerApiError && error.status === 404;
+      if (missingResource) {
+        // L'API a répondu : une fiche absente n'est pas une panne de connexion.
+        this.connected = true;
+        this.lastSuccessAt = nowIso();
+        this.lastError = null;
+      } else {
+        this.connected = false;
+        this.lastError = safeError(error);
+      }
       throw error;
     }
   }
