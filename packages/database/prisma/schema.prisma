@@ -293,19 +293,51 @@ model Level {
 }
 
 model Giveaway {
-  id        String   @id @default(cuid())
-  botId     String
-  guildId   String
-  channelId String
-  messageId String?
-  prize     String
-  hostId    String
-  winners   Int      @default(1)
-  endsAt    DateTime
-  ended     Boolean  @default(false)
-  createdAt DateTime @default(now())
+  id             String   @id @default(cuid())
+  botId         String
+  guildId       String
+  channelId     String
+  messageId     String?
+  prize         String
+  hostId        String
+  winners       Int      @default(1)
+  endsAt        DateTime
+  ended         Boolean  @default(false)
+  status        String   @default("scheduled")
+  startsAt      DateTime?
+  endedAt       DateTime?
+  cancelledAt   DateTime?
+  lastError     String?
+  idempotencyKey String? @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
 
   @@index([botId, ended, endsAt])
+  @@index([botId, status, endsAt])
+
+  @@map("giveaways")
+}
+
+model PollRecord {
+  id          String    @id @default(cuid())
+  botId       String
+  guildId     String
+  channelId   String
+  messageId   String
+  question    String
+  options     Json
+  authorId    String
+  status      String    @default("scheduled")
+  startsAt    DateTime?
+  endsAt      DateTime
+  endedAt     DateTime?
+  cancelledAt DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([botId, status, endsAt])
+  @@map("polls")
 }
 
 model ReactionRole {

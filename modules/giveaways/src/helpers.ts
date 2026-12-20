@@ -5,6 +5,7 @@ export interface GiveawaySettings {
   endsAt?: string | null;
   winnersCount: number;
   active: boolean;
+  status?: string | null;
 }
 
 export function normalizePrize(raw: string | null | undefined): { ok: true; value: string } | { ok: false; message: string } {
