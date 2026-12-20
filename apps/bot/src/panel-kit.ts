@@ -199,11 +199,15 @@ function buttonStyle(style: PanelButtonStyle | undefined): ButtonStyle {
 
 export function createButton(input: PanelButtonInput): ButtonBuilder {
   const button = new ButtonBuilder();
-  if (input.url) button.setURL(input.url);
-  else button.setCustomId(String(input.id ?? '').slice(0, 100));
+  if (input.url) {
+    button.setURL(input.url);
+    button.setStyle(ButtonStyle.Link);
+  } else {
+    button.setCustomId(String(input.id ?? '').slice(0, 100));
+    button.setStyle(buttonStyle(input.style));
+  }
   button.setLabel(clip(whitelabelText(input.label, 'Action'), 80));
   if (input.emoji) button.setEmoji(input.emoji);
-  button.setStyle(buttonStyle(input.style));
   if (input.disabled) button.setDisabled(true);
   return button;
 }
