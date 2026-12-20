@@ -361,7 +361,9 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       "label": "Référents et responsabilités",
       "id": "responsables",
       "names": [
-        "responsable"
+        "responsable",
+        "raid",
+        "boutique-ajouter"
       ]
     }
   ],
@@ -461,7 +463,8 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "payer",
         "riche",
         "solde",
-        "tirage-au-sort"
+        "tirage-au-sort",
+        "boutique-acheter"
       ]
     }
   ],
