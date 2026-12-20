@@ -330,31 +330,12 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
     }
   }
 
-  const buttons: PanelButtonInput[] = [];
-  if (requestedCode) {
-    buttons.push({
-      id: 'partenariat:demander:' + requestedCode,
-      label: 'Demander',
-      emoji: '🤝',
-      style: 'primary',
-      disabled: !configured || !input.memberCanManage,
-    });
-  } else {
-    buttons.push({
-      id: 'partenariat:proposer',
-      label: 'Proposer',
-      emoji: '🤝',
-      style: 'primary',
-      disabled: !configured,
-    });
-  }
-  buttons.push(
-    { id: 'partenariat:modifier', label: 'Modifier la fiche', emoji: '✏️', style: 'secondary', disabled: !configured || !input.memberCanManage },
+  // Une seule entrée par action : le menu « partenariat:action » porte tout le parcours
+  // (fiche, salons et demande), le bouton restant ne sert qu'à actualiser le panneau.
+  const buttons: PanelButtonInput[] = [
     { id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' },
-    { id: 'partenariat:liste', label: 'Partenariats', emoji: '📋', style: 'secondary' },
-    { id: 'partenariat:apercu', label: 'Aperçu', emoji: '👁️', style: 'secondary' },
-  );
-  const actionOptions = [
+  ];
+  const allActionOptions: Array<{ value: string; label: string; description: string; emoji: string; disabled?: boolean }> = [
     { value: 'proposer', label: 'Proposer', description: 'Ouvrir le formulaire pour saisir un code partenaire', emoji: '🤝', disabled: !configured },
     {
       value: 'modifier',
@@ -367,6 +348,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
     { value: 'apercu', label: 'Aperçu', description: 'Lire le message type sans marque tierce', emoji: '👁️' },
     ...(requestedCode ? [{ value: 'demander:' + requestedCode, label: 'Demander ' + requestedCode, description: 'Envoyer une demande de partenariat', emoji: '✅', disabled: !configured || !input.memberCanManage }] : []),
   ];
+  const actionOptions = allActionOptions.filter((option) => !option.disabled);
   return panelPayload(
     createPanelCard({
       title: 'Partenariats inter-serveurs',
