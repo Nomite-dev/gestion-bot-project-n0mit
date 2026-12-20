@@ -3,6 +3,8 @@ import { uxColor, uxTitle, type UxTone } from '@nomite/core';
 import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type TextChannel } from 'discord.js';
 import { z } from 'zod';
 import { chooseWinners, giveawayEndsAt, normalizePrize, parseDurationMinutes, timeLeftLabel, type GiveawaySettings } from './helpers';
+import { createGiveawayRow, updateGiveawayStatus } from './store';
+import { recoverGuildGiveaways, scheduleGiveawayCheck } from './runtime';
 
 const settingsSchema = z.object({
   channelId: z.string().nullable().optional(),
@@ -11,6 +13,7 @@ const settingsSchema = z.object({
   endsAt: z.string().nullable().optional(),
   winnersCount: z.number().int().min(1).max(10).default(1),
   active: z.boolean().default(false),
+  status: z.enum(['scheduled', 'active', 'ended', 'cancelled']).default('active'),
 });
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -30,6 +33,7 @@ const command = {
         .addChannelOption((o) => o.setName('salon').setDescription('Salon du tirage (défaut : salon courant)')),
     )
     .addSubcommand((s) => s.setName('terminer').setDescription('Termine le tirage actif et désigne les gagnants'))
+    .addSubcommand((s) => s.setName('annuler').setDescription('Annule le tirage actif'))
     .addSubcommand((s) => s.setName('statut').setDescription('Affiche le tirage actif')),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
@@ -58,6 +62,17 @@ const command = {
 
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
       await interaction.reply({ content: 'Il faut la permission « Gérer le serveur ».', ephemeral: true });
+      return;
+    }
+
+    if (sub === 'annuler') {
+      if (!settings.active) {
+        await interaction.reply({ content: 'Aucun tirage actif à annuler.', ephemeral: true });
+        return;
+      }
+      await ctx.setSettings(guild.id, { active: false, status: 'cancelled' });
+      if (settings.messageId) await updateGiveawayStatus(settings.messageId, 'cancelled').catch((err) => ctx.logger.warn('Annulation persistante impossible', { error: errorText(err) }));
+      await interaction.reply({ content: 'Tirage annulé.', ephemeral: true });
       return;
     }
 
@@ -92,7 +107,14 @@ const command = {
           .setTimestamp();
         const message = await channel.send({ embeds: [embed] });
         await message.react('🎉').catch((err) => ctx.logger.warn('Réaction du tirage impossible', { error: errorText(err) }));
-        await ctx.setSettings(guild.id, { channelId: channel.id, messageId: message.id, prize: normalized.value, endsAt, winnersCount, active: true });
+        await ctx.setSettings(guild.id, { channelId: channel.id, messageId: message.id, prize: normalized.value, endsAt, winnersCount, active: true, status: 'active' });
+        const row = {
+          id: message.id, botId: ctx.botId, guildId: guild.id, channelId: channel.id, messageId: message.id,
+          prize: normalized.value, hostId: interaction.user.id, winners: winnersCount, status: 'active' as const,
+          startsAt: new Date(), endsAt: new Date(endsAt), ended: false, lastError: null,
+        };
+        await createGiveawayRow({ ...row, idempotencyKey: ctx.botId + ':' + guild.id + ':' + message.id }).catch((err) => ctx.logger.warn('Persistance du tirage impossible', { error: errorText(err) }));
+        scheduleGiveawayCheck(ctx, row);
         await interaction.reply({ content: 'Tirage lancé dans <#' + channel.id + '> pour « ' + normalized.value + ' » (' + winnersCount + ' gagnant(s), fin dans ' + timeLeftLabel(endsAt, Date.now()) + ').', ephemeral: true });
       } catch (err) {
         ctx.logger.error('Lancement du tirage impossible', { guildId: guild.id, error: errorText(err) });
@@ -122,7 +144,8 @@ const command = {
       const users = reaction ? await reaction.users.fetch().catch(() => null) : null;
       const entrants = users ? [...users.values()].filter((u) => !u.bot).map((u) => u.id) : [];
       const winners = chooseWinners(entrants, settings.winnersCount ?? 1);
-      await ctx.setSettings(guild.id, { active: false });
+      await ctx.setSettings(guild.id, { active: false, status: 'ended' });
+      await updateGiveawayStatus(settings.messageId, 'ended').catch((err) => ctx.logger.warn('Clôture persistante impossible', { error: errorText(err) }));
       if (winners.length) {
         await channel.send({ content: '🎉 Tirage terminé — **' + (settings.prize || 'lot') + '** : ' + winners.map((id) => '<@' + id + '>').join(', ') + '.' });
       } else {
@@ -139,8 +162,9 @@ const command = {
 export default defineModule({
   id: 'giveaways',
   name: 'Tirages au sort',
-  version: '1.0.0',
+  version: '1.1.0',
   settingsSchema,
   permissions: ['giveaways.start', 'giveaways.end'],
   commands: [command],
+  setup: async (ctx) => { await recoverGuildGiveaways(ctx, ctx.botId); },
 });
