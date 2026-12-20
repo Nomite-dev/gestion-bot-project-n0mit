@@ -298,7 +298,7 @@ export function startServer(opts: ServerOptions) {
     if (path === '/api/login' && req.method === 'POST') {
       const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() || 'inconnu';
       if (blocked(ip)) return send(res, 429, { error: 'trop de tentatives, reessayez dans 15 minutes' });
-      const body = await readJson(req).catch(() => ({}));
+      const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
       const token = String((body as Record<string, unknown>).token ?? '');
       if (!opts.adminToken || !sameSecret(token, opts.adminToken)) { noteFail(ip); return send(res, 401, { error: 'cle invalide' }); }
       attempts.delete(ip);
@@ -556,7 +556,7 @@ export function startServer(opts: ServerOptions) {
           log('info', 'propriétaire retiré de ' + bot.name);
           return send(res, 200, { owner: null });
         }
-        const body = await readJson(req).catch(() => ({}));
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
         const raw = String((body as Record<string, unknown>).discordId ?? url.searchParams.get('discordId') ?? '').replace(/[^0-9]/g, '');
         if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 à 20 chiffres de la personne' });
         const tag = String((body as Record<string, unknown>).tag ?? url.searchParams.get('tag') ?? '').trim().slice(0, 64) || null;
@@ -630,7 +630,7 @@ export function startServer(opts: ServerOptions) {
         const id = rp[1]!;
         const bot = await prisma.bot.findUnique({ where: { id } });
         if (!bot) return send(res, 404, { error: 'bot inconnu' });
-        const body = await readJson(req).catch(() => ({}));
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
         const update = computePlanUpdate({
           plan: body.plan, currentPlan: bot.plan, validUntil: bot.licenceValidUntil, graceUntil: bot.licenceGraceUntil,
           durationDays: Number(body.days ?? body.durationDays), extend: body.extend !== false,
@@ -659,7 +659,7 @@ export function startServer(opts: ServerOptions) {
         const bot = await prisma.bot.findUnique({ where: { id } });
         if (!bot) return send(res, 404, { error: 'bot inconnu' });
         if (planLabel(bot.plan) === 'a vie') return send(res, 400, { error: 'licence a vie : aucune prolongation necessaire' });
-        const body = await readJson(req).catch(() => ({}));
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
         const update = computePlanUpdate({
           plan: body.plan ?? 'monthly', currentPlan: bot.plan, validUntil: bot.licenceValidUntil, graceUntil: bot.licenceGraceUntil,
           durationDays: Number(body.days ?? body.durationDays), extend: true,
@@ -687,7 +687,7 @@ export function startServer(opts: ServerOptions) {
         const id = rlink[1]!;
         const bot = await prisma.bot.findUnique({ where: { id } });
         if (!bot) return send(res, 404, { error: 'bot inconnu' });
-        const body = await readJson(req).catch(() => ({}));
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
         const key = normaliseLicenceKey(body.licenceKey ?? body.key);
         if (!key) return send(res, 400, { error: 'cle de licence invalide : format NT-XXXX-XXXX-XXXX-XXXX attendu' });
         const clash = await prisma.bot.findFirst({ where: { licenceKey: key, NOT: { id } } }).catch(() => null);
@@ -722,7 +722,7 @@ export function startServer(opts: ServerOptions) {
         const id = runlink[1]!;
         const bot = await prisma.bot.findUnique({ where: { id } });
         if (!bot) return send(res, 404, { error: 'bot inconnu' });
-        const body = await readJson(req).catch(() => ({}));
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
         if (body.confirm !== true && body.confirmation !== 'DELIER') return send(res, 400, { error: 'confirmation explicite requise : { confirm: true }' });
         const reason = 'licence deliee - mode degrade';
         const updated = await prisma.bot.update({
@@ -744,7 +744,7 @@ export function startServer(opts: ServerOptions) {
         const id = rreveal[1]!;
         const bot = await prisma.bot.findUnique({ where: { id } });
         if (!bot) return send(res, 404, { error: 'bot inconnu' });
-        const body = await readJson(req).catch(() => ({}));
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
         if (body.confirm !== true) return send(res, 400, { error: 'confirmation explicite requise : { confirm: true }' });
         try {
           const out = await (bots as any).sendLicenceDm?.(id);

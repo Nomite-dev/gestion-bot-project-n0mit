@@ -101,7 +101,7 @@ export function computePlanUpdate(input: PlanUpdateInput): PlanUpdateResult | nu
   const currentUntil = toMillis(input.validUntil);
   const base = input.extend === false ? now : Math.max(now, currentUntil ?? now);
   const untilMs = base + days * DAY_MS;
-  const victim = planLabel(input.currentPlan ?? input.plan);
+  const victim = planLabel(typeof input.currentPlan === 'string' ? input.currentPlan : plan);
   return {
     plan, planLabel: planLabel(plan), premium: true, licenceStatus: 'ACTIVE',
     licenceValidUntil: new Date(untilMs),
