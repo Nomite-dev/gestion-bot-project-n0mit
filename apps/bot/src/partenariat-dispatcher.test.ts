@@ -88,7 +88,8 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     expect(raw).not.toMatch(/victor hugo|g\.s\.|reglement/i);
     const rows = payload.components.map((row) => (row.toJSON() as any).components);
     const buttonRow = rows.find((components) => components.some((c: any) => c.custom_id === 'partenariat:apercu'))!;
-    expect(buttonRow).toHaveLength(4);
+    expect(buttonRow).toHaveLength(5);
+    expect(buttonRow.some((c: any) => c.custom_id === 'partenariat:modifier' && c.label === 'Modifier la fiche')).toBe(true);
     const actionMenu = rows.flat().find((c: any) => c.custom_id === 'partenariat:action');
     expect(actionMenu.options.every((o: any) => typeof o.description === 'string' && o.description.length > 0)).toBe(true);
     const editOption = actionMenu.options.find((o: any) => o.value === 'modifier');

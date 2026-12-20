@@ -3,6 +3,7 @@ import {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
+  ChannelSelectMenuBuilder,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   UserSelectMenuBuilder,
@@ -154,6 +155,29 @@ export function createSelectMenu(input: PanelSelectInput): StringSelectMenuBuild
 
 export function selectRow(input: PanelSelectInput): ActionRowBuilder<StringSelectMenuBuilder> {
   return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(createSelectMenu(input));
+}
+
+export interface PanelChannelSelectInput {
+  id: string;
+  placeholder: string;
+  minValues?: number;
+  maxValues?: number;
+  disabled?: boolean;
+}
+
+/** Sélecteur de salon Discord, pour choisir un salon sans saisie manuelle. */
+export function createChannelSelectMenu(input: PanelChannelSelectInput): ChannelSelectMenuBuilder {
+  const menu = new ChannelSelectMenuBuilder()
+    .setCustomId(input.id)
+    .setPlaceholder(clip(whitelabelText(input.placeholder) || 'Choisir un salon', 150));
+  if (input.minValues !== undefined) menu.setMinValues(input.minValues);
+  if (input.maxValues !== undefined) menu.setMaxValues(input.maxValues);
+  if (input.disabled) menu.setDisabled(true);
+  return menu;
+}
+
+export function channelSelectRow(input: PanelChannelSelectInput): ActionRowBuilder<ChannelSelectMenuBuilder> {
+  return new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(createChannelSelectMenu(input));
 }
 
 export interface PanelUserSelectInput {
