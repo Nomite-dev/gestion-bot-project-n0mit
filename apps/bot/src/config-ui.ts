@@ -110,7 +110,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     lines.push('Variables disponibles : {membre}, {serveur}, {membres}.');
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:welcome').setPlaceholder('Salon d’accueil').setMinValues(0).setMaxValues(1)));
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Salon de journal').setMinValues(0).setMaxValues(1)));
-    components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:role:auto').setPlaceholder('Rôle automatique à l’arrivée').setMinValues(0).setMaxValues(1)));
+    components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:role:auto').setPlaceholder('Rôle à l’arrivée').setMinValues(0).setMaxValues(1)));
     components.push(buttonRow([{ id: 'cfg:btn:welcometext', label: 'Texte d’accueil', style: 'secondary' }]));
   } else if (chosen.id === 'logs') {
     const lf = state.logFlags;
@@ -120,7 +120,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     lines.push((lf.messages ? '🟢' : '🔴') + '  Messages supprimés et modifiés');
     lines.push((lf.salons ? '🟢' : '🔴') + '  Salons et rôles créés ou supprimés');
     lines.push((lf.moderation ? '🟢' : '🔴') + '  Sanctions et actions de modération');
-    components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Choisir le salon de journal').setMinValues(0).setMaxValues(1)));
+    components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Salon de journal').setMinValues(0).setMaxValues(1)));
     components.push(buttonRow([
       { id: 'cfg:lg:members', label: 'Membres', style: lf.members ? 'primary' : 'secondary' },
       { id: 'cfg:lg:messages', label: 'Messages', style: lf.messages ? 'primary' : 'secondary' },
