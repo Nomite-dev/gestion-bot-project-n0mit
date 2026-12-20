@@ -27,8 +27,8 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const limit = Number(url.searchParams.get('limit') ?? '50');
   const result = listManagerAudit(store, bearer(request), limit);
-  if (!result.ok) return jsonResponse({ ok: false, error: result.error, reason: result.reason }, result.status);
-  return jsonResponse({ ok: true, entries: result.entries }, 200);
+  if ('entries' in result) return jsonResponse({ ok: true, entries: result.entries }, 200);
+  return jsonResponse({ ok: false, error: result.error, reason: result.reason }, result.status);
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -55,8 +55,8 @@ export async function POST(request: Request): Promise<Response> {
     guildId: typeof body.guildId === 'string' ? body.guildId : null,
     metadata,
   });
-  if (!result.ok) {
-    return jsonResponse({ ok: false, error: result.error, reason: result.reason, missing: result.missing }, result.status);
+  if ('entry' in result) {
+    return jsonResponse({ ok: true, entry: result.entry, line: result.line, result: result.result }, 200);
   }
-  return jsonResponse({ ok: true, entry: result.entry, line: result.line, result: result.result }, 200);
+  return jsonResponse({ ok: false, error: result.error, reason: result.reason, missing: result.missing }, result.status);
 }
