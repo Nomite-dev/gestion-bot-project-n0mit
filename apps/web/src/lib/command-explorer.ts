@@ -4,7 +4,7 @@ import {
   type CommandCatalogEntry,
   type CommandPermissionLevel,
   type CommandStatus,
-} from '@nomite/core';
+} from '../../../../packages/core/src/command-catalog';
 
 export interface CommandExplorerFilter {
   text?: string;
