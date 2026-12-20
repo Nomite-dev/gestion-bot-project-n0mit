@@ -340,7 +340,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "de20",
         "de100",
         "des",
-        "dé",
         "double-de",
         "triple-de",
         "nombre",
@@ -547,7 +546,7 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       "names": [
         "serveur",
         "serveuricone",
-        "propriétaire",
+        "proprietaire",
         "membres",
         "boosts",
         "version",

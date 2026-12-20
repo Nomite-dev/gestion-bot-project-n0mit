@@ -294,7 +294,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'mute',
-    alias: ['tempmute', 'timeout'],
+    alias: ['timeout'],
     category: CAT.mod,
     description: 'Rend un membre muet pendant un nombre de minutes.',
     permission: PermissionFlagsBits.ModerateMembers,
@@ -643,7 +643,6 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'roledel',
-    alias: ['delrole'],
     category: CAT.admin,
     description: 'Retire un rôle à un membre.',
     permission: PermissionFlagsBits.ManageRoles,

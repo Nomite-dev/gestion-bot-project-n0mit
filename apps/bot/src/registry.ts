@@ -53,11 +53,21 @@ export function categoryOrder(name: string): number {
   return CATEGORIES.find((c) => c.name === name)?.order ?? 99;
 }
 
+export interface AliasConflict {
+  /** Commande qui déclare l’alias. */
+  command: string;
+  alias: string;
+  /** Commande réelle qui possède déjà ce nom, ou autre commande qui possède l’alias. */
+  owner: string;
+  reason: 'commande' | 'alias';
+}
+
 export interface RegistryStats {
   total: number;
   byCategory: Array<{ name: string; label: string; count: number }>;
   duplicates: string[];
   invalid: string[];
+  aliasConflicts: number;
   overSlashLimit: number;
 }
 
@@ -95,6 +105,8 @@ export class CommandRegistry {
   readonly duplicates: string[] = [];
   readonly invalid: string[] = [];
   readonly failures: string[] = [];
+  /** Alias morts ou masqués : un nom réel ou un alias plus prioritaire gagne toujours. */
+  readonly aliasConflicts: AliasConflict[] = [];
 
   constructor(options: RegistryOptions = {}) {
     this.onError =
@@ -142,9 +154,25 @@ export class CommandRegistry {
           }
         },
       };
+      // Un nom réel déjà enregistré comme alias reprend toujours la priorité.
+      const previousOwner = this.byAlias.get(wrapped.name);
+      if (previousOwner) {
+        this.byAlias.delete(wrapped.name);
+        this.aliasConflicts.push({ command: previousOwner.name, alias: wrapped.name, owner: wrapped.name, reason: 'commande' });
+      }
       this.byName.set(wrapped.name, wrapped);
       for (const a of wrapped.alias ?? []) {
-        if (a !== wrapped.name && !this.byName.has(a) && !this.byAlias.has(a)) this.byAlias.set(a, wrapped);
+        if (a === wrapped.name) continue;
+        if (this.byName.has(a)) {
+          this.aliasConflicts.push({ command: wrapped.name, alias: a, owner: a, reason: 'commande' });
+          continue;
+        }
+        const aliasOwner = this.byAlias.get(a);
+        if (aliasOwner) {
+          this.aliasConflicts.push({ command: wrapped.name, alias: a, owner: aliasOwner.name, reason: 'alias' });
+          continue;
+        }
+        this.byAlias.set(a, wrapped);
       }
       this.list.push(wrapped);
     }
@@ -182,6 +210,7 @@ export class CommandRegistry {
       byCategory: this.categories().map((c) => ({ name: c.name, label: c.label, count: this.byCategory(c.name).length })),
       duplicates: this.duplicates,
       invalid: this.invalid,
+      aliasConflicts: this.aliasConflicts.length,
       overSlashLimit: Math.max(0, this.list.length - 100),
     };
   }
