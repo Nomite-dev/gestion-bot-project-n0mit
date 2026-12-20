@@ -1,7 +1,7 @@
-import { fetchManagerAutomations } from '../../../../lib/automation-client';
-import { jsonResponse } from '../../../../lib/http';
-import { MANAGER_HTTP_RATE_LIMIT, ManagerRateLimiter } from '../../../../lib/manager-live';
-import { readManagerClientConfig } from '../../../../lib/env';
+import { fetchManagerAutomations } from '../../../lib/automation-client';
+import { jsonResponse } from '../../../lib/http';
+import { MANAGER_HTTP_RATE_LIMIT, ManagerRateLimiter } from '../../../lib/manager-live';
+import { readManagerClientConfig } from '../../../lib/env';
 
 export const dynamic = 'force-dynamic';
 
