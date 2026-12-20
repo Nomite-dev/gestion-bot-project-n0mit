@@ -79,7 +79,7 @@ describe('V1.1-11 — XP anti-farm et récompenses de rôles', () => {
     const one = await processMessageXp(store, { ...base, messageId: 'a', content: 'bonjour' }, mapping, { ...options, applyRole: async (role) => { applied.push(role); return true; } });
     expect(one.level).toBe(2);
     expect(one.rewards.map((r) => r.roleId)).toEqual(['role-niveau-2']);
-    expect(one.rewards[0].granted).toBe(true);
+    expect(one.rewards[0]?.granted).toBe(true);
     const two = await processMessageXp(store, { ...base, messageId: 'b', content: 'bonjour' }, mapping, { ...options, applyRole: async (role) => { applied.push(role); return true; } });
     expect(two.level).toBe(3);
     expect(two.xp).toBe(300);
@@ -99,11 +99,11 @@ describe('V1.1-11 — XP anti-farm et récompenses de rôles', () => {
     const failed = await processMessageXp(store, { ...base, messageId: 'x1', content: 'bonjour' }, mapping, { ...options, applyRole: async () => { throw new Error('permission'); } });
     expect(failed.xp).toBe(100);
     expect(failed.level).toBe(2);
-    expect(failed.rewards[0].reason).toBe('discord_error');
+    expect(failed.rewards[0]?.reason).toBe('discord_error');
     expect(await store.hasRewardGrant(rewardGrantIdempotencyKey({ ...base, level: 2, roleId: 'role-niveau-2' }))).toBe(false);
     const retried = await processMessageXp(store, { ...base, messageId: 'x1', content: 'bonjour' }, mapping, { ...options, applyRole: async () => true });
     expect(retried.status).toBe('duplicate');
     expect(retried.xp).toBe(100);
-    expect(retried.rewards[0].granted).toBe(true);
+    expect(retried.rewards[0]?.granted).toBe(true);
   });
 });
