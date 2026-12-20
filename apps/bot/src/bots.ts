@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
-import type { Logger, ModuleManifest } from '@nomite/core';
+import { evaluateLicence, licenceAllows, type LicenceSnapshot, type Logger, type ModuleManifest } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { COMMANDS, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { discoverModules } from './discover';
@@ -23,8 +23,16 @@ interface RunningBot {
   /** Intent « Server Members » accordé : arrivées, départs, accueil et anti-raid. */
   membersEnabled: boolean;
   licence: string;
+  /** Etat de licence evalue au demarrage : ACTIVE, SUSPENDED, EXPIRED, GRACE_PERIOD, VALIDATION_UNAVAILABLE, REVOKED. */
+  licenceState: LicenceSnapshot;
   plan: string;
   modules?: ModuleManager;
+}
+
+const LICENCE_EXEMPT = new Set(['licence', 'aide', 'help', 'prefixe', 'config', 'setup']);
+
+function licenceBlockEmbed(snapshot: LicenceSnapshot) {
+  return { title: 'Licence ' + snapshot.state, description: snapshot.message, fields: [{ name: 'Motif', value: snapshot.reason }], footer: 'Nomite · licence' };
 }
 
 const moduleStore = new SettingsStore();
@@ -285,6 +293,7 @@ export class BotRunner {
       membersEnabled: b.membersEnabled,
       pingMs: Math.round(b.client.ws.ping),
       licence: b.licence,
+      licenceState: b.licenceState,
       plan: b.plan,
     }));
   }
@@ -798,6 +807,14 @@ export class BotRunner {
       const [name, ...args] = body.split(/\s+/);
       const cmd = findCommand((name ?? '').toLowerCase());
       if (!cmd) return;
+      if (!licenceAllows(bot.licenceState) && !LICENCE_EXEMPT.has(cmd.name)) {
+        await msg.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))] }).catch(() => {});
+        return;
+      }
+      if (cmd.name === 'licence' && bot.licenceState.state !== 'ACTIVE') {
+        await msg.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))] }).catch(() => {});
+        return;
+      }
       if (!(await self.moduleOn(bot.id, cmd.category))) return;
       const authorOwner = await botOwner(bot.id);
       if (isPending(bot.id, msg.guild.id) && !SETUP_EXEMPT.has(cmd.name)) {
@@ -1298,6 +1315,14 @@ export class BotRunner {
       if (!i.isChatInputCommand() || !i.guild) return;
       const cmd = findCommand(i.commandName);
       if (!cmd) return;
+      if (!licenceAllows(bot.licenceState) && !LICENCE_EXEMPT.has(cmd.name)) {
+        await i.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))], ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (cmd.name === 'licence' && bot.licenceState.state !== 'ACTIVE') {
+        await i.reply({ embeds: [toEmbed(licenceBlockEmbed(bot.licenceState))], ephemeral: true }).catch(() => {});
+        return;
+      }
       if (!(await self.moduleOn(bot.id, cmd.category))) {
         await i.reply({ content: 'Cette famille de commandes est desactivee sur ce bot.', ephemeral: true }).catch(() => {});
         return;
@@ -1573,6 +1598,13 @@ export class BotRunner {
       await prisma.bot.update({ where: { id }, data: { licenceKey: licence } }).catch(() => {});
     }
     const plan = row?.plan ?? 'free';
+    const licenceState = evaluateLicence({
+      status: row?.licenceStatus,
+      validUntil: row?.licenceValidUntil,
+      graceUntil: row?.licenceGraceUntil,
+      revokedAt: row?.licenceRevokedAt,
+      reason: row?.licenceReason,
+    });
     // La version affichee partout (panneau, /api/state, /health) suit la release reelle.
     if (row && row.version !== VERSION) await prisma.bot.update({ where: { id }, data: { version: VERSION } }).catch(() => {});
 
@@ -1603,7 +1635,7 @@ export class BotRunner {
     if (!membersEnabled) this.logger.warn('Intent Server Members refuse : accueil, autorole et antiraid inactifs', { id });
 
     await this.ensureManifests();
-    const bot: RunningBot = { id, name, client: result.client, startedAt: Date.now(), prefixEnabled, membersEnabled, licence, plan };
+    const bot: RunningBot = { id, name, client: result.client, startedAt: Date.now(), prefixEnabled, membersEnabled, licence, licenceState, plan };
     this.running.set(id, bot);
     this.attach(bot);
     if (!prefixEnabled) await this.warnIntents(bot).catch(() => {});

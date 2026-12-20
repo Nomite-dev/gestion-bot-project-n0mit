@@ -27,10 +27,25 @@ model Bot {
   tokenEncrypted String?
   version        String   @default("0.1.0")
   status         String   @default("offline")
+  licenceStatus  String   @default("ACTIVE")
+  licenceValidUntil DateTime?
+  licenceGraceUntil DateTime?
+  licenceReason  String?
+  licenceRevokedAt DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   @@map("bots")
+}
+
+model OnboardingNotice {
+  botId   String
+  guildId String
+  version Int
+  sentAt  DateTime @default(now())
+
+  @@id([botId, guildId, version])
+  @@map("onboarding_notices")
 }
 
 model GuildSettings {

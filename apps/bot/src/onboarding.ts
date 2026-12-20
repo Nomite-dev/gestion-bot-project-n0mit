@@ -11,6 +11,15 @@ export const PREFIX_STEP = 'prefix';
 export const OPTIONAL_STEPS = ['accueil', 'journal'] as const;
 export const SETUP_EXEMPT = new Set(['aide', 'help', 'prefixe', 'config', 'setup', 'langue', 'licence', 'responsable', 'owner', 'version']);
 
+export type SetupNoticeDecision = 'up-to-date' | 'initialize' | 'notify' | 'deduped';
+
+/** Decision pure de l onboarding post-MAJ, testable sans base. */
+export function setupNoticeDecision(seen: number, alreadyNotified: boolean, current: number = SETUP_VERSION): SetupNoticeDecision {
+  if (seen >= current) return 'up-to-date';
+  if (seen <= 0) return 'initialize';
+  return alreadyNotified ? 'deduped' : 'notify';
+}
+
 const pending = new Set<string>();
 const key = (botId: string, guildId: string) => botId + ':' + guildId;
 
@@ -96,20 +105,37 @@ export async function sweep(botId: string, botName: string, guild: Guild, public
   const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: guild.id, moduleId } } }).catch(() => null);
   const seen = Number((row?.settings as { version?: number } | null)?.version ?? 0);
   if (seen >= SETUP_VERSION) return 'a jour';
-  if (seen > 0) {
-    const owner = await guild.members.fetch(guild.ownerId).catch(() => null);
-    await owner
-      ?.send({
-        embeds: [
-          new EmbedBuilder()
-            .setColor(0xf0a02f)
-            .setTitle('Nouvelle étape de configuration')
-            .setDescription('Une option ajoutée dans la dernière mise à jour n\'est pas encore réglée sur **' + guild.name + '**.\nTu as reçu ce message une seule fois ; il ne reviendra pas une fois réglé.')
-            .addFields({ name: 'À faire', value: 'Panneau, onglet Serveurs, bouton Configurer.', inline: false })
-            .setFooter({ text: 'Version de configuration ' + SETUP_VERSION }),
-        ],
+  const noticeWhere = { botId_guildId_version: { botId, guildId: guild.id, version: SETUP_VERSION } };
+  const already = seen > 0 ? await prisma.onboardingNotice.findUnique({ where: noticeWhere }).catch(() => null) : null;
+  const decision = setupNoticeDecision(seen, Boolean(already));
+  if (decision === 'deduped') {
+    await prisma.moduleSettings
+      .upsert({
+        where: { guildId_moduleId: { guildId: guild.id, moduleId } },
+        update: { settings: { version: SETUP_VERSION } },
+        create: { guildId: guild.id, moduleId, enabled: true, settings: { version: SETUP_VERSION } },
       })
       .catch(() => {});
+    return 'deja notifie';
+  }
+  let claimed = true;
+  if (decision === 'notify') {
+    claimed = await prisma.onboardingNotice.create({ data: { botId, guildId: guild.id, version: SETUP_VERSION } }).then(() => true).catch(() => false);
+    if (claimed) {
+      const owner = await guild.members.fetch(guild.ownerId).catch(() => null);
+      await owner
+        ?.send({
+          embeds: [
+            new EmbedBuilder()
+              .setColor(0xf0a02f)
+              .setTitle('Nouvelle étape de configuration')
+              .setDescription('Une option ajoutée dans la dernière mise à jour n\'est pas encore réglée sur **' + guild.name + '**.\nTu as reçu ce message une seule fois ; il ne reviendra pas une fois réglé.')
+              .addFields({ name: 'À faire', value: 'Panneau, onglet Serveurs, bouton Configurer.', inline: false })
+              .setFooter({ text: 'Version de configuration ' + SETUP_VERSION }),
+          ],
+        })
+        .catch(() => {});
+    }
   }
   await prisma.moduleSettings
     .upsert({
@@ -118,7 +144,8 @@ export async function sweep(botId: string, botName: string, guild: Guild, public
       create: { guildId: guild.id, moduleId, enabled: true, settings: { version: SETUP_VERSION } },
     })
     .catch(() => {});
-  return seen > 0 ? 'notifie' : 'initialise';
+  if (decision === 'notify') return claimed ? 'notifie' : 'deja notifie';
+  return 'initialise';
 }
 
 export function waitingEmbed(prefix: string) {
