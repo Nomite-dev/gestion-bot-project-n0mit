@@ -11,6 +11,7 @@ import {
 } from './panel-kit';
 import { ROLE_MENU_MAX_SELECT } from './role-menu';
 import { OPS_PANEL_COMMANDS, buildOpsPanel, isOpsPanelCommand } from './tickets-automod-panels';
+import { MOD_OWNER_PANEL_COMMANDS, buildModerationOwnerPanel, isModOwnerPanelCommand } from './moderation-owner-panels';
 
 export interface PanelSpecLike {
   title: string;
@@ -27,7 +28,7 @@ export interface StructuredPanelOptions {
 export const ADMIN_CARD_COMMANDS = ['setup', 'maintenance', 'permissions-recommandees', 'diagnostic-serveur', 'etat-modules'] as const;
 export type AdminCardCommand = (typeof ADMIN_CARD_COMMANDS)[number];
 
-export const STRUCTURED_PANEL_COMMANDS = [...ADMIN_CARD_COMMANDS, 'licence', 'prefixe', ...OPS_PANEL_COMMANDS] as const;
+export const STRUCTURED_PANEL_COMMANDS = [...ADMIN_CARD_COMMANDS, 'licence', 'prefixe', ...OPS_PANEL_COMMANDS, ...MOD_OWNER_PANEL_COMMANDS] as const;
 export type StructuredPanelCommand = (typeof STRUCTURED_PANEL_COMMANDS)[number];
 
 export function isAdminCardCommand(name: string): name is AdminCardCommand {
@@ -196,6 +197,7 @@ function buildPrefixeSpecPanel(spec: PanelSpecLike, opts: StructuredPanelOptions
 /** Panneau structuré pour une commande critique, licence ou préfixe. */
 export function buildStructuredPanel(name: StructuredPanelCommand, spec: PanelSpecLike, opts: StructuredPanelOptions): PanelPayload {
   if (isOpsPanelCommand(name)) return buildOpsPanel(name, spec, opts);
+  if (isModOwnerPanelCommand(name)) return buildModerationOwnerPanel(name, spec, opts);
   if (name === 'licence') return buildLicenceSpecPanel(spec, opts);
   if (name === 'prefixe') return buildPrefixeSpecPanel(spec, opts);
   return buildAdminPanel(name, spec, opts);
