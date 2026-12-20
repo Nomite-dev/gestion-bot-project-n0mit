@@ -66,4 +66,12 @@ describe('V2-11 — centre admin et branchement runtime Discord', () => {
     expect(audits).toHaveLength(1);
     expect(center.snapshot(10).journal).toHaveLength(4);
   });
+
+  it('reflete une table automation_definitions vide sans erreur', async () => {
+    const center = createAutomationCenter({ botId: 'discord', definitions: () => [] });
+    await center.runtime.refreshDefinitions();
+    const snap = center.snapshot(5);
+    expect(snap).toMatchObject({ title: 'Centre admin — Automatisations', botId: 'discord', enabled: true, automationsLoaded: 0, journal: [] });
+    expect(snap.status).toMatchObject({ eventsReceived: 0, dispatched: 0, executed: 0, failed: 0, blockedLoops: 0, lastError: null });
+  });
 });
