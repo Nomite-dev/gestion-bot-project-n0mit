@@ -1,4 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/sdk';
+import { uxColor, uxTitle, type UxTone } from '@nomite/core';
 import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type GuildMember, type TextChannel } from 'discord.js';
 import { z } from 'zod';
 import { DEFAULT_WELCOME_MESSAGE, normalizeWelcomeMessage, parseHexColor, renderWelcomeMessage, welcomeStatusLabel, type WelcomeSettings } from './helpers';
@@ -38,9 +39,10 @@ const command = {
     const settings = await ctx.getSettings<WelcomeSettings>(guild.id);
 
     if (sub === 'statut') {
+      const tone: UxTone = settings.channelId && settings.enabled !== false ? 'success' : 'warn';
       const embed = new EmbedBuilder()
-        .setColor(settings.color ?? 0x5865f2)
-        .setTitle('Module welcome')
+        .setColor(settings.channelId ? (settings.color ?? 0x5865f2) : uxColor(tone))
+        .setTitle(uxTitle(tone, 'Module welcome'))
         .addFields(
           { name: 'État', value: welcomeStatusLabel(settings.enabled !== false), inline: true },
           { name: 'Salon', value: settings.channelId ? '<#' + settings.channelId + '>' : 'non configuré', inline: true },
@@ -81,7 +83,7 @@ const command = {
         patch.color = parsed;
       }
       await ctx.setSettings(guild.id, patch);
-      await interaction.reply({ content: 'Accueil configuré dans <#' + selected.id + '>.', ephemeral: true });
+      await interaction.reply({ embeds: [new EmbedBuilder().setColor(uxColor('success')).setTitle(uxTitle('success', 'Accueil configuré')).setDescription('Les nouveaux membres seront accueillis dans <#' + selected.id + '>.').setTimestamp()], ephemeral: true });
       return;
     }
 

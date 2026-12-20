@@ -1,4 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/core';
+import { uxColor, uxTitle } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import {
   AuditLogEvent,
@@ -57,7 +58,7 @@ async function alert(ctx: ModuleContext, guild: Guild, title: string, descriptio
     .catch(() => null);
   const ch = cfg?.logChannelId ? guild.channels.cache.get(cfg.logChannelId) : null;
   if (ch && ch.isTextBased() && 'send' in ch) {
-    const embed = new EmbedBuilder().setColor(0xd93f3f).setTitle(title).setDescription(description).setFooter({ text: 'AntiRaid' }).setTimestamp();
+    const embed = new EmbedBuilder().setColor(uxColor('error')).setTitle(uxTitle('error', title)).setDescription(description).setFooter({ text: 'AntiRaid' }).setTimestamp();
     await ch.send({ embeds: [embed] }).catch(() => {});
   }
   await prisma.botEvent
@@ -290,8 +291,8 @@ const command = {
     if (sub === 'statut') {
       const rest = Math.ceil(raids.remaining(k) / 60_000);
       const embed = new EmbedBuilder()
-        .setColor(0x2f62f0)
-        .setTitle('AntiRaid')
+        .setColor(uxColor(raids.active(k) ? 'error' : s.enabled ? 'success' : 'warn'))
+        .setTitle(uxTitle(raids.active(k) ? 'error' : s.enabled ? 'success' : 'warn', 'AntiRaid'))
         .addFields(
           { name: 'Détection de raid', value: s.enabled ? `activée, seuil ${s.joinsPerMinute} arrivées/min` : 'désactivée', inline: true },
           { name: 'Réaction', value: ACTION_LABELS[s.action] + (s.action === 'quarantine' ? (s.quarantineRoleId ? ` (<@&${s.quarantineRoleId}>)` : ' (rôle manquant : alerte seule)') : ''), inline: true },

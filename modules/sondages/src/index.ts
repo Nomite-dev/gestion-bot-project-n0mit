@@ -1,4 +1,4 @@
-import { defineModule, type ModuleContext } from '@nomite/core';
+import { defineModule, type ModuleContext, uxColor } from '@nomite/core';
 import {
   EmbedBuilder,
   PermissionFlagsBits,
@@ -52,7 +52,7 @@ const create = {
     }
     const endsAt = parseDuration(interaction.options.getInteger('duree'));
     const embed = new EmbedBuilder()
-      .setColor(0x2f62f0)
+      .setColor(uxColor('info'))
       .setTitle('📊 ' + question)
       .setDescription(options.map((o, i) => `${EMOJIS[i]} ${o}`).join('\n') + `\n\nRéagis pour voter. Fin dans ${remaining(endsAt)}.`)
       .setFooter({ text: 'Un vote par personne, modifiable à tout moment' });
@@ -113,7 +113,7 @@ const results = {
     const pct = percentages(counts);
     const lines = poll.options.map((o, i) => `${EMOJIS[i]} ${o} — **${counts[i]}** vote(s), ${pct[i]} %`);
     const embed = new EmbedBuilder()
-      .setColor(total > 0 ? 0x2ecc71 : 0x95a5a6)
+      .setColor(uxColor(total > 0 ? 'success' : 'neutral'))
       .setTitle('📊 ' + poll.question)
       .setDescription(lines.join('\n'))
       .addFields({ name: 'Total', value: `${total} vote(s)`, inline: true }, { name: 'État', value: remaining(poll.endsAt), inline: true })
