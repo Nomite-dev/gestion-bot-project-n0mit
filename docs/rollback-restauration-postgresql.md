@@ -66,3 +66,12 @@ Neon propose la restauration ponctuelle (Point-in-Time Recovery) via la console 
 - `v1-health-http.integration.test.ts` : 503 pendant le démarrage, 503 `degraded`, 200 seulement quand la reprise est terminée.
 - `slash-sync.idempotence.test.ts` : `planSlashSync` stable sur 100 recalculs, aucune commande perdue ou dupliquée.
 - `v1-secrets.test.ts` : aucune valeur de clé ou d'identifiant d'URL recopiée dans les erreurs, le rapport de configuration ou les messages d'action.
+
+
+## 7. Checklist post-déploiement (courte)
+
+- [ ] `GET /health` répond HTTP 200 avec `ok:true`, `status:"ok"`, `starting:false` et les modules attendus.
+- [ ] `prisma migrate status` : aucune migration en attente ; sauvegarde `pg_dump` chiffrée et lisible conservée hors serveur.
+- [ ] `GET /api/health` / `/api/manager/health` / `/api/manager/state` répondent 200 et les données de lecture sont cohérentes.
+- [ ] Journaux contrôlés : aucun `vhp_`, aucun `Bearer`, aucun token ni clé API en clair ; le panneau n’affiche au mieux que `vhp_••••••••` / `[REDACTED]`.
+- [ ] Incident consigné (heure, commit, sauvegarde restaurée, contrôles effectués).

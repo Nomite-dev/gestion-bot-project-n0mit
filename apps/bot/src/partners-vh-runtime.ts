@@ -201,7 +201,7 @@ export class VictorHugoPartnersRuntime {
   }
 
   private requireClient(): PartnersClientLike {
-    if (!this.client) throw new VhPartnerApiError('Partenariats Victor Hugo non configures', 0, 'not_configured');
+    if (!this.client) throw new VhPartnerApiError('Partenariats non configures', 0, 'not_configured');
     return this.client;
   }
 

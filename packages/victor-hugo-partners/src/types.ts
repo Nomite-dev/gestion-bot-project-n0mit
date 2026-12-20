@@ -1,4 +1,4 @@
-/** Types de l'API Partenariats du Groupe Victor Hugo. */
+/** Types de l'API Partenariats inter-serveurs. */
 export const PARTNER_EVENT_TYPES = ['request', 'accepted', 'refused', 'cancelled', 'ended'] as const;
 export type PartnerEventType = (typeof PARTNER_EVENT_TYPES)[number];
 
