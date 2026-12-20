@@ -70,7 +70,7 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     expect(await dispatchPartnersPrefixMessage(runtime, '?reglement', '?', { guildId: 'g1', memberCanManage: true })).toBeNull();
   });
 
-  it('affiche un panneau interactif avec code, statut, boutons et aperçu neutre sans marque tierce', async () => {
+  it('affiche un panneau interactif avec code, statut réel, boutons et sans aperçu générique', async () => {
     const payload = await buildPartnersPanel(fakeRuntime(), {
       guildId: 'g1',
       guildName: 'Serveur Test',
@@ -79,15 +79,21 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     });
     const embed = payload.embeds[0]!.toJSON();
     const fields = (embed.fields ?? []).map((f) => f.name);
-    expect(fields).toEqual(expect.arrayContaining(['Code', 'Statut', 'Partenariats actifs', 'Demandes en attente', 'Aperçu neutre']));
+    expect(fields).toEqual(expect.arrayContaining(['Code', 'Fiche', 'Statut', 'Partenariats actifs', 'Demandes en attente']));
+    expect(fields).not.toContain('Aperçu neutre');
     const raw = JSON.stringify(embed);
-    expect(raw).toContain(NEUTRAL_PARTNER_PREVIEW);
+    expect(raw).not.toContain(NEUTRAL_PARTNER_PREVIEW);
+    expect(raw).toContain('VH-ABC123');
+    expect(raw).toContain('Publiée');
     expect(raw).not.toMatch(/victor hugo|g\.s\.|reglement/i);
     const rows = payload.components.map((row) => (row.toJSON() as any).components);
     const buttonRow = rows.find((components) => components.some((c: any) => c.custom_id === 'partenariat:apercu'))!;
     expect(buttonRow).toHaveLength(4);
     const actionMenu = rows.flat().find((c: any) => c.custom_id === 'partenariat:action');
     expect(actionMenu.options.every((o: any) => typeof o.description === 'string' && o.description.length > 0)).toBe(true);
+    const editOption = actionMenu.options.find((o: any) => o.value === 'modifier');
+    expect(editOption?.label).toBe('Modifier la fiche');
+    expect(editOption?.disabled).not.toBe(true);
   });
 
   it('gère un service non configuré et un code invalide de façon neutre', async () => {

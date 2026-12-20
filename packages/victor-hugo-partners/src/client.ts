@@ -198,18 +198,21 @@ export class VictorHugoPartnersClient {
     return data as T;
   }
 
-  putServer(guildId: string, profile: PartnerServerInput): Promise<PartnerServerResponse> {
-    return this.request<PartnerServerResponse>('PUT', '/v1/partners/servers/' + encodeURIComponent(normalizeGuildId(guildId)), {
+  async putServer(guildId: string, profile: PartnerServerInput): Promise<PartnerServerResponse> {
+    const response = await this.request<PartnerServerResponse>('PUT', '/v1/partners/servers/' + encodeURIComponent(normalizeGuildId(guildId)), {
       body: profile,
     });
+    return this.sanitizeServerResponse(response);
   }
 
-  getServer(guildId: string): Promise<PartnerServerResponse> {
-    return this.request<PartnerServerResponse>('GET', '/v1/partners/servers/' + encodeURIComponent(normalizeGuildId(guildId)));
+  async getServer(guildId: string): Promise<PartnerServerResponse> {
+    const response = await this.request<PartnerServerResponse>('GET', '/v1/partners/servers/' + encodeURIComponent(normalizeGuildId(guildId)));
+    return this.sanitizeServerResponse(response);
   }
 
-  deleteServer(guildId: string): Promise<PartnerServerResponse> {
-    return this.request<PartnerServerResponse>('DELETE', '/v1/partners/servers/' + encodeURIComponent(normalizeGuildId(guildId)));
+  async deleteServer(guildId: string): Promise<PartnerServerResponse> {
+    const response = await this.request<PartnerServerResponse>('DELETE', '/v1/partners/servers/' + encodeURIComponent(normalizeGuildId(guildId)));
+    return this.sanitizeServerResponse(response);
   }
 
   async lookup(code: string): Promise<PartnerLookupResponse> {
@@ -292,6 +295,11 @@ export class VictorHugoPartnersClient {
     });
     const events = Array.isArray(response.events) ? response.events.map(sanitizePartnerEvent) : [];
     return { ...response, events };
+  }
+
+  private sanitizeServerResponse(response: PartnerServerResponse): PartnerServerResponse {
+    const server = sanitizePartnerProfile(response.server) ?? undefined;
+    return { ...response, ...(server ? { server } : {}) };
   }
 
   private sanitizeRequestResponse(response: PartnerRequestResponse): PartnerRequestResponse {
