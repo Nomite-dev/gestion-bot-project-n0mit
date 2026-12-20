@@ -40,6 +40,15 @@ import {
   preparePartnerEditModal,
   type PartnersPanelRuntime,
 } from './partners-command';
+import {
+  createDiscordPartnerTransport,
+  defaultPartnerChannelSettings,
+  loadPartnerChannelSettings,
+  processPartnerEvent,
+  updatePartnerChannelSettings,
+} from './partners-channels';
+import { replyPartnerNoticeOnce } from './partners-notices';
+import type { PartnerEvent } from '../../../packages/victor-hugo-partners/src/index';
 
 interface RunningBot {
   id: string;
@@ -309,6 +318,22 @@ export class BotRunner {
   /** Branche le runtime partenariats pour le panneau interactif ?partenariat. */
   setPartnersRuntime(runtime: PartnersPanelRuntime | null) {
     this.partnersRuntime = runtime;
+  }
+
+  /** Reçoit les événements Partenariats et les distribue aux salons persistés du serveur. */
+  async handlePartnerEvent(event: PartnerEvent): Promise<void> {
+    try {
+      const guildId = String(event.guild_id ?? '').trim();
+      if (!guildId) return;
+      for (const bot of this.running.values()) {
+        const guild = bot.client.guilds.cache.get(guildId);
+        if (!guild) continue;
+        await processPartnerEvent(event, { transport: createDiscordPartnerTransport(guild) });
+        return;
+      }
+    } catch (err) {
+      this.logger.warn('Evenement Partenariats ignore', { error: String(err) });
+    }
   }
 
   list() {
@@ -592,12 +617,14 @@ export class BotRunner {
     return new Client({ intents });
   }
 
-  private partnersPayload(guild: Guild, member: GuildMember | null, args: string[]) {
+  private async partnersPayload(guild: Guild, member: GuildMember | null, args: string[]) {
+    const settings = await loadPartnerChannelSettings(guild.id).catch(() => defaultPartnerChannelSettings());
     return dispatchPartnersCommand(this.partnersRuntime, {
       guildId: guild.id,
       guildName: guild.name,
       args,
       memberCanManage: Boolean(member?.permissions.has(PermissionFlagsBits.ManageGuild)),
+      settings,
     });
   }
 
@@ -979,6 +1006,25 @@ export class BotRunner {
         await ackUpdateThenEdit(i, () => self.helpPayload(bot, guild, member, choice, 0));
         return;
       }
+      if (i.isStringSelectMenu() && (i.customId === 'partenariat:salon:annonces' || i.customId === 'partenariat:salon:staff' || i.customId === 'partenariat:mention') && i.guild) {
+        const member = (i.member as GuildMember | null) ?? null;
+        if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+          await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
+          return;
+        }
+        const selected = i.values[0] ?? '';
+        if (i.customId === 'partenariat:mention') {
+          const mention = selected === 'here' || selected === 'everyone' ? selected : 'none';
+          await updatePartnerChannelSettings(i.guild.id, { mention }).catch(() => null);
+        } else if (i.customId === 'partenariat:salon:annonces') {
+          await updatePartnerChannelSettings(i.guild.id, { salon_annonces: selected || null }).catch(() => null);
+        } else {
+          await updatePartnerChannelSettings(i.guild.id, { salon_staff: selected || null }).catch(() => null);
+        }
+        const payload = await self.partnersPayload(i.guild, member, []).catch(() => null);
+        if (payload) await i.update(payload).catch(() => {});
+        return;
+      }
       if (i.isStringSelectMenu() && i.customId === 'partenariat:action' && i.guild) {
         const value = i.values[0] ?? '';
         const member = (i.member as GuildMember | null) ?? null;
@@ -988,16 +1034,16 @@ export class BotRunner {
         }
         if (value === 'modifier') {
           if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
-            await i.reply({ content: 'Permission Gérer le serveur requise.', ephemeral: true }).catch(() => {});
+            await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
             return;
           }
           const prepared = await preparePartnerEditModal(self.partnersRuntime, i.guild.id, i.guild.name).catch(() => null);
           if (!prepared) {
-            await i.reply({ content: 'Modification de la fiche indisponible.', ephemeral: true }).catch(() => {});
+            await replyPartnerNoticeOnce(i, 'Modification de la fiche indisponible.');
             return;
           }
           if (!prepared.ok) {
-            await i.reply({ content: prepared.message, ephemeral: true }).catch(() => {});
+            await replyPartnerNoticeOnce(i, prepared.message);
             return;
           }
           await i.showModal(prepared.modal).catch(() => {});
@@ -1014,11 +1060,11 @@ export class BotRunner {
         }
         if (value.startsWith('demander:')) {
           if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
-            await i.reply({ content: 'Permission Gérer le serveur requise.', ephemeral: true }).catch(() => {});
+            await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
             return;
           }
           const result = await performPartnerRequest(self.partnersRuntime, i.guild.id, value.slice('demander:'.length), member.user.tag);
-          await i.reply({ content: result.message, ephemeral: true }).catch(() => {});
+          await replyPartnerNoticeOnce(i, result.message);
           return;
         }
         return;
@@ -1495,6 +1541,23 @@ export class BotRunner {
           await i.showModal(buildPartnerRequestModal()).catch(() => {});
           return;
         }
+        if (action === 'modifier') {
+          if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+            await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
+            return;
+          }
+          const prepared = await preparePartnerEditModal(self.partnersRuntime, i.guild.id, i.guild.name).catch(() => null);
+          if (!prepared) {
+            await replyPartnerNoticeOnce(i, 'Modification de la fiche indisponible.');
+            return;
+          }
+          if (!prepared.ok) {
+            await replyPartnerNoticeOnce(i, prepared.message);
+            return;
+          }
+          await i.showModal(prepared.modal).catch(() => {});
+          return;
+        }
         if (action === 'apercu') {
           await i.reply({
             embeds: [toEmbed({ title: 'Aperçu neutre', domain: 'accueil', description: NEUTRAL_PARTNER_PREVIEW })],
@@ -1509,11 +1572,11 @@ export class BotRunner {
         }
         if (action === 'demander') {
           if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
-            await i.reply({ content: 'Permission Gérer le serveur requise.', ephemeral: true }).catch(() => {});
+            await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
             return;
           }
           const result = await performPartnerRequest(self.partnersRuntime, i.guild.id, code, member.user.tag);
-          await i.reply({ content: result.message, ephemeral: true }).catch(() => {});
+          await replyPartnerNoticeOnce(i, result.message);
           return;
         }
         if (action === 'refresh') {
@@ -1532,7 +1595,7 @@ export class BotRunner {
       if (i.isModalSubmit() && i.customId === 'partenariat:fiche' && i.guild) {
         const member = (i.member as GuildMember | null) ?? null;
         if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
-          await i.reply({ content: 'Permission Gérer le serveur requise.', ephemeral: true }).catch(() => {});
+          await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
           return;
         }
         const readField = (id: string): string => {
@@ -1550,7 +1613,7 @@ export class BotRunner {
           min_members: readField('min_members'),
         }).catch(() => ({ ok: false, message: 'Mise à jour de la fiche indisponible.' }));
         if (!result.ok) {
-          await i.reply({ content: result.message, ephemeral: true }).catch(() => {});
+          await replyPartnerNoticeOnce(i, result.message);
           return;
         }
         const payload = await self.partnersPayload(i.guild, member, []).catch(() => null);

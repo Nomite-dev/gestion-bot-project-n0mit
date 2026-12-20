@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { neutralizeMassMentions } from '../../../packages/victor-hugo-partners/src/index';
-import { buttonRow, createPanelCard, panelPayload, selectRow, type PanelButtonInput, type PanelPayload } from './panel-kit';
+import { buttonRow, channelSelectRow, createPanelCard, panelPayload, selectRow, type PanelButtonInput, type PanelPayload } from './panel-kit';
+import { normalizePartnerChannelSettings, type PartnerChannelSettings } from './partners-channels';
 import { routePrefixMessage } from './prefix-router';
 
 export const NEUTRAL_PARTNER_PREVIEW =
@@ -70,6 +71,7 @@ export interface PartnersPanelInput {
   guildName?: string;
   args: string[];
   memberCanManage: boolean;
+  settings?: PartnerChannelSettings | null;
 }
 
 export type PartnersPanelPayload = PanelPayload;
@@ -210,6 +212,12 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   const fields: PanelFieldLike[] = [];
   const description = 'Panneau de partenariat du serveur : consulte un code, vérifie le statut réel et modifie ta fiche ci-dessous.';
   let actionCode: string | null = null;
+  const channels = normalizePartnerChannelSettings(input.settings ?? null);
+  fields.push(
+    { name: 'Salon annonces', value: channels.salon_annonces ? '<#' + channels.salon_annonces + '>' : 'Non configuré', inline: true },
+    { name: 'Salon staff', value: channels.salon_staff ? '<#' + channels.salon_staff + '>' : 'Non configuré', inline: true },
+    { name: 'Mention annonce', value: channels.mention === 'none' ? 'Aucune' : channels.mention === 'here' ? '@here' : '@everyone', inline: true },
+  );
 
   if (!configured) {
     fields.push({ name: 'Statut', value: 'Service non configuré (clé API absente).', inline: true });
@@ -295,6 +303,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
     });
   }
   buttons.push(
+    { id: 'partenariat:modifier', label: 'Modifier la fiche', emoji: '✏️', style: 'secondary', disabled: !configured || !input.memberCanManage },
     { id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' },
     { id: 'partenariat:liste', label: 'Partenariats', emoji: '📋', style: 'secondary' },
     { id: 'partenariat:apercu', label: 'Aperçu', emoji: '👁️', style: 'secondary' },
@@ -320,7 +329,22 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
       fields,
       footer: 'n0mit GestionBot -Ext · partenariats',
     }),
-    [selectRow({ id: 'partenariat:action', placeholder: 'Choisir une action', options: actionOptions }), buttonRow(buttons)],
+    [
+      channelSelectRow({ id: 'partenariat:salon:annonces', placeholder: 'Salon des annonces', minValues: 0, maxValues: 1, disabled: !input.memberCanManage }),
+      channelSelectRow({ id: 'partenariat:salon:staff', placeholder: 'Salon du staff', minValues: 0, maxValues: 1, disabled: !input.memberCanManage }),
+      selectRow({
+        id: 'partenariat:mention',
+        placeholder: 'Mention des annonces',
+        disabled: !input.memberCanManage,
+        options: [
+          { value: 'none', label: 'Aucune mention', description: 'Publier sans mention', emoji: '🔕', default: channels.mention === 'none' },
+          { value: 'here', label: 'Mention @here', description: 'Prévenir les membres en ligne', emoji: '📣', default: channels.mention === 'here' },
+          { value: 'everyone', label: 'Mention @everyone', description: 'Prévenir tout le serveur', emoji: '📢', default: channels.mention === 'everyone' },
+        ],
+      }),
+      selectRow({ id: 'partenariat:action', placeholder: 'Choisir une action', options: actionOptions }),
+      buttonRow(buttons),
+    ],
   );
 }
 
