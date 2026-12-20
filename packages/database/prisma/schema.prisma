@@ -150,6 +150,46 @@ model Ticket {
   @@index([botId, guildId, status])
 }
 
+model AntiRaidIncident {
+  id            String   @id @default(cuid())
+  botId         String
+  guildId       String
+  kind          String   @default("raid")
+  severity      String?
+  status        String   @default("OPEN")
+  correlationId String?
+  startedAt     DateTime @default(now())
+  resolvedAt    DateTime?
+  metadata      Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  actions       AntiRaidAction[]
+
+  @@index([botId, guildId, status])
+  @@map("antiraid_incidents")
+}
+
+model AntiRaidAction {
+  id             String          @id @default(cuid())
+  incidentId     String
+  incident       AntiRaidIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  idempotencyKey String          @unique
+  kind           String
+  targetId       String?
+  status         String          @default("PENDING")
+  attempts       Int             @default(0)
+  lastError      String?
+  startedAt      DateTime?
+  appliedAt      DateTime?
+  metadata       Json?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([incidentId])
+  @@index([status])
+  @@map("antiraid_actions")
+}
+
 model Level {
   id        String   @id @default(cuid())
   botId     String
