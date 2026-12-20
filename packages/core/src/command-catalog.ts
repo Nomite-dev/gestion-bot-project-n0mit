@@ -106,9 +106,11 @@ const MODERATION_BITS = new Set<DiscordPermissionName>([
   'KickMembers', 'BanMembers', 'ManageMessages', 'ModerateMembers', 'ManageThreads', 'ViewAuditLog',
 ]);
 
-function normalizeBits(permission: bigint | string | null | undefined): bigint | null {
-  if (permission === null || permission === undefined || permission === '' || permission === 0 || permission === '0') return null;
+function normalizeBits(permission: bigint | string | number | null | undefined): bigint | null {
+  if (permission === null || permission === undefined || permission === '' || permission === 0) return null;
+  if (typeof permission === 'number') return permission === 0 ? null : BigInt(permission);
   if (typeof permission === 'bigint') return permission === 0n ? null : permission;
+  if (permission === '0') return null;
   try {
     const parsed = BigInt(permission);
     return parsed === 0n ? null : parsed;
