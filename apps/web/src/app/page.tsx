@@ -1,14 +1,399 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { summarizeCommandCatalog, type CommandCatalogEntry, type CommandPermissionLevel, type CommandStatus } from '@nomite/core';
+import { COMMAND_CATALOG_GENERATED_AT, COMMAND_CATALOG_SNAPSHOT } from '../lib/command-catalog-data';
+import { checkCounterAlignment, filterCommands, listCategories, listModules, moduleBreakdown } from '../lib/command-explorer';
+import { prettySafe } from '../lib/dashboard-format';
+import { normalizeManagerModules, type ModuleHealthView } from '../lib/module-health';
+import type { ManagerAction } from '../lib/manager-admin';
+
+const DASHBOARD_VERSION = '1.0.0';
+const PAGE_SIZE = 40;
+
+interface FetchState { loading: boolean; data: unknown; error: string | null }
+interface ModuleRow extends ModuleHealthView { commands: number; preview: number; planned: number; categories: string[]; source: 'live' | 'referentiel' }
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function textValue(value: unknown, fallback = '—'): string {
+  return typeof value === 'string' && value.trim() ? value : fallback;
+}
+
+async function getJson(url: string): Promise<FetchState> {
+  try {
+    const response = await fetch(url, { cache: 'no-store' });
+    const data: unknown = await response.json().catch(() => null);
+    return { loading: false, data, error: response.ok ? null : 'HTTP ' + response.status };
+  } catch (err) {
+    return { loading: false, data: null, error: err instanceof Error ? err.message : 'erreur réseau' };
+  }
+}
+
+function permissionLabel(level: CommandPermissionLevel): string {
+  return ({ member: 'Membre', moderator: 'Modérateur', admin: 'Administrateur', owner: 'Propriétaire', custom: 'Personnalisée' } as Record<CommandPermissionLevel, string>)[level];
+}
+
+function statusLabel(status: CommandStatus): string {
+  return ({ implemented: 'Implémentée', preview: 'Aperçu', planned: 'À venir' } as Record<CommandStatus, string>)[status];
+}
+
 export default function HomePage() {
+  const [managerHealth, setManagerHealth] = useState<FetchState>({ loading: true, data: null, error: null });
+  const [webHealth, setWebHealth] = useState<FetchState>({ loading: true, data: null, error: null });
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const [permission, setPermission] = useState<CommandPermissionLevel | ''>('');
+  const [moduleId, setModuleId] = useState('');
+  const [status, setStatus] = useState<CommandStatus | ''>('');
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<CommandCatalogEntry | null>(null);
+  const [adminKey, setAdminKey] = useState('');
+  const [adminAction, setAdminAction] = useState<ManagerAction>('bot.restart');
+  const [adminTarget, setAdminTarget] = useState('');
+  const [adminGuild, setAdminGuild] = useState('');
+  const [adminMetadata, setAdminMetadata] = useState('{}');
+  const [adminResult, setAdminResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [auditEntries, setAuditEntries] = useState<unknown[]>([]);
+  const [adminBusy, setAdminBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      const [manager, web] = await Promise.all([getJson('/api/manager/health'), getJson('/api/health')]);
+      if (!alive) return;
+      setManagerHealth(manager);
+      setWebHealth(web);
+    };
+    void load();
+    const timer = setInterval(() => { void load(); }, 30000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+
+  useEffect(() => { setPage(0); }, [query, category, permission, moduleId, status]);
+
+  const summary = useMemo(() => summarizeCommandCatalog(COMMAND_CATALOG_SNAPSHOT), []);
+  const alignment = useMemo(() => checkCounterAlignment(COMMAND_CATALOG_SNAPSHOT), []);
+  const categories = useMemo(() => listCategories(COMMAND_CATALOG_SNAPSHOT), []);
+  const modules = useMemo(() => listModules(COMMAND_CATALOG_SNAPSHOT), []);
+  const managerView = useMemo(() => normalizeManagerModules(managerHealth.data), [managerHealth.data]);
+  const managerBody = asRecord(managerHealth.data);
+  const managerOk = managerBody?.ok === true || managerBody?.connected === true;
+
+  const moduleRows = useMemo<ModuleRow[]>(() => {
+    const breakdown = moduleBreakdown(COMMAND_CATALOG_SNAPSHOT);
+    const byId = new Map(breakdown.map((item) => [item.id, item]));
+    if (managerView.modules.length) {
+      return managerView.modules.map((live) => {
+        const item = byId.get(live.id);
+        return { ...live, commands: item?.commands ?? 0, preview: item?.preview ?? 0, planned: item?.planned ?? 0, categories: item?.categories ?? [], source: 'live' as const };
+      });
+    }
+    return breakdown.map((item) => ({ id: item.id, cut: false, error: null, version: null, commands: item.commands, preview: item.preview, planned: item.planned, categories: item.categories, source: 'referentiel' as const }));
+  }, [managerView]);
+
+  const filtered = useMemo(() => filterCommands(COMMAND_CATALOG_SNAPSHOT, { text: query, category, permission, module: moduleId, status }), [query, category, permission, moduleId, status]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const visible = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+
+  const resetFilters = () => { setQuery(''); setCategory(''); setPermission(''); setModuleId(''); setStatus(''); setPage(0); };
+
+  const runAdminAction = async () => {
+    if (!adminKey.trim()) { setAdminResult({ ok: false, text: 'Renseigne la clé admin (elle reste uniquement dans cet onglet).' }); return; }
+    let metadata: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = adminMetadata.trim() ? JSON.parse(adminMetadata) : {};
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('objet JSON attendu');
+      metadata = parsed as Record<string, unknown>;
+    } catch (err) {
+      setAdminResult({ ok: false, text: 'Métadonnées JSON invalides : ' + (err instanceof Error ? err.message : String(err)) });
+      return;
+    }
+    setAdminBusy(true);
+    try {
+      const response = await fetch('/api/manager/actions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + adminKey.trim() },
+        body: JSON.stringify({ action: adminAction, target: adminTarget.trim() || null, guildId: adminGuild.trim() || null, metadata }),
+      });
+      const data: unknown = await response.json().catch(() => null);
+      setAdminResult({ ok: response.ok, text: prettySafe(data) });
+    } catch (err) {
+      setAdminResult({ ok: false, text: err instanceof Error ? err.message : 'erreur réseau' });
+    } finally { setAdminBusy(false); }
+  };
+
+  const loadAudit = async () => {
+    if (!adminKey.trim()) { setAdminResult({ ok: false, text: 'Renseigne la clé admin pour lire l’audit.' }); return; }
+    setAdminBusy(true);
+    try {
+      const response = await fetch('/api/manager/actions?limit=20', { headers: { authorization: 'Bearer ' + adminKey.trim() }, cache: 'no-store' });
+      const data: unknown = await response.json().catch(() => null);
+      const body = asRecord(data);
+      const entries = body && Array.isArray(body.entries) ? body.entries : [];
+      setAuditEntries(entries);
+      setAdminResult({ ok: response.ok, text: response.ok ? 'Audit chargé : ' + entries.length + ' entrée(s).' : prettySafe(data) });
+    } catch (err) {
+      setAdminResult({ ok: false, text: err instanceof Error ? err.message : 'erreur réseau' });
+    } finally { setAdminBusy(false); }
+  };
+
+  const css = `
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0b1020; color: #e6ecff; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+    .nm-app { max-width: 1440px; margin: 0 auto; padding: 24px; line-height: 1.45; }
+    .nm-header { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-start; margin-bottom: 22px; }
+    .nm-title { margin: 0; font-size: clamp(24px, 4vw, 36px); letter-spacing: -0.02em; }
+    .nm-sub { margin: 6px 0 0; color: #9fb0d8; }
+    .nm-badges { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .nm-badge { border: 1px solid #2b3b68; background: #121a35; color: #c8d6ff; border-radius: 999px; padding: 5px 10px; font-size: 12px; white-space: nowrap; }
+    .nm-badge.ok { border-color: #1f6b4a; background: #0d2a20; color: #8cf0bd; }
+    .nm-badge.warn { border-color: #7a5a12; background: #2a200b; color: #ffd57a; }
+    .nm-badge.err { border-color: #7d2835; background: #2b1118; color: #ff9fb0; }
+    .nm-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .nm-card { background: #111830; border: 1px solid #22315d; border-radius: 14px; padding: 14px; min-width: 0; }
+    .nm-card .k { color: #93a4ce; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+    .nm-card .v { font-size: 26px; font-weight: 700; margin-top: 4px; }
+    .nm-section { background: #0f1630; border: 1px solid #22315d; border-radius: 16px; padding: 16px; margin-bottom: 18px; min-width: 0; }
+    .nm-section h2 { margin: 0 0 10px; font-size: 18px; }
+    .nm-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 16px; align-items: start; }
+    .nm-kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px dashed #22315d; }
+    .nm-kv:last-child { border-bottom: 0; }
+    .nm-kv span { color: #9fb0d8; }
+    .nm-mono, code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .nm-pre { background: #090e1e; border: 1px solid #22315d; border-radius: 10px; padding: 10px; overflow: auto; max-height: 260px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+    .nm-table-wrap { overflow-x: auto; max-width: 100%; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #22315d; vertical-align: top; overflow-wrap: anywhere; }
+    th { color: #93a4ce; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    tr.click { cursor: pointer; }
+    tr.click:hover, tr.selected { background: #172346; }
+    .nm-toolbar { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    input, select, textarea, button { background: #0b1227; color: #e6ecff; border: 1px solid #2b3b68; border-radius: 9px; padding: 9px 10px; font: inherit; min-width: 0; }
+    input:focus, select:focus, textarea:focus, button:focus { outline: 2px solid #4d7cff; outline-offset: 1px; }
+    button { cursor: pointer; background: #2447a8; border-color: #3d68e0; font-weight: 600; }
+    button.secondary { background: #172346; border-color: #2b3b68; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .nm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .nm-pager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; color: #9fb0d8; }
+    .nm-detail { position: sticky; top: 14px; }
+    .nm-detail h3 { margin: 0 0 6px; font-size: 20px; overflow-wrap: anywhere; }
+    .nm-chip { display: inline-block; border: 1px solid #2b3b68; border-radius: 999px; padding: 3px 8px; margin: 0 6px 6px 0; font-size: 12px; color: #c8d6ff; }
+    .nm-list { display: flex; flex-direction: column; gap: 10px; }
+    .nm-desc { color: #c8d6ff; margin: 8px 0; overflow-wrap: anywhere; }
+    .nm-admin-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); gap: 14px; }
+    .nm-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; color: #b8c7ec; font-size: 13px; }
+    .nm-note { color: #9fb0d8; font-size: 12px; margin: 6px 0 0; }
+    .nm-footer { color: #7f91bd; font-size: 12px; margin-top: 16px; }
+    @media (max-width: 980px) { .nm-grid2, .nm-admin-grid { grid-template-columns: 1fr; } .nm-detail { position: static; } .nm-toolbar { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 620px) { .nm-app { padding: 14px; } .nm-toolbar { grid-template-columns: 1fr; } .nm-badges { justify-content: flex-start; } }
+  `;
+
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: 32, lineHeight: 1.5 }}>
-      <h1>Nomite Web</h1>
-      <p>Console web et contrat API du bot Discord Nomite.</p>
-      <ul>
-        <li><code>GET /api/health</code> — santé de l’application</li>
-        <li><code>GET /api/oauth/start</code> — démarrage OAuth2 avec PKCE</li>
-        <li><code>GET /api/oauth/callback</code> — retour OAuth2 et échange du code</li>
-        <li><code>GET /api/manager/health</code> — santé du manager bot</li>
-      </ul>
+    <main className="nm-app">
+      <style>{css}</style>
+
+      <header className="nm-header">
+        <div>
+          <h1 className="nm-title">Nomite · tableau de bord</h1>
+          <p className="nm-sub">Commandes, santé des modules et administration protégée par audit.</p>
+        </div>
+        <div className="nm-badges">
+          <span className="nm-badge">Panel v{DASHBOARD_VERSION}</span>
+          <span className="nm-badge">Référentiel v1.0.0</span>
+          <span className="nm-badge">Capture {COMMAND_CATALOG_GENERATED_AT}</span>
+          <span className={'nm-badge ' + (managerOk ? 'ok' : managerHealth.loading ? '' : 'err')}>{managerHealth.loading ? 'Manager …' : managerOk ? 'Manager opérationnel' : 'Manager dégradé'}</span>
+          <span className={'nm-badge ' + (alignment.aligned ? 'ok' : 'err')}>{alignment.aligned ? 'Compteurs alignés' : 'Compteurs à vérifier'}</span>
+        </div>
+      </header>
+
+      <section className="nm-cards" aria-label="Compteurs du référentiel">
+        <div className="nm-card"><div className="k">Commandes</div><div className="v">{summary.total}</div></div>
+        <div className="nm-card"><div className="k">Slash</div><div className="v">{summary.slash}</div></div>
+        <div className="nm-card"><div className="k">Implémentées</div><div className="v">{summary.byStatus.implemented}</div></div>
+        <div className="nm-card"><div className="k">Aperçu</div><div className="v">{summary.byStatus.preview}</div></div>
+        <div className="nm-card"><div className="k">À venir</div><div className="v">{summary.byStatus.planned}</div></div>
+        <div className="nm-card"><div className="k">Modules</div><div className="v">{moduleRows.length}</div></div>
+      </section>
+
+      <section className="nm-section" aria-label="Santé et modules">
+        <h2>Santé & modules</h2>
+        <div className="nm-grid2">
+          <div>
+            <div className="nm-kv"><span>Manager</span><strong>{managerHealth.loading ? '…' : textValue(managerBody?.state, managerOk ? 'ok' : 'injoignable')}</strong></div>
+            <div className="nm-kv"><span>Version manager</span><strong>{textValue(managerBody?.version)}</strong></div>
+            <div className="nm-kv"><span>Serveurs</span><strong>{textValue(managerBody?.guilds)}</strong></div>
+            <div className="nm-kv"><span>Ping</span><strong>{typeof managerBody?.pingMs === 'number' ? managerBody.pingMs + ' ms' : '—'}</strong></div>
+            <div className="nm-kv"><span>Modules coupés</span><strong>{managerView.cutCount}</strong></div>
+            <div className="nm-kv"><span>Dernier heartbeat</span><strong className="nm-mono">{managerView.heartbeat ?? '—'}</strong></div>
+            <div className="nm-kv"><span>API web</span><strong>{webHealth.loading ? '…' : webHealth.error ? webHealth.error : textValue(asRecord(webHealth.data)?.status, 'ok')}</strong></div>
+            {managerView.errors.length > 0 && <div className="nm-list" style={{ marginTop: 10 }}>{managerView.errors.map((item, index) => <div key={index} className="nm-badge err">{item}</div>)}</div>}
+          </div>
+          <div>
+            <div className="nm-table-wrap">
+              <table>
+                <thead><tr><th>Module</th><th>Cmd</th><th>Aperçu</th><th>À venir</th><th>État</th></tr></thead>
+                <tbody>
+                  {moduleRows.map((mod) => (
+                    <tr key={mod.id}>
+                      <td className="nm-mono">{mod.id}{mod.version ? ' · v' + mod.version : ''}<div className="nm-note">{mod.categories.slice(0, 3).join(', ')}{mod.categories.length > 3 ? '…' : ''}</div></td>
+                      <td>{mod.commands}</td><td>{mod.preview}</td><td>{mod.planned}</td>
+                      <td>{mod.error ? <span className="nm-badge err">{mod.error}</span> : mod.cut ? <span className="nm-badge warn">coupé</span> : <span className="nm-badge ok">{mod.source === 'live' ? 'actif · cut:false' : 'référencé'}</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="nm-note">Les modules sans état live détaillé sont affichés depuis le référentiel unique ; la colonne État reflète cut:false et les erreurs dès que le manager les expose.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="nm-section" aria-label="Explorateur de commandes">
+        <h2>Catalogue des commandes</h2>
+        <div className="nm-toolbar">
+          <input aria-label="Recherche multi-critères" placeholder="Rechercher : nom, alias, description, option…" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <select aria-label="Filtrer par catégorie" value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option value="">Toutes catégories</option>
+            {categories.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+          <select aria-label="Filtrer par permission" value={permission} onChange={(event) => setPermission(event.target.value as CommandPermissionLevel | '')}>
+            <option value="">Toutes permissions</option>
+            <option value="member">Membre ({summary.byPermission.member})</option>
+            <option value="moderator">Modérateur ({summary.byPermission.moderator})</option>
+            <option value="admin">Administrateur ({summary.byPermission.admin})</option>
+            <option value="owner">Propriétaire ({summary.byPermission.owner})</option>
+          </select>
+          <select aria-label="Filtrer par module" value={moduleId} onChange={(event) => setModuleId(event.target.value)}>
+            <option value="">Tous modules</option>
+            {modules.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+          <select aria-label="Filtrer par statut" value={status} onChange={(event) => setStatus(event.target.value as CommandStatus | '')}>
+            <option value="">Tous statuts</option>
+            <option value="implemented">Implémentée</option>
+            <option value="preview">Aperçu</option>
+            <option value="planned">À venir</option>
+          </select>
+        </div>
+        <div className="nm-actions" style={{ marginBottom: 12 }}>
+          <span className="nm-badge">{filtered.length} résultat(s)</span>
+          <span className="nm-badge">Page {safePage + 1}/{pageCount}</span>
+          <button className="secondary" type="button" onClick={resetFilters}>Réinitialiser les filtres</button>
+        </div>
+
+        <div className="nm-grid2">
+          <div style={{ minWidth: 0 }}>
+            <div className="nm-table-wrap">
+              <table>
+                <thead><tr><th>Commande</th><th>Catégorie</th><th>Permission</th><th>Module</th><th>Statut</th></tr></thead>
+                <tbody>
+                  {visible.map((entry) => (
+                    <tr key={entry.name} className={'click' + (selected?.name === entry.name ? ' selected' : '')} onClick={() => setSelected(entry)}>
+                      <td><strong className="nm-mono">/{entry.name}</strong><div className="nm-note">{entry.description}</div></td>
+                      <td>{entry.category}</td>
+                      <td>{permissionLabel(entry.permissionLevel)}</td>
+                      <td className="nm-mono">{entry.module}</td>
+                      <td><span className={'nm-badge ' + (entry.status === 'implemented' ? 'ok' : entry.status === 'preview' ? 'warn' : '')}>{statusLabel(entry.status)}</span></td>
+                    </tr>
+                  ))}
+                  {visible.length === 0 && <tr><td colSpan={5}>Aucune commande ne correspond à ces critères.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <div className="nm-pager">
+              <span>{filtered.length} commande(s) filtrée(s) sur {summary.total}</span>
+              <div className="nm-actions">
+                <button className="secondary" type="button" disabled={safePage <= 0} onClick={() => setPage(Math.max(0, safePage - 1))}>← Précédent</button>
+                <button className="secondary" type="button" disabled={safePage >= pageCount - 1} onClick={() => setPage(Math.min(pageCount - 1, safePage + 1))}>Suivant →</button>
+              </div>
+            </div>
+          </div>
+
+          <aside className="nm-card nm-detail" aria-label="Fiche détaillée de la commande">
+            {selected ? (
+              <div>
+                <h3 className="nm-mono">/{selected.name}</h3>
+                <div>
+                  <span className="nm-chip">{selected.category}</span>
+                  <span className="nm-chip">{permissionLabel(selected.permissionLevel)} · {selected.permissionLabel}</span>
+                  <span className="nm-chip">{statusLabel(selected.status)}</span>
+                  <span className="nm-chip nm-mono">{selected.module}</span>
+                  <span className="nm-chip">slash {selected.slash ? 'oui' : 'non'}</span>
+                </div>
+                <p className="nm-desc">{selected.description}</p>
+                <div className="nm-kv"><span>Usage</span><code>{selected.usage}</code></div>
+                <div className="nm-kv"><span>Alias</span><span className="nm-mono">{selected.aliases.length ? selected.aliases.join(', ') : 'aucun'}</span></div>
+                <div className="nm-kv"><span>Bits permission</span><span className="nm-mono">{selected.permissionBits ?? '—'}</span></div>
+                <h4 style={{ marginBottom: 4 }}>Options</h4>
+                {selected.options.length ? (
+                  <div className="nm-list">
+                    {selected.options.map((option) => (
+                      <div key={option.name} className="nm-card" style={{ padding: 9 }}>
+                        <strong className="nm-mono">{option.name}</strong> <span className="nm-badge">{option.type ?? 'option'}</span> <span className="nm-badge">{option.required ? 'obligatoire' : 'facultatif'}</span>
+                        <div className="nm-note">{option.description ?? '—'}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : <p className="nm-note">Aucune option : commande directe.</p>}
+              </div>
+            ) : (
+              <div>
+                <h3>Fiche commande</h3>
+                <p className="nm-note">Sélectionne une ligne pour afficher catégorie, module, permission, statut, alias, usage et options. Aucun panneau ne se superpose à la liste.</p>
+              </div>
+            )}
+          </aside>
+        </div>
+      </section>
+
+      <section className="nm-section" aria-label="Administration protégée">
+        <h2>Administration protégée</h2>
+        <p className="nm-note">La clé admin n’est jamais stockée ni affichée : elle est envoyée uniquement dans l’en-tête Authorization de cette requête. Les sorties sont masquées avant affichage.</p>
+        <div className="nm-admin-grid">
+          <div>
+            <label className="nm-field">Clé admin (Bearer)
+              <input type="password" autoComplete="off" spellCheck={false} value={adminKey} onChange={(event) => setAdminKey(event.target.value)} placeholder="Saisir la clé admin…" />
+            </label>
+            <label className="nm-field">Action
+              <select value={adminAction} onChange={(event) => setAdminAction(event.target.value as ManagerAction)}>
+                <option value="bot.restart">bot.restart</option>
+                <option value="bot.stop">bot.stop</option>
+                <option value="module.toggle">module.toggle</option>
+                <option value="guild.config.update">guild.config.update</option>
+                <option value="key.revoke">key.revoke</option>
+              </select>
+            </label>
+            <div className="nm-admin-grid" style={{ gap: 10 }}>
+              <label className="nm-field">Cible
+                <input value={adminTarget} onChange={(event) => setAdminTarget(event.target.value)} placeholder="module, bot ou clé" />
+              </label>
+              <label className="nm-field">Serveur (guildId)
+                <input value={adminGuild} onChange={(event) => setAdminGuild(event.target.value)} placeholder="optionnel" />
+              </label>
+            </div>
+            <label className="nm-field">Métadonnées JSON
+              <textarea rows={4} value={adminMetadata} onChange={(event) => setAdminMetadata(event.target.value)} spellCheck={false} />
+            </label>
+            <div className="nm-actions">
+              <button type="button" disabled={adminBusy || !adminKey.trim()} onClick={() => { void runAdminAction(); }}>{adminBusy ? 'Traitement…' : 'Exécuter l’action'}</button>
+              <button className="secondary" type="button" disabled={adminBusy || !adminKey.trim()} onClick={() => { void loadAudit(); }}>Lire l’audit</button>
+            </div>
+            {adminResult && <pre className={'nm-pre ' + (adminResult.ok ? '' : 'nm-badge err')} style={{ marginTop: 10 }}>{adminResult.text}</pre>}
+          </div>
+          <div>
+            <h4 style={{ marginTop: 0 }}>Dernières entrées d’audit</h4>
+            {auditEntries.length ? auditEntries.map((entry, index) => <pre key={index} className="nm-pre">{prettySafe(entry)}</pre>) : <p className="nm-note">Aucune entrée chargée. Utilise « Lire l’audit » avec une clé disposant de audit.read.</p>}
+          </div>
+        </div>
+      </section>
+
+      <footer className="nm-footer">
+        APIs : <code>/api/health</code> · <code>/api/manager/health</code> · <code>/api/manager/actions</code> · <code>/api/manager/live</code> · <code>/api/oauth/start</code> · <code>/api/oauth/callback</code>
+      </footer>
     </main>
   );
 }
