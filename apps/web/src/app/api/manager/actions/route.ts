@@ -2,14 +2,19 @@ import { jsonResponse } from '../../../../lib/http';
 import {
   createManagerAdminStore,
   listManagerAudit,
-  parseManagerAdminKeys,
   performManagerAdminAction,
   type ManagerAction,
 } from '../../../../lib/manager-admin';
+import { readManagerAdminConfig } from '../../../../lib/env';
 
 export const dynamic = 'force-dynamic';
 
-const store = createManagerAdminStore({ keys: parseManagerAdminKeys(process.env.MANAGER_ADMIN_KEYS_JSON) });
+const adminConfig = readManagerAdminConfig(process.env);
+const store = adminConfig.ok ? createManagerAdminStore({ keys: adminConfig.keys }) : null;
+
+function notConfigured(): Response {
+  return jsonResponse({ ok: false, error: 'panel_non_configure', details: adminConfig.errors }, 503);
+}
 
 function bearer(request: Request): string {
   const header = request.headers.get('authorization') ?? '';
@@ -18,6 +23,7 @@ function bearer(request: Request): string {
 }
 
 export async function GET(request: Request): Promise<Response> {
+  if (!store) return notConfigured();
   const url = new URL(request.url);
   const limit = Number(url.searchParams.get('limit') ?? '50');
   const result = listManagerAudit(store, bearer(request), limit);
@@ -26,6 +32,7 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  if (!store) return notConfigured();
   let payload: unknown;
   try {
     payload = await request.json();

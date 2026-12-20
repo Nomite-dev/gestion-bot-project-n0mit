@@ -1,6 +1,7 @@
 import { fetchManagerHealth } from '../../../../lib/manager-client';
 import { jsonResponse } from '../../../../lib/http';
 import { MANAGER_HTTP_RATE_LIMIT, ManagerRateLimiter } from '../../../../lib/manager-live';
+import { readManagerClientConfig } from '../../../../lib/env';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,8 +22,11 @@ export async function GET(request: Request): Promise<Response> {
       { 'retry-after': String(Math.max(1, Math.ceil(limited.retryAfterMs / 1000))) },
     );
   }
-  const baseUrl = process.env.MANAGER_URL?.trim() || 'http://localhost:3100';
-  const result = await fetchManagerHealth(baseUrl, process.env.MANAGER_API_KEY);
+  const cfg = readManagerClientConfig(process.env);
+  if (!cfg.ok || !cfg.config) {
+    return jsonResponse({ ok: false, error: 'panel_non_configure', details: cfg.errors }, 503);
+  }
+  const result = await fetchManagerHealth(cfg.config.baseUrl, cfg.config.apiKey);
   return new Response(JSON.stringify(result), {
     status: result.ok ? 200 : 502,
     headers: {
