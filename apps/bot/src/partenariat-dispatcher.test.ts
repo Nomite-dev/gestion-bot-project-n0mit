@@ -60,9 +60,13 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     expect(raw).toContain('Ouvert aux demandes');
     expect(raw).not.toMatch(/Reglement/i);
     expect(raw).not.toContain('Règlement de');
-    const ids = payload!.components[0]!.toJSON().components.map((c) => (c as { custom_id?: string }).custom_id);
+    const rows = payload!.components.map((row) => (row.toJSON() as any).components);
+    const ids = rows.flatMap((components) => components.map((c: any) => c.custom_id));
     expect(ids).toContain('partenariat:demander:VH-8HHWMJ');
     expect(ids).toContain('partenariat:apercu');
+    const actionMenu = rows.flat().find((c: any) => c.custom_id === 'partenariat:action');
+    expect(actionMenu.options.every((o: any) => typeof o.description === 'string' && o.description.length > 0)).toBe(true);
+    expect(actionMenu.options.some((o: any) => o.value === 'demander:VH-8HHWMJ')).toBe(true);
     expect(await dispatchPartnersPrefixMessage(runtime, '?reglement', '?', { guildId: 'g1', memberCanManage: true })).toBeNull();
   });
 
@@ -79,7 +83,11 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     const raw = JSON.stringify(embed);
     expect(raw).toContain(NEUTRAL_PARTNER_PREVIEW);
     expect(raw).not.toMatch(/victor hugo|g\.s\.|reglement/i);
-    expect(payload.components[0]!.toJSON().components.length).toBe(4);
+    const rows = payload.components.map((row) => (row.toJSON() as any).components);
+    const buttonRow = rows.find((components) => components.some((c: any) => c.custom_id === 'partenariat:apercu'))!;
+    expect(buttonRow).toHaveLength(4);
+    const actionMenu = rows.flat().find((c: any) => c.custom_id === 'partenariat:action');
+    expect(actionMenu.options.every((o: any) => typeof o.description === 'string' && o.description.length > 0)).toBe(true);
   });
 
   it('gère un service non configuré et un code invalide de façon neutre', async () => {
