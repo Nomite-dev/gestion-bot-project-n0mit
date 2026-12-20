@@ -49,6 +49,13 @@ jobs:
       - name: Tests
         run: npm test
 
+      - name: Build du panel web (garde-fou de configuration)
+        run: npm run build --workspace @nomite/web
+        env:
+          MANAGER_URL: http://localhost:3100
+          MANAGER_API_KEY: ci-placeholder-manager-key
+          MANAGER_ADMIN_KEYS_JSON: '[]'
+
       - name: Migrations sur une base vide
         run: npm run db:deploy
 

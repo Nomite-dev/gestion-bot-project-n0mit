@@ -2,14 +2,19 @@ import { jsonResponse } from '../../../../lib/http';
 import {
   createManagerAdminStore,
   listManagerAudit,
-  parseManagerAdminKeys,
   performManagerAdminAction,
   type ManagerAction,
 } from '../../../../lib/manager-admin';
+import { readManagerAdminConfig } from '../../../../lib/env';
 
 export const dynamic = 'force-dynamic';
 
-const store = createManagerAdminStore({ keys: parseManagerAdminKeys(process.env.MANAGER_ADMIN_KEYS_JSON) });
+const adminConfig = readManagerAdminConfig(process.env);
+const store = adminConfig.ok ? createManagerAdminStore({ keys: adminConfig.keys }) : null;
+
+function notConfigured(): Response {
+  return jsonResponse({ ok: false, error: 'panel_non_configure', details: adminConfig.errors }, 503);
+}
 
 function bearer(request: Request): string {
   const header = request.headers.get('authorization') ?? '';
@@ -18,14 +23,16 @@ function bearer(request: Request): string {
 }
 
 export async function GET(request: Request): Promise<Response> {
+  if (!store) return notConfigured();
   const url = new URL(request.url);
   const limit = Number(url.searchParams.get('limit') ?? '50');
   const result = listManagerAudit(store, bearer(request), limit);
-  if (!result.ok) return jsonResponse({ ok: false, error: result.error, reason: result.reason }, result.status);
-  return jsonResponse({ ok: true, entries: result.entries }, 200);
+  if ('entries' in result) return jsonResponse({ ok: true, entries: result.entries }, 200);
+  return jsonResponse({ ok: false, error: result.error, reason: result.reason }, result.status);
 }
 
 export async function POST(request: Request): Promise<Response> {
+  if (!store) return notConfigured();
   let payload: unknown;
   try {
     payload = await request.json();
@@ -48,8 +55,8 @@ export async function POST(request: Request): Promise<Response> {
     guildId: typeof body.guildId === 'string' ? body.guildId : null,
     metadata,
   });
-  if (!result.ok) {
-    return jsonResponse({ ok: false, error: result.error, reason: result.reason, missing: result.missing }, result.status);
+  if ('entry' in result) {
+    return jsonResponse({ ok: true, entry: result.entry, line: result.line, result: result.result }, 200);
   }
-  return jsonResponse({ ok: true, entry: result.entry, line: result.line, result: result.result }, 200);
+  return jsonResponse({ ok: false, error: result.error, reason: result.reason, missing: result.missing }, result.status);
 }

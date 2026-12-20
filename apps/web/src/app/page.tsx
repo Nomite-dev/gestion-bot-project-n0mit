@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { summarizeCommandCatalog, type CommandCatalogEntry, type CommandPermissionLevel, type CommandStatus } from '@nomite/core';
+import { summarizeCommandCatalog, type CommandCatalogEntry, type CommandPermissionLevel, type CommandStatus } from '../../../../packages/core/src/command-catalog';
 import { COMMAND_CATALOG_GENERATED_AT, COMMAND_CATALOG_SNAPSHOT } from '../lib/command-catalog-data';
 import { checkCounterAlignment, filterCommands, listCategories, listModules, moduleBreakdown } from '../lib/command-explorer';
 import { prettySafe } from '../lib/dashboard-format';

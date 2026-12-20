@@ -24,8 +24,8 @@ export async function GET(req: Request): Promise<Response> {
   if (!config) return json({ error: 'oauth_non_configure' }, 503);
   try {
     const result = await exchangeCodeForToken(config, { code, codeVerifier: verifier });
-    if (!result.ok) return json({ error: result.error }, 502);
-    return json({ ok: true, connected: true, token: result.token }, 200);
+    if ('token' in result) return json({ ok: true, connected: true, token: result.token }, 200);
+    return json({ error: result.error }, 502);
   } catch (err) {
     return json({ error: 'echange_oauth_impossible', detail: err instanceof Error ? err.message : String(err) }, 502);
   }

@@ -26,12 +26,12 @@ function sessionFor(request: Request, role: 'bot' | 'dashboard'): ManagerLiveSes
 }
 
 function toResponse(result: ManagerLiveSessionResult): Response {
-  if (!result.ok) {
-    const headers: Record<string, string> = {};
-    if (result.retryAfterMs !== undefined) headers['retry-after'] = String(Math.max(1, Math.ceil(result.retryAfterMs / 1000)));
-    return jsonResponse({ ok: false, error: result.error, retryAfterMs: result.retryAfterMs }, result.status, headers);
+  if ('message' in result) {
+    return jsonResponse({ ok: true, message: result.message }, 200);
   }
-  return jsonResponse({ ok: true, message: result.message }, 200);
+  const headers: Record<string, string> = {};
+  if (result.retryAfterMs !== undefined) headers['retry-after'] = String(Math.max(1, Math.ceil(result.retryAfterMs / 1000)));
+  return jsonResponse({ ok: false, error: result.error, retryAfterMs: result.retryAfterMs }, result.status, headers);
 }
 
 export async function GET(): Promise<Response> {
