@@ -164,7 +164,7 @@ const SHELL = (title: string, body: string, script = '') => '<!doctype html><htm
   + '<link rel="stylesheet" href="/app.css"></head><body>' + body
   + (script ? '<script src="/app.js"></script>' : '') + '</body></html>';
 
-const LOGIN = '<div class="login"><div class="card"><h1>Nomite</h1>'
+const LOGIN = '<div class="login"><div class="card"><h1>n0mit GestionBot -Ext</h1>'
   + '<p class="sub">Choisis un nom de session et colle la cle d administration (ADMIN_TOKEN).</p>'
   + '<form id="f"><input id="k" type="password" placeholder="Cle administrateur" autocomplete="current-password">'
   + '<div class="row"><button class="primary" type="submit">Entrer</button></div><div class="err" id="e"></div></form>'
@@ -244,7 +244,7 @@ export function startServer(opts: ServerOptions) {
     if (path === '/app.css') return send(res, 200, APP_CSS, 'text/css; charset=utf-8');
     if (path === '/app.js') return send(res, 200, APP_JS, 'application/javascript; charset=utf-8');
 
-    if (path === '/login') return send(res, 200, SHELL('Nomite', LOGIN), 'text/html; charset=utf-8');
+    if (path === '/login') return send(res, 200, SHELL('n0mit GestionBot -Ext', LOGIN), 'text/html; charset=utf-8');
 
     if (path === '/api/login' && req.method === 'POST') {
       const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() || 'inconnu';
@@ -273,7 +273,7 @@ export function startServer(opts: ServerOptions) {
 
     try {
       if ((path === '/' || path.startsWith('/bot/')) && req.method === 'GET') {
-        return send(res, 200, SHELL('Nomite', DASH, 'app.js'), 'text/html; charset=utf-8');
+        return send(res, 200, SHELL('n0mit GestionBot -Ext', DASH, 'app.js'), 'text/html; charset=utf-8');
       }
       if (path === '/api/state') return send(res, 200, await state());
 

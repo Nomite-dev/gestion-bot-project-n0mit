@@ -202,7 +202,7 @@ export default function HomePage() {
 
       <header className="nm-header">
         <div>
-          <h1 className="nm-title">Nomite · tableau de bord</h1>
+          <h1 className="nm-title">n0mit GestionBot -Ext · tableau de bord</h1>
           <p className="nm-sub">Commandes, santé des modules et administration protégée par audit.</p>
         </div>
         <div className="nm-badges">

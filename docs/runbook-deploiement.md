@@ -1,4 +1,4 @@
-# Runbook de déploiement et rollback — Nomite
+# Runbook de déploiement et rollback — n0mit GestionBot -Ext
 
 ## Avant chaque déploiement
 1. Vérifier la CI verte : typecheck, Vitest, migrations Prisma et démarrage à blanc.

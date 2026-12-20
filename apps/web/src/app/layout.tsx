@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
 export const metadata: Metadata = {
-  title: 'Nomite Web',
-  description: 'Console et API du bot Discord Nomite',
+  title: 'n0mit GestionBot -Ext',
+  description: 'Console et API du bot Discord n0mit GestionBot -Ext',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

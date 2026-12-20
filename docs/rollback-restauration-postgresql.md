@@ -1,6 +1,6 @@
 # Rollback applicatif et restauration PostgreSQL (V1)
 
-Ce document décrit la procédure de retour arrière en cas d'incident après un déploiement Nomite. Il ne contient aucun secret : utiliser les variables d'environnement du service, jamais une valeur recopiée dans le dépôt ou dans un journal.
+Ce document décrit la procédure de retour arrière en cas d'incident après un déploiement n0mit GestionBot -Ext. Il ne contient aucun secret : utiliser les variables d'environnement du service, jamais une valeur recopiée dans le dépôt ou dans un journal.
 
 ## 1. Rollback du code (avant de toucher à la base)
 

@@ -157,16 +157,55 @@ model SanctionNote {
 }
 
 model Ticket {
-  id        String   @id @default(cuid())
-  botId     String
-  guildId   String
-  channelId String
-  userId    String
-  subject   String   @default("")
-  status    String   @default("open")
-  createdAt DateTime @default(now())
+  id             String        @id @default(cuid())
+  botId          String
+  guildId        String
+  channelId      String
+  userId         String
+  subject        String        @default("")
+  status         String        @default("open")
+  activeKey      String?       @unique
+  idempotencyKey String?       @unique
+  formId         String?
+  form           TicketForm?   @relation(fields: [formId], references: [id], onDelete: SetNull)
+  formData       Json?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @default(now()) @updatedAt
+  closedAt       DateTime?
+  events         TicketEvent[]
 
   @@index([botId, guildId, status])
+  @@index([botId, guildId, userId])
+}
+
+model TicketForm {
+  id          String   @id @default(cuid())
+  botId       String
+  guildId     String
+  name        String
+  description String   @default("")
+  fields      Json
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+  tickets     Ticket[]
+
+  @@unique([botId, guildId, name])
+  @@index([botId, guildId, enabled])
+  @@map("ticket_forms")
+}
+
+model TicketEvent {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  type      String
+  actorId   String?
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+  @@map("ticket_events")
 }
 
 model AntiRaidIncident {
