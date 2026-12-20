@@ -7,7 +7,6 @@ import { checkCounterAlignment, filterCommands, listCategories, listModules, mod
 import { prettySafe } from '../lib/dashboard-format';
 import { normalizeManagerModules, type ModuleHealthView } from '../lib/module-health';
 import type { ManagerAction } from '../lib/manager-admin';
-import { describeHttpError, extractConfigIssues, parseAdminMetadata, parseAuditEntries } from '../lib/panel-state';
 
 const DASHBOARD_VERSION = '1.0.0';
 const PAGE_SIZE = 40;
@@ -27,7 +26,7 @@ async function getJson(url: string): Promise<FetchState> {
   try {
     const response = await fetch(url, { cache: 'no-store' });
     const data: unknown = await response.json().catch(() => null);
-    return { loading: false, data, error: response.ok ? null : describeHttpError(response.status, data) };
+    return { loading: false, data, error: response.ok ? null : 'HTTP ' + response.status };
   } catch (err) {
     return { loading: false, data: null, error: err instanceof Error ? err.message : 'erreur réseau' };
   }
@@ -104,12 +103,15 @@ export default function HomePage() {
 
   const runAdminAction = async () => {
     if (!adminKey.trim()) { setAdminResult({ ok: false, text: 'Renseigne la clé admin (elle reste uniquement dans cet onglet).' }); return; }
-    const parsedMetadata = parseAdminMetadata(adminMetadata);
-    if (!parsedMetadata.ok) {
-      setAdminResult({ ok: false, text: parsedMetadata.error });
+    let metadata: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = adminMetadata.trim() ? JSON.parse(adminMetadata) : {};
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('objet JSON attendu');
+      metadata = parsed as Record<string, unknown>;
+    } catch (err) {
+      setAdminResult({ ok: false, text: 'Métadonnées JSON invalides : ' + (err instanceof Error ? err.message : String(err)) });
       return;
     }
-    const metadata = parsedMetadata.metadata;
     setAdminBusy(true);
     try {
       const response = await fetch('/api/manager/actions', {
@@ -118,7 +120,7 @@ export default function HomePage() {
         body: JSON.stringify({ action: adminAction, target: adminTarget.trim() || null, guildId: adminGuild.trim() || null, metadata }),
       });
       const data: unknown = await response.json().catch(() => null);
-      setAdminResult({ ok: response.ok, text: response.ok ? prettySafe(data) : describeHttpError(response.status, data) });
+      setAdminResult({ ok: response.ok, text: prettySafe(data) });
     } catch (err) {
       setAdminResult({ ok: false, text: err instanceof Error ? err.message : 'erreur réseau' });
     } finally { setAdminBusy(false); }
@@ -130,9 +132,10 @@ export default function HomePage() {
     try {
       const response = await fetch('/api/manager/actions?limit=20', { headers: { authorization: 'Bearer ' + adminKey.trim() }, cache: 'no-store' });
       const data: unknown = await response.json().catch(() => null);
-      const entries = parseAuditEntries(data);
+      const body = asRecord(data);
+      const entries = body && Array.isArray(body.entries) ? body.entries : [];
       setAuditEntries(entries);
-      setAdminResult({ ok: response.ok, text: response.ok ? 'Audit chargé : ' + entries.length + ' entrée(s).' : describeHttpError(response.status, data) });
+      setAdminResult({ ok: response.ok, text: response.ok ? 'Audit chargé : ' + entries.length + ' entrée(s).' : prettySafe(data) });
     } catch (err) {
       setAdminResult({ ok: false, text: err instanceof Error ? err.message : 'erreur réseau' });
     } finally { setAdminBusy(false); }
@@ -227,9 +230,7 @@ export default function HomePage() {
             <div className="nm-kv"><span>Ping</span><strong>{typeof managerBody?.pingMs === 'number' ? managerBody.pingMs + ' ms' : '—'}</strong></div>
             <div className="nm-kv"><span>Modules coupés</span><strong>{managerView.cutCount}</strong></div>
             <div className="nm-kv"><span>Dernier heartbeat</span><strong className="nm-mono">{managerView.heartbeat ?? '—'}</strong></div>
-            <div className="nm-kv"><span>API web</span><strong>{webHealth.loading ? '…' : webHealth.error ? webHealth.error : asRecord(webHealth.data)?.ready === false ? 'config incomplète' : textValue(asRecord(webHealth.data)?.status, 'ok')}</strong></div>
-            {webHealth.error && <div className="nm-list" style={{ marginTop: 10 }}><div className="nm-badge err">{webHealth.error}</div></div>}
-            {extractConfigIssues(webHealth.data).length > 0 && <div className="nm-list" style={{ marginTop: 10 }}>{extractConfigIssues(webHealth.data).map((item, index) => <div key={index} className="nm-badge warn">{item}</div>)}</div>}
+            <div className="nm-kv"><span>API web</span><strong>{webHealth.loading ? '…' : webHealth.error ? webHealth.error : textValue(asRecord(webHealth.data)?.status, 'ok')}</strong></div>
             {managerView.errors.length > 0 && <div className="nm-list" style={{ marginTop: 10 }}>{managerView.errors.map((item, index) => <div key={index} className="nm-badge err">{item}</div>)}</div>}
           </div>
           <div>
