@@ -7,10 +7,13 @@ describe('V1.1-14 — observabilité et alertes sans fuite de secrets', () => {
       token: 'abc', nested: { apiKey: 'secret', url: 'postgresql://user:motdepasse@host/db' },
       message: 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload',
       github: 'ghp_abcdefgh12345678',
+      partner: 'vhp_partner12345678',
     });
     expect(JSON.stringify(redacted)).not.toContain('motdepasse');
     expect(JSON.stringify(redacted)).not.toContain('eyJhbGci');
     expect(JSON.stringify(redacted)).not.toContain('ghp_abcdef');
+    expect(JSON.stringify(redacted)).not.toContain('vhp_partner');
+    expect(sanitizeErrorText(new Error('refus vhp_partner12345678'))).not.toContain('vhp_partner');
     expect(JSON.stringify(redacted)).toContain('[REDACTED]');
     expect(sanitizeErrorText(new Error('échec postgres://a:secret@b/db'))).not.toContain('secret');
   });

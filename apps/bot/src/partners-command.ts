@@ -123,8 +123,8 @@ export function normalizePartnerCodeInput(raw: unknown): string | null {
 /** Masque toute clé ou jeton qui aurait pu se glisser dans un message d'erreur. */
 export function scrubPartnerSecrets(raw: unknown): string {
   return String(raw ?? '')
-    .replace(/vhp_[A-Za-z0-9._-]{4,}/g, 'vhp_••••••••')
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [masqué]');
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [masqué]')
+    .replace(/vhp_[A-Za-z0-9._-]{4,}/g, 'vhp_••••••••');
 }
 
 function readApiError(error: unknown): ApiErrorInfo {

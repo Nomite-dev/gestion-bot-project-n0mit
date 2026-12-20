@@ -1,6 +1,6 @@
 # Rollback applicatif et restauration PostgreSQL (V1)
 
-Ce document décrit la procédure de retour arrière en cas d'incident après un déploiement n0mit GestionBot -Ext. Il ne contient aucun secret : utiliser les variables d'environnement du service, jamais une valeur recopiée dans le dépôt ou dans un journal.
+Ce document décrit la procédure de retour arrière en cas d'incident après un déploiement n0mit GestionBot -Ext. Il ne contient aucun secret : utiliser les variables d'environnement du service, jamais une valeur recopiée dans le dépôt ou dans un journal. Le masquage strict V2-36 s'applique aussi pendant un rollback ou une restauration : `VH_PARTNER_KEY` doit rester absente des sorties, erreurs et journaux (au mieux `vhp_••••••••` ou `[REDACTED]`). 
 
 ## 1. Rollback du code (avant de toucher à la base)
 
@@ -58,7 +58,7 @@ Neon propose la restauration ponctuelle (Point-in-Time Recovery) via la console 
 
 1. Redémarrer le service (Render redéploie au changement de variable).
 2. Attendre `/health` 200 `ok:true` (503 `starting` avant).
-3. Vérifier les journaux Render : aucune trace de token de bot, de clé API, ni de secret en clair.
+3. Vérifier les journaux Render : aucune trace de token de bot, de clé API, ni de secret en clair. Contrôle ciblé : `vhp_|Bearer|Authorization` ne doit ressortir que sous forme de masque (`vhp_••••••••`, `Bearer [masqué]`, `Bearer [REDACTED]`), jamais une clé ou un jeton complet.
 4. Consigner l'incident : heure, commit, sauvegarde restaurée, contrôle effectué.
 
 ## 6. Contrôles automatiques V1 associés
@@ -66,6 +66,7 @@ Neon propose la restauration ponctuelle (Point-in-Time Recovery) via la console 
 - `v1-health-http.integration.test.ts` : 503 pendant le démarrage, 503 `degraded`, 200 seulement quand la reprise est terminée.
 - `slash-sync.idempotence.test.ts` : `planSlashSync` stable sur 100 recalculs, aucune commande perdue ou dupliquée.
 - `v1-secrets.test.ts` : aucune valeur de clé ou d'identifiant d'URL recopiée dans les erreurs, le rapport de configuration ou les messages d'action.
+- `packages/core/src/observability.test.ts` et `apps/bot/src/v236-partner-masking.test.ts` : toute clé `vhp_…` est masquée dans la rédaction core, les erreurs HTTP, le snapshot panneau, le `lastError` du runtime et les messages partenariats ; `Bearer` est remplacé par `Bearer [masqué]` ou `Bearer [REDACTED]`.
 
 
 ## 7. Checklist post-déploiement (courte)
@@ -73,5 +74,5 @@ Neon propose la restauration ponctuelle (Point-in-Time Recovery) via la console 
 - [ ] `GET /health` répond HTTP 200 avec `ok:true`, `status:"ok"`, `starting:false` et les modules attendus.
 - [ ] `prisma migrate status` : aucune migration en attente ; sauvegarde `pg_dump` chiffrée et lisible conservée hors serveur.
 - [ ] `GET /api/health` / `/api/manager/health` / `/api/manager/state` répondent 200 et les données de lecture sont cohérentes.
-- [ ] Journaux contrôlés : aucun `vhp_`, aucun `Bearer`, aucun token ni clé API en clair ; le panneau n’affiche au mieux que `vhp_••••••••` / `[REDACTED]`.
+- [ ] Journaux contrôlés (`vhp_|Bearer|Authorization`) : aucun secret en clair ; seuls les masques `vhp_••••••••`, `Bearer [masqué]` ou `[REDACTED]` sont tolérés, dans les journaux comme dans le panneau et les erreurs.
 - [ ] Incident consigné (heure, commit, sauvegarde restaurée, contrôles effectués).
