@@ -10,7 +10,7 @@ import { startServer } from './http';
 import { moduleHealth } from './diagnostics';
 import { computeHealthState } from './health-policy';
 import { VERSION } from './changelog';
-import { createPrismaAutomationIdempotencyStore } from '@nomite/automations';
+import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@nomite/automations';
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
 import { createDiscordAutomationGateway } from './automation-discord';
 
@@ -50,6 +50,13 @@ async function resumeBots() {
 }
 
 async function main() {
+  const seedPresets = String(process.env.AUTOMATIONS_SEED_PRESETS ?? '').trim().toLowerCase();
+  if (seedPresets === '1' || seedPresets === 'true' || seedPresets === 'oui') {
+    const seedPack = String(process.env.AUTOMATIONS_SEED_PRESET_PACK ?? '').trim();
+    const seed = await seedAutomationPresets({ botId: 'discord', ...(seedPack ? { packId: seedPack } : {}) });
+    logger.info('Presets automatisations', { created: seed.created, existing: seed.existing, failed: seed.failed, unavailable: seed.unavailable });
+    if (seed.created > 0) await automationCenter.runtime.refreshDefinitions();
+  }
   startServer({
     port: env.HEALTH_PORT,
     adminToken: env.ADMIN_TOKEN,

@@ -16,6 +16,7 @@ import { addTempRole } from './temproles';
 import { activeFlagsFromSettings, formatLogGuide } from './log-guide';
 import { inferTone, uxColor, type UxTone } from '@nomite/core';
 import { maskLicenceKey } from './licence-admin';
+import { formatServerHealthForCommand, type ServerHealthSummary } from './server-summary';
 
 export interface EmbedSpec {
   title: string;
@@ -38,6 +39,8 @@ export interface Ctx {
   guildCount: number;
   uptimeSec: number;
   pingMs: number;
+  /** Synthese /health calculee cote bot pour les commandes de diagnostic. */
+  health?: ServerHealthSummary;
 }
 
 export interface CmdOption {
@@ -96,7 +99,7 @@ export const COMMANDS: Command[] = [
     alias: ['latence'],
     category: CAT.util,
     description: 'Vérifie que le bot répond et affiche la latence.',
-    run: async (ctx) => ({ title: 'Pong', description: 'Latence : ' + ctx.pingMs + ' ms' }),
+    run: async (ctx) => ({ title: 'Pong', description: 'Latence : ' + ctx.pingMs + ' ms', ...(ctx.health ? { fields: formatServerHealthForCommand(ctx.health).fields.slice(0, 5) } : {}) }),
   },
   {
     name: 'infos',
@@ -245,14 +248,16 @@ export const COMMANDS: Command[] = [
     category: CAT.owner,
     description: 'Statistiques du service et de la licence.',
     owner: true,
-    run: async (ctx) => ({
-      title: 'Statistiques',
-      fields: [
+    run: async (ctx) => {
+      const fields: Array<{ name: string; value: string; inline?: boolean }> = [
         { name: 'Serveurs', value: String(ctx.guildCount), inline: true },
         { name: 'Latence', value: ctx.pingMs + ' ms', inline: true },
         { name: 'Plan', value: ctx.plan, inline: true },
-      ],
-    }),
+      ];
+      if (!ctx.health) return { title: 'Statistiques', fields };
+      const health = formatServerHealthForCommand(ctx.health);
+      return { title: 'Statistiques', description: health.description, fields: [...fields, ...health.fields], footer: health.footer };
+    },
   },
 
   {
