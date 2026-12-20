@@ -1,4 +1,6 @@
-# Audit des commandes
+# Audit des commandes (historique)
+
+> Mise à jour : le référentiel de référence est désormais `docs/referentiel-commandes.md` et le module `packages/core/src/command-catalog.ts` — 437 commandes au 20/12/2026. Les tableaux ci-dessous conservent l’audit d’exécution historique de 436 entrées.
 
 Chaque commande a été exécutée avec un faux contexte, avec et sans arguments (outil : `tools/audit-commandes.cjs`).
 
