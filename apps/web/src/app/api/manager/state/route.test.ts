@@ -38,8 +38,8 @@ describe('V2-13 — route Next /api/manager/state', () => {
     expect(text).not.toContain('NOMITE-ABCD-1234');
     const body = JSON.parse(text) as { ok: boolean; state: { bots: Array<{ licenceMasked: string; licenceState: { state: string } }> } };
     expect(body.ok).toBe(true);
-    expect(body.state.bots[0].licenceMasked).toBe('••••1234');
-    expect(body.state.bots[0].licenceState.state).toBe('ACTIVE');
+    expect(body.state.bots[0]!.licenceMasked).toBe('••••1234');
+    expect(body.state.bots[0]!.licenceState.state).toBe('ACTIVE');
     expect(fetchMock).toHaveBeenCalledWith(
       'https://manager.example.test/api/state',
       expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ 'x-admin-token': 'secret-manager-api-key' }) }),

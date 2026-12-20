@@ -18,20 +18,20 @@ describe('V2-13 — vue de pilotage licences', () => {
     expect(view.activeLicences).toBe(1);
     expect(view.suspendedLicences).toBe(1);
     expect(view.blockedLicences).toBe(2);
-    expect(view.bots[0].licenceMasked).toBe('••••1234');
-    expect(view.bots[1].licenceMasked).toBe('••••KEY9');
+    expect(view.bots[0]!.licenceMasked).toBe('••••1234');
+    expect(view.bots[1]!.licenceMasked).toBe('••••KEY9');
     expect(JSON.stringify(view)).not.toContain('NOMITE-ABCD-1234');
     expect(JSON.stringify(view)).not.toContain('SECRETKEY9');
-    expect(view.bots[1].licenceState).toMatchObject({ state: 'SUSPENDED', allowed: false, reason: 'impayé' });
-    expect(view.bots[2].licenceState.state).toBe('REVOKED');
+    expect(view.bots[1]!.licenceState).toMatchObject({ state: 'SUSPENDED', allowed: false, reason: 'impayé' });
+    expect(view.bots[2]!.licenceState.state).toBe('REVOKED');
   });
 
   it('conserve une vue déjà résumée par /api/manager/state sans perdre le masque', () => {
     const once = buildPilotageState({ total: 1, online: 1, bots: [{ id: 'b1', name: 'Alpha', plan: 'free', status: 'online', online: true, licence: 'NOMITE-ABCD-1234', licenceState: { state: 'ACTIVE', allowed: true } }] });
     const twice = buildPilotageState({ ok: true, statusCode: 200, state: once });
     expect(twice.available).toBe(true);
-    expect(twice.bots[0].licenceMasked).toBe('••••1234');
-    expect(twice.bots[0].licenceState.state).toBe('ACTIVE');
+    expect(twice.bots[0]!.licenceMasked).toBe('••••1234');
+    expect(twice.bots[0]!.licenceState.state).toBe('ACTIVE');
   });
 
   it('signale un état indisponible sans inventer de bot', () => {
@@ -58,8 +58,8 @@ describe('V2-13 — vue de pilotage automatisations', () => {
     expect(view.status).toMatchObject({ eventsReceived: 4, executed: 3, skipped: 1, failed: 0 });
     expect(view.status.lastEventAt).toBe('2026-12-20T14:59:00.000Z');
     expect(view.journal).toHaveLength(1);
-    expect(view.journal[0]).toMatchObject({ automationId: 'auto-1', status: 'ok', durationMs: 12 });
-    expect(view.journal[0].detail).not.toContain('secret123');
+    expect(view.journal[0]!).toMatchObject({ automationId: 'auto-1', status: 'ok', durationMs: 12 });
+    expect(view.journal[0]!.detail).not.toContain('secret123');
   });
 
   it('accepte aussi un snapshot direct et gère une réponse en erreur', () => {
