@@ -1,14 +1,6 @@
-import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  EmbedBuilder,
-  StringSelectMenuBuilder,
-  StringSelectMenuOptionBuilder,
-  type GuildMember,
-} from 'discord.js';
+import type { GuildMember } from 'discord.js';
 import { REGISTRY, type Command } from './commands';
-import { embedCharterColor } from './embed-charter';
+import { buttonRow, createPanelCard, paginate, paginationRow, panelPayload, selectRow, type PanelButtonInput } from './panel-kit';
 import { CATEGORIES } from './registry';
 import { commandVisibility } from '@nomite/core';
 
@@ -760,8 +752,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
   ]
 };
 
-const LIMIT = 3800;
-
 function visible(ctx: HelpContext): Command[] {
   return REGISTRY.all().filter((c) => {
     if (!ctx.enabledCategories.has(c.category)) return false;
@@ -799,48 +789,32 @@ export function helpCategories(ctx: HelpContext): string[] {
   return secondaryOf(all).length ? [...cats, 'secondaire'] : cats;
 }
 
-/** Une ligne compacte par commande, sans pagination. */
 function line(ctx: HelpContext, c: Command) {
   const desc = c.description.length > 72 ? c.description.slice(0, 72) + '…' : c.description;
   return '\u0060' + ctx.prefix + c.name + '\u0060 · ' + desc;
 }
 
-function pack(ctx: HelpContext, list: Command[]) {
-  const out: string[] = [];
-  let size = 0;
-  for (let i = 0; i < list.length; i++) {
-    const l = line(ctx, list[i]!);
-    if (size + l.length + 1 > LIMIT) {
-      out.push('… et **' + (list.length - i) + '** autres, affine avec le menu.');
-      break;
-    }
-    out.push(l);
-    size += l.length + 1;
-  }
-  return out.join('\n');
-}
-
-function buttons(extra: ButtonBuilder[] = []) {
-  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+function buttons(extra: PanelButtonInput[] = []) {
+  return buttonRow([
     ...extra,
-    new ButtonBuilder().setCustomId('aide:search').setLabel('Rechercher').setEmoji('🔎').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('aide:close').setLabel('Fermer').setEmoji('✖️').setStyle(ButtonStyle.Danger),
-  );
+    { id: 'aide:search', label: 'Rechercher', emoji: '🔎', style: 'secondary' },
+    { id: 'aide:close', label: 'Fermer', emoji: '✖️', style: 'danger' },
+  ]);
 }
 
 /** Menu unique : categories puis sous-familles, 25 entrees maximum. */
 function mainMenu(available: Array<{ value: string; label: string; description?: string; emoji?: string }>, chosen: string) {
-  return new StringSelectMenuBuilder()
-    .setCustomId('aide:cat')
-    .setPlaceholder('📂 Choisir une rubrique')
-    .addOptions(
-      available.slice(0, 25).map((o) => {
-        const opt = new StringSelectMenuOptionBuilder().setLabel(o.label.slice(0, 100)).setValue(o.value).setDefault(o.value === chosen);
-        if (o.emoji) opt.setEmoji(o.emoji);
-        if (o.description) opt.setDescription(o.description.slice(0, 100));
-        return opt;
-      }),
-    );
+  return selectRow({
+    id: 'aide:cat',
+    placeholder: '📂 Choisir une rubrique',
+    options: available.slice(0, 25).map((o) => ({
+      label: o.label,
+      value: o.value,
+      description: o.description,
+      emoji: o.emoji,
+      default: o.value === chosen,
+    })),
+  });
 }
 
 /** Menu : toutes les familles d abord, puis les sous-familles, dans la limite Discord de 25. */
@@ -867,16 +841,18 @@ function homePayload(ctx: HelpContext) {
     const n = primary.filter((x) => x.category === c).length;
     return (m ? m.emoji : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
   });
-  const embed = new EmbedBuilder()
-    .setColor(embedCharterColor('outils'))
-    .setTitle("📚 Centre d'aide · " + primary.length + ' commandes')
-    .setDescription(blocs.join('\n') + (secondary.length ? '\n\n🧰 **' + secondary.length + ' autres commandes** (convertisseurs, texte, calculs, jeux) sont repliées hors de l’affichage principal : choisis « Autres commandes » ou tape \u0060' + ctx.prefix + 'aide secondaire\u0060.' : '') + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.')
-    .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · plan ' + ctx.plan + ' · chaque commande existe aussi en slash' });
-  return { embeds: [embed], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, '')), buttons()] as any };
+  const description = blocs.join('\n') + (secondary.length ? '\n\n🧰 **' + secondary.length + ' autres commandes** (convertisseurs, texte, calculs, jeux) sont repliées hors de l’affichage principal : choisis « Autres commandes » ou tape \u0060' + ctx.prefix + 'aide secondaire\u0060.' : '') + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.';
+  const card = createPanelCard({
+    title: "📚 Centre d'aide · " + primary.length + ' commandes',
+    domain: 'outils',
+    description,
+    footer: 'Préfixe ' + ctx.prefix + ' · plan ' + ctx.plan + ' · chaque commande existe aussi en slash',
+  });
+  return panelPayload(card, [mainMenu(entries, ''), buttons()]);
 }
 
-/** Construit l aide : une seule page par rubrique, sans pagination. Les gadgets sont accessibles via « secondaire ». */
-export function buildHelp(ctx: HelpContext, category?: string, _page = 0) {
+/** Construit l aide : une page de 10 commandes, navigation Précédent/Suivant et rubriques. */
+export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   const allowed = visible(ctx);
   const primary = primaryOf(allowed);
   const secondary = secondaryOf(allowed);
@@ -893,34 +869,43 @@ export function buildHelp(ctx: HelpContext, category?: string, _page = 0) {
   let list = isSecondaryView ? secondary : allowed.filter((c) => c.category === chosen);
   if (group) list = list.filter((c) => group.names.includes(c.name));
 
+  const pageInfo = paginate(list, page, 10);
   const entries = entriesFor(primary, cats, secondary.length);
+  const pageSuffix = pageInfo.pages > 1 ? ' · page ' + (pageInfo.page + 1) + '/' + pageInfo.pages : '';
   const title = isSecondaryView
-    ? '🧰 Autres commandes · ' + list.length + ' commandes'
-    : labelOf(chosen) + (group ? ' · ' + group.emoji + ' ' + group.label : '') + ' · ' + list.length + ' commandes';
-  const hint = isSecondaryView && !list.length ? 'Aucune commande secondaire accessible.' : pack(ctx, list) || 'Aucune commande accessible ici.';
+    ? '🧰 Autres commandes · ' + list.length + ' commandes' + pageSuffix
+    : labelOf(chosen) + (group ? ' · ' + group.emoji + ' ' + group.label : '') + ' · ' + list.length + ' commandes' + pageSuffix;
+  const hint = isSecondaryView && !list.length
+    ? 'Aucune commande secondaire accessible.'
+    : pageInfo.items.map((c) => line(ctx, c)).join('\n') || 'Aucune commande accessible ici.';
+  const description = hint + (isSecondaryView ? '\n\nPrécise la famille : \u0060' + ctx.prefix + 'aide Outils\u0060 ou \u0060' + ctx.prefix + 'aide Jeux\u0060.' : '');
+  const card = createPanelCard({
+    title,
+    domain: 'outils',
+    description,
+    footer: 'Préfixe ' + ctx.prefix + ' · ' + primary.length + ' commandes principales · plan ' + ctx.plan + (pageInfo.pages > 1 ? ' · page ' + (pageInfo.page + 1) + '/' + pageInfo.pages : ''),
+  });
 
-  const embed = new EmbedBuilder()
-    .setColor(embedCharterColor('outils'))
-    .setTitle(title)
-    .setDescription(hint + (isSecondaryView ? '\n\nPrécise la famille : \u0060' + ctx.prefix + 'aide Outils\u0060 ou \u0060' + ctx.prefix + 'aide Jeux\u0060.' : ''))
-    .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · ' + primary.length + ' commandes principales · plan ' + ctx.plan });
-
-  const rows: any[] = [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, isSecondaryView ? 'secondaire' : chosen))];
+  const rows: any[] = [mainMenu(entries, isSecondaryView ? 'secondaire' : chosen)];
   if (groups.length) {
-    const subMenu = new StringSelectMenuBuilder()
-      .setCustomId('aide:sub')
-      .setPlaceholder('🗂️ ' + (metaOf(chosen)?.label ?? chosen) + ' : affiner')
-      .addOptions(
-        new StringSelectMenuOptionBuilder().setLabel('Tout afficher · ' + allowed.filter((x) => x.category === chosen).length).setValue(chosen + '~all').setEmoji('📂').setDefault(!group),
+    rows.push(selectRow({
+      id: 'aide:sub',
+      placeholder: '🗂️ ' + (metaOf(chosen)?.label ?? chosen) + ' : affiner',
+      options: [
+        { label: 'Tout afficher · ' + allowed.filter((x) => x.category === chosen).length, value: chosen + '~all', emoji: '📂', default: !group },
         ...groups.map((g) => {
           const gn = allowed.filter((x) => g.names.includes(x.name)).length;
-          return new StringSelectMenuOptionBuilder().setLabel(g.label + ' · ' + gn).setEmoji(g.emoji).setValue(chosen + '~' + g.id).setDefault(group?.id === g.id);
+          return { label: g.label + ' · ' + gn, emoji: g.emoji, value: chosen + '~' + g.id, default: group?.id === g.id, description: g.label + ' — ' + gn + ' commande(s)' };
         }),
-      );
-    rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(subMenu));
+      ],
+    }));
   }
-  rows.push(buttons([new ButtonBuilder().setCustomId('aide:home').setLabel('Accueil').setEmoji('🏠').setStyle(ButtonStyle.Secondary)]));
-  return { embeds: [embed], components: rows as any };
+  if (pageInfo.pages > 1) {
+    const viewKey = isSecondaryView ? 'secondaire' : chosen + (group ? '~' + group.id : '');
+    rows.push(paginationRow(pageInfo, (p) => 'aide:nav:' + viewKey + ':' + p, { first: 'Début', prev: 'Précédent', next: 'Suivant', last: 'Fin' }));
+  }
+  rows.push(buttons([{ id: 'aide:home', label: 'Accueil', emoji: '🏠', style: 'secondary' }]));
+  return panelPayload(card, rows);
 }
 
 /** Recherche texte dans l aide. */
@@ -929,10 +914,11 @@ export function searchHelp(ctx: HelpContext, query: string) {
   const allowed = visible(ctx);
   const haystack = (c: Command) => [c.name, c.description, ...(c.alias ?? []), ...(c.options ?? []).flatMap((o) => [o.name, o.description ?? ''])].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const hits = allowed.filter((c) => haystack(c).includes(q)).sort((a, b) => (commandVisibility(a) === commandVisibility(b) ? 0 : commandVisibility(a) === 'primary' ? -1 : 1));
-  const embed = new EmbedBuilder()
-    .setColor(embedCharterColor('outils'))
-    .setTitle('🔎 Recherche : ' + query.slice(0, 60))
-    .setDescription(hits.slice(0, 30).map((c) => '\u0060' + ctx.prefix + c.name + '\u0060 · ' + c.description).join('\n') || 'Aucun résultat.')
-    .setFooter({ text: hits.length + ' résultat(s)' });
-  return { embeds: [embed] };
+  const card = createPanelCard({
+    title: '🔎 Recherche : ' + query.slice(0, 60),
+    domain: 'outils',
+    description: hits.slice(0, 30).map((c) => '\u0060' + ctx.prefix + c.name + '\u0060 · ' + c.description).join('\n') || 'Aucun résultat.',
+    footer: hits.length + ' résultat(s)',
+  });
+  return panelPayload(card);
 }

@@ -1,0 +1,264 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
+} from 'discord.js';
+import { embedCharterColor, embedCharterTitle, type EmbedDomain } from './embed-charter';
+
+export interface PanelField {
+  name: string;
+  value: string;
+  inline?: boolean;
+}
+
+export interface PanelCardInput {
+  title: string;
+  description?: string;
+  fields?: PanelField[];
+  footer?: string;
+  domain?: EmbedDomain;
+  color?: number;
+}
+
+export interface PanelCard {
+  title: string;
+  description: string;
+  fields: PanelField[];
+  footer?: string;
+  domain: EmbedDomain;
+  color: number;
+}
+
+export interface PanelPayload {
+  embeds: EmbedBuilder[];
+  components: Array<ActionRowBuilder<any>>;
+}
+
+const THIRD_PARTY_SCHOOLS: RegExp[] = [
+  /\b(?:G\.?\s*S\.?|Groupe\s+Scolaire)\s+Victor\s+Hugo\b/giu,
+  /\bVictor\s+Hugo\b/giu,
+  /\b(?:Lycée|Collège|École|Ecole|Institut|Gymnase)\s+[A-ZÉÈÀÂÎÔÛÇ][\p{L}'’.-]+(?:\s+[A-ZÉÈÀÂÎÔÛÇ][\p{L}'’.-]+){0,4}\b/gu,
+];
+
+const TEST_PLACEHOLDER = /^test\s*:\s*test$/i;
+
+function clip(value: string, max: number): string {
+  if (value.length <= max) return value;
+  return value.slice(0, Math.max(0, max - 1)) + '…';
+}
+
+/** Retire une mention d’école tierce des textes générés par les panneaux. */
+export function whitelabelText(text: unknown, fallback = ''): string {
+  let out = String(text ?? '');
+  for (const pattern of THIRD_PARTY_SCHOOLS) out = out.replace(pattern, 'Serveur communautaire');
+  out = out.replace(/\btest\s*:\s*test\b/giu, '');
+  out = out.replace(/[ \t]+/g, ' ').replace(/\s+\n/g, '\n').trim();
+  return out || fallback;
+}
+
+export function containsThirdPartySchool(text: unknown): boolean {
+  const value = String(text ?? '');
+  return THIRD_PARTY_SCHOOLS.some((pattern) => {
+    pattern.lastIndex = 0;
+    return pattern.test(value);
+  });
+}
+
+/** Une option « test : test » ne doit jamais être affichée dans un panneau. */
+export function isPlaceholderTestData(...values: unknown[]): boolean {
+  return values.some((value) => TEST_PLACEHOLDER.test(String(value ?? '').trim()));
+}
+
+export function createPanelCard(input: PanelCardInput): PanelCard {
+  const domain = input.domain ?? 'general';
+  const rawTitle = whitelabelText(input.title) || 'Panneau';
+  const title = domain === 'general' ? rawTitle : embedCharterTitle(domain, rawTitle);
+  const description = clip(whitelabelText(input.description), 4096);
+  const fields = (input.fields ?? []).map((field) => ({
+    name: clip(whitelabelText(field.name, 'Information'), 256),
+    value: clip(whitelabelText(field.value) || '-', 1024),
+    ...(field.inline === undefined ? {} : { inline: field.inline }),
+  }));
+  const footer = input.footer ? clip(whitelabelText(input.footer), 2048) : undefined;
+  return {
+    title,
+    description,
+    fields,
+    ...(footer ? { footer } : {}),
+    domain,
+    color: input.color ?? embedCharterColor(domain),
+  };
+}
+
+export function renderPanelCard(card: PanelCard): EmbedBuilder {
+  const embed = new EmbedBuilder().setColor(card.color).setTitle(card.title).setTimestamp();
+  if (card.description) embed.setDescription(card.description);
+  if (card.fields.length) embed.addFields(card.fields);
+  if (card.footer) embed.setFooter({ text: card.footer });
+  return embed;
+}
+
+export function panelPayload(card: PanelCard, components: Array<ActionRowBuilder<any>> = []): PanelPayload {
+  return { embeds: [renderPanelCard(card)], components };
+}
+
+export interface PanelSelectOptionInput {
+  value: string;
+  label: string;
+  description?: string;
+  emoji?: string;
+  default?: boolean;
+  disabled?: boolean;
+}
+
+export interface PanelSelectInput {
+  id: string;
+  placeholder: string;
+  options: PanelSelectOptionInput[];
+  minValues?: number;
+  maxValues?: number;
+  disabled?: boolean;
+  includeTestPlaceholder?: boolean;
+}
+
+/** Sélecteur Discord avec descriptions, plafonné à 25 entrées et filtré des données de test. */
+export function createSelectMenu(input: PanelSelectInput): StringSelectMenuBuilder {
+  const options = input.options
+    .filter((option) => input.includeTestPlaceholder || !isPlaceholderTestData(option.label, option.value, option.description))
+    .slice(0, 25);
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(input.id)
+    .setPlaceholder(clip(whitelabelText(input.placeholder) || 'Choisir', 150));
+  if (input.minValues !== undefined) menu.setMinValues(input.minValues);
+  if (input.maxValues !== undefined) menu.setMaxValues(input.maxValues);
+  if (input.disabled) menu.setDisabled(true);
+  if (options.length) {
+    menu.addOptions(
+      options.map((option) => {
+        const built = new StringSelectMenuOptionBuilder()
+          .setLabel(clip(whitelabelText(option.label, 'Option'), 100))
+          .setValue(option.value)
+          .setDefault(Boolean(option.default));
+        if (option.description) built.setDescription(clip(whitelabelText(option.description), 100));
+        if (option.emoji) built.setEmoji(option.emoji);
+        return built;
+      }),
+    );
+  }
+  return menu;
+}
+
+export function selectRow(input: PanelSelectInput): ActionRowBuilder<StringSelectMenuBuilder> {
+  return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(createSelectMenu(input));
+}
+
+export type PanelButtonStyle = 'primary' | 'secondary' | 'success' | 'danger';
+
+export interface PanelButtonInput {
+  id?: string;
+  url?: string;
+  label: string;
+  emoji?: string;
+  style?: PanelButtonStyle;
+  disabled?: boolean;
+}
+
+function buttonStyle(style: PanelButtonStyle | undefined): ButtonStyle {
+  if (style === 'primary') return ButtonStyle.Primary;
+  if (style === 'success') return ButtonStyle.Success;
+  if (style === 'danger') return ButtonStyle.Danger;
+  return ButtonStyle.Secondary;
+}
+
+export function createButton(input: PanelButtonInput): ButtonBuilder {
+  const button = new ButtonBuilder();
+  if (input.url) button.setURL(input.url);
+  else button.setCustomId(String(input.id ?? '').slice(0, 100));
+  button.setLabel(clip(whitelabelText(input.label, 'Action'), 80));
+  if (input.emoji) button.setEmoji(input.emoji);
+  button.setStyle(buttonStyle(input.style));
+  if (input.disabled) button.setDisabled(true);
+  return button;
+}
+
+export function buttonRow(inputs: PanelButtonInput[]): ActionRowBuilder<ButtonBuilder> {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(...inputs.slice(0, 5).map(createButton));
+}
+
+/** Groupe les boutons par lignes de cinq au maximum. */
+export function buttonRows(inputs: PanelButtonInput[], perRow = 5): Array<ActionRowBuilder<ButtonBuilder>> {
+  const size = Math.max(1, Math.min(5, Math.floor(perRow)));
+  const rows: Array<ActionRowBuilder<ButtonBuilder>> = [];
+  for (let index = 0; index < inputs.length; index += size) {
+    rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(...inputs.slice(index, index + size).map(createButton)));
+  }
+  return rows;
+}
+
+export interface Page<T> {
+  items: T[];
+  page: number;
+  pages: number;
+  pageSize: number;
+  total: number;
+  start: number;
+  end: number;
+  hasPrev: boolean;
+  hasNext: boolean;
+}
+
+export function paginate<T>(items: T[], page = 0, pageSize = 10): Page<T> {
+  const size = Math.max(1, Math.floor(pageSize));
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const requested = Number.isFinite(page) ? Math.floor(page) : 0;
+  const current = Math.min(Math.max(0, requested), pages - 1);
+  const start = current * size;
+  const slice = items.slice(start, start + size);
+  return {
+    items: slice,
+    page: current,
+    pages,
+    pageSize: size,
+    total: items.length,
+    start,
+    end: start + slice.length,
+    hasPrev: current > 0,
+    hasNext: current < pages - 1,
+  };
+}
+
+export interface PaginationButtonOptions {
+  first?: string;
+  prev?: string;
+  next?: string;
+  last?: string;
+  pageLabel?: (page: number, pages: number) => string;
+}
+
+export function paginationButtons(
+  state: Pick<Page<unknown>, 'page' | 'pages' | 'hasPrev' | 'hasNext'>,
+  idForPage: (page: number) => string,
+  options: PaginationButtonOptions = {},
+): PanelButtonInput[] {
+  const page = Math.min(Math.max(0, state.page), Math.max(0, state.pages - 1));
+  const lastPage = Math.max(0, state.pages - 1);
+  const target = (value: number) => Math.min(Math.max(0, value), lastPage);
+  return [
+    { id: idForPage(0), label: options.first ?? 'Première page', emoji: '⏮️', style: 'secondary', disabled: page === 0 },
+    { id: idForPage(target(page - 1)), label: options.prev ?? 'Précédent', emoji: '◀️', style: 'secondary', disabled: !state.hasPrev },
+    { id: idForPage(page), label: options.pageLabel ? options.pageLabel(page + 1, state.pages) : 'Page ' + (page + 1) + '/' + state.pages, style: 'secondary', disabled: true },
+    { id: idForPage(target(page + 1)), label: options.next ?? 'Suivant', emoji: '▶️', style: 'secondary', disabled: !state.hasNext },
+    { id: idForPage(lastPage), label: options.last ?? 'Dernière page', emoji: '⏭️', style: 'secondary', disabled: page >= lastPage },
+  ];
+}
+
+export function paginationRow(
+  state: Pick<Page<unknown>, 'page' | 'pages' | 'hasPrev' | 'hasNext'>,
+  idForPage: (page: number) => string,
+  options: PaginationButtonOptions = {},
+): ActionRowBuilder<ButtonBuilder> {
+  return buttonRow(paginationButtons(state, idForPage, options));
+}

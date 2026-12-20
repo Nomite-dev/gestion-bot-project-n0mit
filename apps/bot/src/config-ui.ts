@@ -1,14 +1,9 @@
 import {
   ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
   ChannelSelectMenuBuilder,
-  EmbedBuilder,
   RoleSelectMenuBuilder,
-  StringSelectMenuBuilder,
-  StringSelectMenuOptionBuilder,
 } from 'discord.js';
-import { embedCharterColor } from './embed-charter';
+import { buttonRow, createPanelCard, panelPayload, selectRow, type PanelButtonInput } from './panel-kit';
 
 export interface AutomodRulesView {
   invites: boolean;
@@ -106,7 +101,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     lines.push('Préfixe actuel : **' + state.prefix + '**');
     lines.push('Il s’applique aux commandes et à leurs alias : ' + state.prefix + 'pic, ' + state.prefix + 'clear, ' + state.prefix + 'warn.');
     lines.push('Les commandes slash restent disponibles en parallèle.');
-    components.push(row(new ButtonBuilder().setCustomId('cfg:btn:prefix').setLabel('Changer le préfixe').setStyle(ButtonStyle.Primary)));
+    components.push(buttonRow([{ id: 'cfg:btn:prefix', label: 'Changer le préfixe', style: 'primary' }]));
   } else if (chosen.id === 'accueil') {
     lines.push('Salon d’accueil : ' + (state.welcomeChannelId ? '<#' + state.welcomeChannelId + '>' : '**non défini**'));
     lines.push('Autorole : ' + (state.autoRoleId ? '<@&' + state.autoRoleId + '>' : '**aucun**'));
@@ -116,7 +111,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:welcome').setPlaceholder('Salon d’accueil').setMinValues(0).setMaxValues(1)));
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Salon de journal').setMinValues(0).setMaxValues(1)));
     components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:role:auto').setPlaceholder('Rôle automatique à l’arrivée').setMinValues(0).setMaxValues(1)));
-    components.push(row(new ButtonBuilder().setCustomId('cfg:btn:welcometext').setLabel('Modifier le texte d’accueil').setStyle(ButtonStyle.Secondary)));
+    components.push(buttonRow([{ id: 'cfg:btn:welcometext', label: 'Modifier le texte d’accueil', style: 'secondary' }]));
   } else if (chosen.id === 'logs') {
     const lf = state.logFlags;
     lines.push('Salon de journal : ' + (state.logChannelId ? '<#' + state.logChannelId + '>' : '**non défini**'));
@@ -126,12 +121,12 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     lines.push((lf.salons ? '🟢' : '🔴') + '  Salons et rôles créés ou supprimés');
     lines.push((lf.moderation ? '🟢' : '🔴') + '  Sanctions et actions de modération');
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Choisir le salon de journal').setMinValues(0).setMaxValues(1)));
-    components.push(row(
-      new ButtonBuilder().setCustomId('cfg:lg:members').setLabel('Membres').setStyle(lf.members ? ButtonStyle.Primary : ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('cfg:lg:messages').setLabel('Messages').setStyle(lf.messages ? ButtonStyle.Primary : ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('cfg:lg:salons').setLabel('Salons').setStyle(lf.salons ? ButtonStyle.Primary : ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('cfg:lg:moderation').setLabel('Modération').setStyle(lf.moderation ? ButtonStyle.Primary : ButtonStyle.Secondary),
-    ));
+    components.push(buttonRow([
+      { id: 'cfg:lg:members', label: 'Membres', style: lf.members ? 'primary' : 'secondary' },
+      { id: 'cfg:lg:messages', label: 'Messages', style: lf.messages ? 'primary' : 'secondary' },
+      { id: 'cfg:lg:salons', label: 'Salons', style: lf.salons ? 'primary' : 'secondary' },
+      { id: 'cfg:lg:moderation', label: 'Modération', style: lf.moderation ? 'primary' : 'secondary' },
+    ]));
   } else if (chosen.id === 'automod') {
     const r = state.automodRules;
     lines.push('Automod : ' + (state.automod ? '**actif**' : '**coupé**'));
@@ -143,36 +138,35 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     lines.push('🛡️  Rôles exemptés : **' + r.exemptRoles.length + '**');
     lines.push('');
     lines.push('Le spam de six messages en cinq secondes reste filtré.');
-    components.push(row(
-      new ButtonBuilder().setCustomId('cfg:toggle:automod').setLabel(state.automod ? 'Couper l’automod' : 'Activer l’automod').setStyle(state.automod ? ButtonStyle.Danger : ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('cfg:am:invites').setLabel('Invitations').setStyle(r.invites ? ButtonStyle.Primary : ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('cfg:am:links').setLabel('Liens').setStyle(r.links ? ButtonStyle.Primary : ButtonStyle.Secondary),
-    ));
-    components.push(row(
-      new ButtonBuilder().setCustomId('cfg:am:mentions').setLabel('Seuil de mentions').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('cfg:am:words').setLabel('Mots interdits').setStyle(ButtonStyle.Secondary),
-    ));
+    components.push(buttonRow([
+      { id: 'cfg:toggle:automod', label: state.automod ? 'Couper l’automod' : 'Activer l’automod', style: state.automod ? 'danger' : 'success' },
+      { id: 'cfg:am:invites', label: 'Invitations', style: r.invites ? 'primary' : 'secondary' },
+      { id: 'cfg:am:links', label: 'Liens', style: r.links ? 'primary' : 'secondary' },
+    ]));
+    components.push(buttonRow([
+      { id: 'cfg:am:mentions', label: 'Seuil de mentions', style: 'secondary' },
+      { id: 'cfg:am:words', label: 'Mots interdits', style: 'secondary' },
+    ]));
     components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:am:exempt').setPlaceholder('Rôles exemptés').setMinValues(0).setMaxValues(5)));
   } else if (chosen.id === 'antiraid') {
     lines.push('Protection antiraid : ' + (state.antiraid.enabled ? '**active**' : '**coupée**'));
     lines.push('Seuil : **' + state.antiraid.joinsPerMinute + '** arrivées en une minute');
     lines.push('');
     lines.push('Au déclenchement : alerte dans le salon de journal et événement dans le panneau.');
-    components.push(row(
-      new ButtonBuilder().setCustomId('cfg:ar:toggle').setLabel(state.antiraid.enabled ? 'Couper l’antiraid' : 'Activer l’antiraid').setStyle(state.antiraid.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('cfg:ar:threshold').setLabel('Changer le seuil').setStyle(ButtonStyle.Secondary),
-    ));
+    components.push(buttonRow([
+      { id: 'cfg:ar:toggle', label: state.antiraid.enabled ? 'Couper l’antiraid' : 'Activer l’antiraid', style: state.antiraid.enabled ? 'danger' : 'success' },
+      { id: 'cfg:ar:threshold', label: 'Changer le seuil', style: 'secondary' },
+    ]));
   } else if (chosen.id === 'modules') {
     const list: Array<[string, string]> = [['accueil', 'Accueil'], ['journal', 'Journal'], ['niveaux', 'Niveaux'], ['tickets', 'Tickets']];
     lines.push('Chaque module se coupe et se rallume immédiatement, sans redémarrage.');
     lines.push('');
     for (const [key, label] of list) lines.push((state.modules[key] === false ? '🔴' : '🟢') + '  ' + label);
-    components.push(row(...list.map(([key, label]) =>
-      new ButtonBuilder()
-        .setCustomId('cfg:mod:' + key)
-        .setLabel((state.modules[key] === false ? 'Activer ' : 'Couper ') + label)
-        .setStyle(state.modules[key] === false ? ButtonStyle.Success : ButtonStyle.Secondary),
-    )));
+    components.push(buttonRow(list.map(([key, label]: [string, string]): PanelButtonInput => ({
+      id: 'cfg:mod:' + key,
+      label: (state.modules[key] === false ? 'Activer ' : 'Couper ') + label,
+      style: state.modules[key] === false ? 'success' : 'secondary',
+    }))));
   } else if (chosen.id === 'tickets') {
     lines.push('Tickets ouverts : **' + state.tickets + '**');
     lines.push('Catégorie des tickets : ' + (state.ticketCategoryId ? '<#' + state.ticketCategoryId + '>' : '**racine du serveur**'));
@@ -181,7 +175,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     if (!state.logChannelId) lines.push('');
     if (!state.logChannelId) lines.push('⚠️  Sans salon de journal, les transcriptions n’ont nulle part où aller.');
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:ticketcat').setPlaceholder('Catégorie où ranger les tickets').setMinValues(0).setMaxValues(1)));
-    components.push(row(new ButtonBuilder().setCustomId('cfg:btn:ticketpanel').setLabel('Publier le panneau de tickets ici').setStyle(ButtonStyle.Primary)));
+    components.push(buttonRow([{ id: 'cfg:btn:ticketpanel', label: 'Publier le panneau de tickets ici', style: 'primary' }]));
   } else if (chosen.id === 'tirages') {
     lines.push('Tirages en cours : **' + state.giveaways + '**');
     lines.push('Création : /giveaway durée prix gagnants. Clôture automatique à l’échéance.');
@@ -191,11 +185,11 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     lines.push('XP par message : **' + state.xp.min + ' à ' + state.xp.max + '**');
     lines.push('Un seul gain par minute et par membre, pour éviter le farm.');
     lines.push('/niveau pour son rang, /topniveau pour le classement.');
-    components.push(row(
-      new ButtonBuilder().setCustomId('cfg:nv:min').setLabel('Gain minimum').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('cfg:nv:max').setLabel('Gain maximum').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('cfg:mod:niveaux').setLabel(state.modules.niveaux ? 'Couper les niveaux' : 'Activer les niveaux').setStyle(state.modules.niveaux ? ButtonStyle.Danger : ButtonStyle.Success),
-    ));
+    components.push(buttonRow([
+      { id: 'cfg:nv:min', label: 'Gain minimum', style: 'secondary' },
+      { id: 'cfg:nv:max', label: 'Gain maximum', style: 'secondary' },
+      { id: 'cfg:mod:niveaux', label: state.modules.niveaux ? 'Couper les niveaux' : 'Activer les niveaux', style: state.modules.niveaux ? 'danger' : 'success' },
+    ]));
   } else {
     lines.push('Licence : **' + state.licence + '**');
     lines.push('Plan : **' + state.plan + '**');
@@ -206,25 +200,26 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     lines.push('Les modules se coupent dans la rubrique Modules.');
   }
 
-  const embed = new EmbedBuilder()
-    .setColor(embedCharterColor('administration'))
-    .setTitle(chosen.emoji + ' ' + chosen.label + ' · ' + state.botName)
-    .setDescription(lines.join('\n'))
-    .setFooter({ text: faits + '/' + checks.length + ' réglages en place · tout se règle ici, sans quitter Discord' });
+  const card = createPanelCard({
+    title: chosen.emoji + ' ' + chosen.label + ' · ' + state.botName,
+    domain: 'administration',
+    description: lines.join('\n'),
+    footer: faits + '/' + checks.length + ' réglages en place · tout se règle ici, sans quitter Discord',
+  });
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId('cfg:rubric')
-    .setPlaceholder('Ouvrir une rubrique')
-    .addOptions(
-      CONFIG_RUBRICS.map((r) => {
-        const marque = r.id === 'apercu' ? (faits === checks.length ? '✅' : '⚠️') : '';
-        return new StringSelectMenuOptionBuilder()
-          .setLabel(((marque ? marque + ' ' : '') + r.emoji + ' ' + r.label).slice(0, 100))
-          .setValue(r.id)
-          .setDescription(r.description.slice(0, 100))
-          .setDefault(r.id === chosen.id);
-      }),
-    );
+  const menu = selectRow({
+    id: 'cfg:rubric',
+    placeholder: 'Ouvrir une rubrique',
+    options: CONFIG_RUBRICS.map((r) => {
+      const marque = r.id === 'apercu' ? (faits === checks.length ? '✅' : '⚠️') : '';
+      return {
+        label: (marque ? marque + ' ' : '') + r.emoji + ' ' + r.label,
+        value: r.id,
+        description: r.description,
+        default: r.id === chosen.id,
+      };
+    }),
+  });
 
-  return { embeds: [embed], components: [row(menu), ...components] };
+  return panelPayload(card, [menu, ...components]);
 }

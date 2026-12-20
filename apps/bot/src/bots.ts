@@ -965,6 +965,33 @@ export class BotRunner {
         if (payload) await i.update(payload).catch(() => {});
         return;
       }
+      if (i.isStringSelectMenu() && i.customId === 'partenariat:action' && i.guild) {
+        const value = i.values[0] ?? '';
+        const member = (i.member as GuildMember | null) ?? null;
+        if (value === 'proposer') {
+          await i.showModal(buildPartnerRequestModal()).catch(() => {});
+          return;
+        }
+        if (value === 'liste') {
+          const payload = await buildPartnersLinksPanel(self.partnersRuntime, i.guild.id).catch(() => null);
+          if (payload) await i.update(payload).catch(() => {});
+          return;
+        }
+        if (value === 'apercu') {
+          await i.reply({ embeds: [toEmbed({ title: 'Aperçu neutre', domain: 'accueil', description: NEUTRAL_PARTNER_PREVIEW })], ephemeral: true }).catch(() => {});
+          return;
+        }
+        if (value.startsWith('demander:')) {
+          if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+            await i.reply({ content: 'Permission Gérer le serveur requise.', ephemeral: true }).catch(() => {});
+            return;
+          }
+          const result = await performPartnerRequest(self.partnersRuntime, i.guild.id, value.slice('demander:'.length), member.user.tag);
+          await i.reply({ content: result.message, ephemeral: true }).catch(() => {});
+          return;
+        }
+        return;
+      }
       if (i.isButton() && i.customId === 'cfg:btn:ticketpanel' && i.guild && i.channel && 'send' in i.channel) {
         const panel = {
           embeds: [new EmbedBuilder().setColor(embedCharterColor('tickets')).setTitle(embedCharterTitle('tickets', 'Assistance')).setDescription('Besoin d aide ? Ouvre un ticket prive.\nUn membre du staff te repondra dans le salon cree.')],

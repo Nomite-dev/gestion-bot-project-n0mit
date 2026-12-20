@@ -1,5 +1,5 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, type EmbedBuilder } from 'discord.js';
-import { toEmbed } from './commands';
+import { ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
+import { buttonRow, createPanelCard, panelPayload, selectRow, type PanelButtonInput, type PanelPayload } from './panel-kit';
 import { routePrefixMessage } from './prefix-router';
 
 export const NEUTRAL_PARTNER_PREVIEW =
@@ -48,10 +48,7 @@ export interface PartnersPanelInput {
   memberCanManage: boolean;
 }
 
-export interface PartnersPanelPayload {
-  embeds: EmbedBuilder[];
-  components: Array<ActionRowBuilder<ButtonBuilder>>;
-}
+export type PartnersPanelPayload = PanelPayload;
 
 export function normalizePartnerCodeInput(raw: unknown): string | null {
   const value = String(raw ?? '').trim().toUpperCase();
@@ -75,24 +72,6 @@ function safeError(error: unknown): string {
 
 function neutralFields(): Array<{ name: string; value: string; inline?: boolean }> {
   return [{ name: 'Aperçu neutre', value: NEUTRAL_PARTNER_PREVIEW }];
-}
-
-function panelEmbed(description: string, fields: Array<{ name: string; value: string; inline?: boolean }>): EmbedBuilder {
-  return toEmbed(
-    {
-      title: 'Partenariats inter-serveurs',
-      domain: 'accueil',
-      description,
-      fields,
-      footer: 'n0mit GestionBot -Ext · partenariats',
-    },
-    undefined,
-    'accueil',
-  );
-}
-
-function actionRow(buttons: ButtonBuilder[]): ActionRowBuilder<ButtonBuilder> {
-  return new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons);
 }
 
 export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, input: PartnersPanelInput): Promise<PartnersPanelPayload> {
@@ -148,36 +127,45 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   }
   fields.push(...neutralFields());
 
-  const buttons: ButtonBuilder[] = [];
+  const buttons: PanelButtonInput[] = [];
   if (requestedCode) {
-    buttons.push(
-      new ButtonBuilder()
-        .setCustomId('partenariat:demander:' + requestedCode)
-        .setLabel('Demander le partenariat')
-        .setEmoji('🤝')
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(!configured || !input.memberCanManage),
-    );
+    buttons.push({
+      id: 'partenariat:demander:' + requestedCode,
+      label: 'Demander le partenariat',
+      emoji: '🤝',
+      style: 'primary',
+      disabled: !configured || !input.memberCanManage,
+    });
   } else {
-    buttons.push(
-      new ButtonBuilder()
-        .setCustomId('partenariat:proposer')
-        .setLabel('Proposer un code')
-        .setEmoji('🤝')
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(!configured),
-    );
+    buttons.push({
+      id: 'partenariat:proposer',
+      label: 'Proposer un code',
+      emoji: '🤝',
+      style: 'primary',
+      disabled: !configured,
+    });
   }
   buttons.push(
-    new ButtonBuilder()
-      .setCustomId('partenariat:refresh' + (actionCode ? ':' + actionCode : ''))
-      .setLabel('Actualiser')
-      .setEmoji('🔄')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('partenariat:liste').setLabel('Voir les partenariats').setEmoji('📋').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('partenariat:apercu').setLabel('Aperçu neutre').setEmoji('👁️').setStyle(ButtonStyle.Secondary),
+    { id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' },
+    { id: 'partenariat:liste', label: 'Voir les partenariats', emoji: '📋', style: 'secondary' },
+    { id: 'partenariat:apercu', label: 'Aperçu neutre', emoji: '👁️', style: 'secondary' },
   );
-  return { embeds: [panelEmbed(description, fields)], components: [actionRow(buttons)] };
+  const actionOptions = [
+    { value: 'proposer', label: 'Proposer un code', description: 'Ouvrir le formulaire pour saisir un code partenaire', emoji: '🤝', disabled: !configured },
+    { value: 'liste', label: 'Voir les partenariats', description: 'Afficher les liens actifs et demandes en attente', emoji: '📋' },
+    { value: 'apercu', label: 'Aperçu neutre', description: 'Lire le message type sans marque tierce', emoji: '👁️' },
+    ...(requestedCode ? [{ value: 'demander:' + requestedCode, label: 'Demander pour ' + requestedCode, description: 'Envoyer une demande de partenariat', emoji: '✅', disabled: !configured || !input.memberCanManage }] : []),
+  ];
+  return panelPayload(
+    createPanelCard({
+      title: 'Partenariats inter-serveurs',
+      domain: 'accueil',
+      description,
+      fields,
+      footer: 'n0mit GestionBot -Ext · partenariats',
+    }),
+    [selectRow({ id: 'partenariat:action', placeholder: 'Choisir une action de partenariat', options: actionOptions }), buttonRow(buttons)],
+  );
 }
 
 export async function dispatchPartnersCommand(runtime: PartnersPanelRuntime | null, input: PartnersPanelInput): Promise<PartnersPanelPayload> {
@@ -209,18 +197,21 @@ export async function buildPartnersLinksPanel(runtime: PartnersPanelRuntime | nu
     { name: 'Demandes en attente', value: requestText },
     ...neutralFields(),
   ];
-  const embed = panelEmbed(configured ? 'Liste des liens actifs et des demandes en attente.' : 'Service non configuré (clé API absente).', fields);
-  const buttons = [
-    new ButtonBuilder().setCustomId('partenariat:refresh').setLabel('Retour').setEmoji('↩️').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('partenariat:liste').setLabel('Actualiser').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('partenariat:proposer')
-      .setLabel('Proposer un code')
-      .setEmoji('🤝')
-      .setStyle(ButtonStyle.Primary)
-      .setDisabled(!configured),
+  const buttons: PanelButtonInput[] = [
+    { id: 'partenariat:refresh', label: 'Retour', emoji: '↩️', style: 'secondary' },
+    { id: 'partenariat:liste', label: 'Actualiser', emoji: '🔄', style: 'secondary' },
+    { id: 'partenariat:proposer', label: 'Proposer un code', emoji: '🤝', style: 'primary', disabled: !configured },
   ];
-  return { embeds: [embed], components: [actionRow(buttons)] };
+  return panelPayload(
+    createPanelCard({
+      title: 'Partenariats inter-serveurs',
+      domain: 'accueil',
+      description: configured ? 'Liste des liens actifs et des demandes en attente.' : 'Service non configuré (clé API absente).',
+      fields,
+      footer: 'n0mit GestionBot -Ext · partenariats',
+    }),
+    [buttonRow(buttons)],
+  );
 }
 
 export function buildPartnerRequestModal(): ModalBuilder {
