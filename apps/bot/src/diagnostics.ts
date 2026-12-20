@@ -1,9 +1,9 @@
 import { prisma } from '@nomite/database';
 import type { BotRunner } from './bots';
 import { VERSION } from './changelog';
+import { visibleRuntimeModules } from './health-policy';
 
-/** Modules charges par un bot managed : doit rester aligne sur MODULES dans bots.ts. */
-export const RUNTIME_MODULES = ['accueil', 'journal', 'niveaux', 'tickets'] as const;
+export { RUNTIME_MODULES } from './health-policy';
 
 export interface ModuleHealth {
   id: string;
@@ -30,9 +30,11 @@ export async function moduleHealth(bots: BotRunner): Promise<ModuleHealth[]> {
     off = new Set(rows.map((r) => r.name));
   } catch { /* base indisponible : aucun module coupe */ }
 
-  const out: ModuleHealth[] = RUNTIME_MODULES.map((id) => ({ id, version, cut: off.has(id) }));
+  const loaded = bots.loadedModules();
+  const loadedIds = new Set(loaded.map((m) => m.id));
+  const out: ModuleHealth[] = visibleRuntimeModules(loadedIds).map((id) => ({ id, version, cut: off.has(id) }));
   const seen = new Set<string>(out.map((m) => m.id));
-  for (const m of bots.loadedModules()) {
+  for (const m of loaded) {
     if (seen.has(m.id)) continue;
     seen.add(m.id);
     out.push(m);

@@ -8,11 +8,14 @@ import { ModuleManager } from './manager';
 import { BotRunner } from './bots';
 import { startServer } from './http';
 import { moduleHealth } from './diagnostics';
+import { computeHealthState } from './health-policy';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
 const runner = new BotRunner(logger);
 let legacy: { client: Client; manager: ModuleManager } | null = null;
+/** 'starting' jusqu'a la fin de la reprise initiale des bots : /health ne dit jamais ok:true avant. */
+let startupPhase: 'starting' | 'ready' = 'starting';
 
 process.on('unhandledRejection', (err) => {
   logger.error('Promesse rejetee non geree', { error: String(err) });
@@ -45,9 +48,16 @@ async function main() {
     bots: runner,
     health: async () => {
       const managed = runner.list();
+      const readyManaged = managed.filter((b) => b.ready);
+      const legacyReady = Boolean(legacy && legacy.client.isReady());
+      const state = computeHealthState({
+        starting: startupPhase === 'starting',
+        expectedBots: managed.length + (legacy ? 1 : 0),
+        readyBots: readyManaged.length + (legacyReady ? 1 : 0),
+      });
       return {
-        ok: true,
-        guilds: managed.filter((b) => b.ready).reduce((n, b) => n + b.guilds, 0) + (legacy ? legacy.client.guilds.cache.size : 0),
+        ...state,
+        guilds: readyManaged.reduce((n, b) => n + b.guilds, 0) + (legacy ? legacy.client.guilds.cache.size : 0),
         pingMs: legacy
           ? Math.round(legacy.client.ws.ping)
           : managed.reduce((best, b) => Math.max(best, b.ready ? b.pingMs : 0), 0),
@@ -59,7 +69,9 @@ async function main() {
   logger.info('Service HTTP pret', { port: env.HEALTH_PORT });
 
   setTimeout(() => {
-    resumeBots().catch((err) => logger.error('Reprise des bots', { error: String(err) }));
+    resumeBots()
+      .catch((err) => logger.error('Reprise des bots', { error: String(err) }))
+      .finally(() => { startupPhase = 'ready'; });
   }, 1500);
 
   if (!env.DISCORD_TOKEN) {
