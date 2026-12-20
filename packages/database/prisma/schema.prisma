@@ -176,6 +176,7 @@ model Ticket {
 
   @@index([botId, guildId, status])
   @@index([botId, guildId, userId])
+  @@map("tickets")
 }
 
 model TicketForm {

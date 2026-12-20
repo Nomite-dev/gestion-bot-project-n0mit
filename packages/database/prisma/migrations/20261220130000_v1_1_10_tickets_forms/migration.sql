@@ -1,6 +1,6 @@
 -- V1.1-10 : tickets idempotents, formulaires et journal d'événements
 
-ALTER TABLE "Ticket"
+ALTER TABLE "tickets"
   ADD COLUMN "activeKey" TEXT,
   ADD COLUMN "idempotencyKey" TEXT,
   ADD COLUMN "formId" TEXT,
@@ -8,9 +8,9 @@ ALTER TABLE "Ticket"
   ADD COLUMN "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ADD COLUMN "closedAt" TIMESTAMP(3);
 
-CREATE UNIQUE INDEX "Ticket_activeKey_key" ON "Ticket"("activeKey");
-CREATE UNIQUE INDEX "Ticket_idempotencyKey_key" ON "Ticket"("idempotencyKey");
-CREATE INDEX "Ticket_botId_guildId_userId_idx" ON "Ticket"("botId", "guildId", "userId");
+CREATE UNIQUE INDEX "tickets_activeKey_key" ON "tickets"("activeKey");
+CREATE UNIQUE INDEX "tickets_idempotencyKey_key" ON "tickets"("idempotencyKey");
+CREATE INDEX "tickets_botId_guildId_userId_idx" ON "tickets"("botId", "guildId", "userId");
 
 CREATE TABLE "ticket_forms" (
     "id" TEXT NOT NULL,
@@ -40,5 +40,5 @@ CREATE TABLE "ticket_events" (
 
 CREATE INDEX "ticket_events_ticketId_idx" ON "ticket_events"("ticketId");
 
-ALTER TABLE "Ticket" ADD CONSTRAINT "Ticket_formId_fkey" FOREIGN KEY ("formId") REFERENCES "ticket_forms"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-ALTER TABLE "ticket_events" ADD CONSTRAINT "TicketEvent_ticketId_fkey" FOREIGN KEY ("ticketId") REFERENCES "Ticket"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "tickets" ADD CONSTRAINT "tickets_formId_fkey" FOREIGN KEY ("formId") REFERENCES "ticket_forms"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "ticket_events" ADD CONSTRAINT "ticket_events_ticketId_fkey" FOREIGN KEY ("ticketId") REFERENCES "tickets"("id") ON DELETE CASCADE ON UPDATE CASCADE;
