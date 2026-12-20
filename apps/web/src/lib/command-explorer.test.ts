@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkCounterAlignment, filterCommands, listCategories, moduleBreakdown } from './command-explorer';
+import { checkCounterAlignment, countByVisibility, filterCommands, listCategories, moduleBreakdown } from './command-explorer';
 import { COMMAND_CATALOG_SNAPSHOT } from './command-catalog-data';
 import { isSecretKey, maskSecrets, prettySafe } from './dashboard-format';
 import { normalizeManagerModules } from './module-health';
@@ -27,6 +27,24 @@ describe('panel — exploration du référentiel', () => {
     expect(mods.reduce((sum, item) => sum + item.commands, 0)).toBe(437);
     expect(mods.find((item) => item.id === 'bot')?.commands).toBeGreaterThan(0);
     expect(mods.find((item) => item.id === 'bot:niveaux')?.commands).toBe(4);
+  });
+  it('replie les gadgets en secondaire sans les retirer du catalogue', () => {
+    const counts = countByVisibility(COMMAND_CATALOG_SNAPSHOT);
+    expect(counts.primary + counts.secondary).toBe(437);
+    expect(counts.secondary).toBeGreaterThan(200);
+    const primary = filterCommands(COMMAND_CATALOG_SNAPSHOT, { visibility: 'primary' }).map((c) => c.name);
+    const secondary = filterCommands(COMMAND_CATALOG_SNAPSHOT, { visibility: 'secondary' }).map((c) => c.name);
+    expect(primary).toContain('ban');
+    expect(primary).toContain('ticket');
+    expect(primary).toContain('niveau');
+    expect(primary).toContain('sondage');
+    expect(primary).toContain('giveaway');
+    expect(primary).toContain('automod');
+    expect(primary).not.toContain('km-miles');
+    expect(primary).not.toContain('pileouface');
+    expect(secondary).toContain('km-miles');
+    expect(secondary).toContain('pileouface');
+    expect(filterCommands(COMMAND_CATALOG_SNAPSHOT, { text: 'km-miles' }).some((c) => c.name === 'km-miles')).toBe(true);
   });
 });
 

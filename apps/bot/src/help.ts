@@ -9,6 +9,7 @@ import {
 } from 'discord.js';
 import { REGISTRY, type Command } from './commands';
 import { CATEGORIES } from './registry';
+import { commandVisibility } from '@nomite/core';
 
 export interface HelpContext {
   prefix: string;
@@ -768,6 +769,14 @@ function visible(ctx: HelpContext): Command[] {
   });
 }
 
+function primaryOf(list: Command[]): Command[] {
+  return list.filter((c) => commandVisibility(c) === 'primary');
+}
+
+function secondaryOf(list: Command[]): Command[] {
+  return list.filter((c) => commandVisibility(c) === 'secondary');
+}
+
 function categoriesOf(list: Command[]): string[] {
   const out: string[] = [];
   for (const c of list) if (!out.includes(c.category)) out.push(c.category);
@@ -784,7 +793,9 @@ function labelOf(name: string) {
 }
 
 export function helpCategories(ctx: HelpContext): string[] {
-  return categoriesOf(visible(ctx));
+  const all = visible(ctx);
+  const cats = categoriesOf(primaryOf(all));
+  return secondaryOf(all).length ? [...cats, 'secondaire'] : cats;
 }
 
 /** Une ligne compacte par commande, sans pagination. */
@@ -832,53 +843,68 @@ function mainMenu(available: Array<{ value: string; label: string; description?:
 }
 
 /** Menu : toutes les familles d abord, puis les sous-familles, dans la limite Discord de 25. */
-function entriesFor(allowed: Command[], cats: string[]) {
-  return cats.map((c) => {
+function entriesFor(allowed: Command[], cats: string[], secondaryCount = 0) {
+  const entries: Array<{ value: string; label: string; description?: string; emoji?: string }> = cats.map((c) => {
     const m = metaOf(c);
     return { value: c, label: (m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length, description: m?.description, emoji: m?.emoji };
-  }).slice(0, 25);
+  });
+  // Les gadgets ne disparaissent pas : ils sont repliés derrière une entrée dédiée.
+  if (secondaryCount > 0 && entries.length < 25) {
+    entries.push({ value: 'secondaire', label: 'Autres commandes · ' + secondaryCount, description: 'Convertisseurs, texte, calculs et jeux (repliés)', emoji: '🧰' });
+  }
+  return entries.slice(0, 25);
 }
 
 function homePayload(ctx: HelpContext) {
   const allowed = visible(ctx);
-  const cats = categoriesOf(allowed);
-  const entries = entriesFor(allowed, cats);
+  const primary = primaryOf(allowed);
+  const secondary = secondaryOf(allowed);
+  const cats = categoriesOf(primary);
+  const entries = entriesFor(primary, cats, secondary.length);
   const blocs = cats.map((c) => {
     const m = metaOf(c);
-    const n = allowed.filter((x) => x.category === c).length;
+    const n = primary.filter((x) => x.category === c).length;
     return (m ? m.emoji : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
   });
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
-    .setTitle('📚 Centre d\'aide · ' + allowed.length + ' commandes')
-    .setDescription(blocs.join('\n') + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.')
+    .setTitle("📚 Centre d'aide · " + primary.length + ' commandes')
+    .setDescription(blocs.join('\n') + (secondary.length ? '\n\n🧰 **' + secondary.length + ' autres commandes** (convertisseurs, texte, calculs, jeux) sont repliées hors de l’affichage principal : choisis « Autres commandes » ou tape \u0060' + ctx.prefix + 'aide secondaire\u0060.' : '') + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.')
     .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · plan ' + ctx.plan + ' · chaque commande existe aussi en slash' });
   return { embeds: [embed], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, '')), buttons()] as any };
 }
 
-/** Construit l aide : une seule page par rubrique, sans pagination. */
+/** Construit l aide : une seule page par rubrique, sans pagination. Les gadgets sont accessibles via « secondaire ». */
 export function buildHelp(ctx: HelpContext, category?: string, _page = 0) {
   const allowed = visible(ctx);
-  const cats = categoriesOf(allowed);
+  const primary = primaryOf(allowed);
+  const secondary = secondaryOf(allowed);
+  const cats = categoriesOf(primary);
+  const allCats = categoriesOf(allowed);
   const raw = (category ?? '').trim();
   if (!raw) return homePayload(ctx);
 
   const [rawCat, rawSub] = raw.split('~');
-  const chosen = rawCat && cats.includes(rawCat) ? rawCat : (cats[0] ?? 'Outils');
-  const groups = SUBGROUPS[chosen] ?? [];
+  const isSecondaryView = rawCat === 'secondaire';
+  const chosen = isSecondaryView ? 'secondaire' : rawCat && allCats.includes(rawCat) ? rawCat : (cats[0] ?? 'Outils');
+  const groups = isSecondaryView ? [] : (SUBGROUPS[chosen] ?? []);
   const group = rawSub && rawSub !== 'all' ? groups.find((g) => g.id === rawSub) : undefined;
-  let list = allowed.filter((c) => c.category === chosen);
+  let list = isSecondaryView ? secondary : allowed.filter((c) => c.category === chosen);
   if (group) list = list.filter((c) => group.names.includes(c.name));
 
-  const entries = entriesFor(allowed, cats);
+  const entries = entriesFor(primary, cats, secondary.length);
+  const title = isSecondaryView
+    ? '🧰 Autres commandes · ' + list.length + ' commandes'
+    : labelOf(chosen) + (group ? ' · ' + group.emoji + ' ' + group.label : '') + ' · ' + list.length + ' commandes';
+  const hint = isSecondaryView && !list.length ? 'Aucune commande secondaire accessible.' : pack(ctx, list) || 'Aucune commande accessible ici.';
 
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
-    .setTitle(labelOf(chosen) + (group ? ' · ' + group.emoji + ' ' + group.label : '') + ' · ' + list.length + ' commandes')
-    .setDescription(pack(ctx, list) || 'Aucune commande accessible ici.')
-    .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · ' + allowed.length + ' commandes accessibles · plan ' + ctx.plan });
+    .setTitle(title)
+    .setDescription(hint + (isSecondaryView ? '\n\nPrécise la famille : \u0060' + ctx.prefix + 'aide Outils\u0060 ou \u0060' + ctx.prefix + 'aide Jeux\u0060.' : ''))
+    .setFooter({ text: 'Préfixe ' + ctx.prefix + ' · ' + primary.length + ' commandes principales · plan ' + ctx.plan });
 
-  const rows: any[] = [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, chosen))];
+  const rows: any[] = [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mainMenu(entries, isSecondaryView ? 'secondaire' : chosen))];
   if (groups.length) {
     const subMenu = new StringSelectMenuBuilder()
       .setCustomId('aide:sub')
@@ -901,7 +927,7 @@ export function searchHelp(ctx: HelpContext, query: string) {
   const q = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const allowed = visible(ctx);
   const haystack = (c: Command) => [c.name, c.description, ...(c.alias ?? []), ...(c.options ?? []).flatMap((o) => [o.name, o.description ?? ''])].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const hits = allowed.filter((c) => haystack(c).includes(q));
+  const hits = allowed.filter((c) => haystack(c).includes(q)).sort((a, b) => (commandVisibility(a) === commandVisibility(b) ? 0 : commandVisibility(a) === 'primary' ? -1 : 1));
   const embed = new EmbedBuilder()
     .setColor(0x2f62f0)
     .setTitle('🔎 Recherche : ' + query.slice(0, 60))

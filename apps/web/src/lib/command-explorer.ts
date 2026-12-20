@@ -1,9 +1,11 @@
 import {
+  commandVisibility,
   searchCommandCatalog,
   summarizeCommandCatalog,
   type CommandCatalogEntry,
   type CommandPermissionLevel,
   type CommandStatus,
+  type CommandVisibility,
 } from '../../../../packages/core/src/command-catalog';
 
 export interface CommandExplorerFilter {
@@ -12,6 +14,7 @@ export interface CommandExplorerFilter {
   permission?: CommandPermissionLevel | '';
   status?: CommandStatus | '';
   module?: string;
+  visibility?: CommandVisibility | 'all';
 }
 
 export interface ModuleBreakdown {
@@ -31,11 +34,22 @@ export function filterCommands(entries: CommandCatalogEntry[], filter: CommandEx
     permission: filter.permission || undefined,
     status: filter.status || undefined,
     module: filter.module || undefined,
+    visibility: filter.visibility,
   });
 }
 
 export function listCategories(entries: CommandCatalogEntry[]): string[] {
   return [...new Set(entries.map((entry) => entry.category))].sort((a, b) => a.localeCompare(b));
+}
+
+export function countByVisibility(entries: CommandCatalogEntry[]): { primary: number; secondary: number } {
+  let primary = 0;
+  let secondary = 0;
+  for (const entry of entries) {
+    if (commandVisibility(entry) === 'primary') primary += 1;
+    else secondary += 1;
+  }
+  return { primary, secondary };
 }
 
 export function listModules(entries: CommandCatalogEntry[]): string[] {
