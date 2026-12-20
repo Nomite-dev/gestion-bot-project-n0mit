@@ -62,8 +62,9 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     expect(raw).not.toContain('Règlement de');
     const rows = payload!.components.map((row) => (row.toJSON() as any).components);
     const ids = rows.flatMap((components) => components.map((c: any) => c.custom_id));
-    expect(ids).toContain('partenariat:demander:VH-8HHWMJ');
-    expect(ids).toContain('partenariat:apercu');
+    expect(ids.filter((id: string) => id === 'partenariat:action')).toHaveLength(1);
+    expect(ids).not.toContain('partenariat:demander:VH-8HHWMJ');
+    expect(ids).not.toContain('partenariat:apercu');
     const actionMenu = rows.flat().find((c: any) => c.custom_id === 'partenariat:action');
     expect(actionMenu.options.every((o: any) => typeof o.description === 'string' && o.description.length > 0)).toBe(true);
     expect(actionMenu.options.some((o: any) => o.value === 'demander:VH-8HHWMJ')).toBe(true);
@@ -87,9 +88,9 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     expect(raw).toContain('Publiée');
     expect(raw).not.toMatch(/victor hugo|g\.s\.|reglement/i);
     const rows = payload.components.map((row) => (row.toJSON() as any).components);
-    const buttonRow = rows.find((components) => components.some((c: any) => c.custom_id === 'partenariat:apercu'))!;
-    expect(buttonRow).toHaveLength(5);
-    expect(buttonRow.some((c: any) => c.custom_id === 'partenariat:modifier' && c.label === 'Modifier la fiche')).toBe(true);
+    const buttonRow = rows.find((components) => components.some((c: any) => c.custom_id === 'partenariat:refresh'))!;
+    expect(buttonRow).toHaveLength(1);
+    expect(buttonRow.some((c: any) => c.custom_id === 'partenariat:modifier')).toBe(false);
     const actionMenu = rows.flat().find((c: any) => c.custom_id === 'partenariat:action');
     expect(actionMenu.options.every((o: any) => typeof o.description === 'string' && o.description.length > 0)).toBe(true);
     const editOption = actionMenu.options.find((o: any) => o.value === 'modifier');
