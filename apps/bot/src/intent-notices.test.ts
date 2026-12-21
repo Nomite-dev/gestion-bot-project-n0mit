@@ -31,7 +31,7 @@ describe('intents privilegies V2-55', () => {
     expect(model.fields).toHaveLength(2);
     expect(model.fields[0]!.name).toContain('Message Content Intent');
     expect(model.fields[1]!.name).toContain('Server Members Intent');
-    expect(model.fields.map((f) => f.value).join(' ')).toContain('Developer');
+    expect(model.fields.map((f) => f.value).join(' ')).toContain('Portail developpeur Discord');
     const single = buildIntentNoticeModel(['ServerMembers']);
     expect(single.title).toContain('Un reglage');
     expect(single.fields).toHaveLength(1);

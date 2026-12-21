@@ -32,7 +32,11 @@ async function launch() {
     health: () => ({ ok: true, guilds: 0, pingMs: 0, modules: [] }),
   });
   servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  await new Promise<void>((resolve, reject) => {
+    if (server.listening) { resolve(); return; }
+    server.once('listening', () => resolve());
+    server.once('error', reject);
+  });
   const addr = server.address();
   if (!addr || typeof addr === 'string') throw new Error('adresse serveur indisponible');
   return 'http://127.0.0.1:' + addr.port;
@@ -89,6 +93,7 @@ describe('securite HTTP panneau V2-55', () => {
       body: '{}',
     });
     expect(logoutNoCsrf.status).toBe(403);
+    await logoutNoCsrf.text();
 
     const protectedNoCsrf = await fetch(base + '/api/automations', {
       method: 'POST',
@@ -96,6 +101,7 @@ describe('securite HTTP panneau V2-55', () => {
       body: '{}',
     });
     expect(protectedNoCsrf.status).toBe(403);
+    await protectedNoCsrf.text();
 
     const logoutOk = await fetch(base + '/api/logout', {
       method: 'POST',
@@ -108,6 +114,7 @@ describe('securite HTTP panneau V2-55', () => {
       body: '{}',
     });
     expect(logoutOk.status).toBe(200);
+    await logoutOk.text();
   });
 
   it('renvoie 429 apres 60 POST depuis la meme IP', async () => {
@@ -120,6 +127,7 @@ describe('securite HTTP panneau V2-55', () => {
         body: '{}',
       });
       last = res.status;
+      await res.text();
       if (i === 59) expect(res.status).toBe(200);
       if (i === 60) {
         expect(res.status).toBe(429);
