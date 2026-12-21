@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deleteMemberData, exportMemberData, parseGdprScope, purgeGuildData, runRetentionSweep, type GdprStore } from './gdpr';
-import { RETENTION_POLICY_DAYS } from './data-retention';
+import { RETENTION_INTERVAL_MS, RETENTION_POLICY_DAYS } from './data-retention';
 
 const scope = { botId: 'bot-1', guildId: '123456789012345678', userId: '223456789012345678' };
 const other = '323456789012345678';
@@ -18,6 +18,7 @@ describe('RGPD V2-56', () => {
     const store: Record<string, any> = {
       sanction: { findMany: async () => [{ id: 's1', userId: scope.userId }] },
       sanctionNote: { findMany: async () => [{ id: 'n1' }] },
+      sanctionAppeal: { findMany: async () => [{ id: 'ap1' }] },
       ticket: { findMany: async () => [{ id: 't1' }] },
       ticketEvent: { findMany: async () => [{ id: 'e1' }] },
       ticketTranscript: { findMany: async () => [{ id: 'tr1' }] },
@@ -47,6 +48,7 @@ describe('RGPD V2-56', () => {
     expect(out.generatedAt).toBe('2026-12-21T00:00:00.000Z');
     expect(out.scope).toEqual(scope);
     expect(out.counts.sanctions).toBe(1);
+    expect(out.counts.sanctionAppeals).toBe(1);
     expect(out.counts.tickets).toBe(1);
     expect(out.counts.ticketTranscripts).toBe(1);
     expect(out.counts.giveaways).toBe(1);
@@ -60,7 +62,8 @@ describe('RGPD V2-56', () => {
     const store: Record<string, any> = {
       sanction: { findMany: async () => [{ id: 's1' }], deleteMany: async () => ({ count: 1 }), updateMany: async () => ({ count: 0 }) },
       sanctionNote: { deleteMany: async () => ({ count: 1 }) },
-      ticket: { findMany: async () => [{ id: 't1' }], deleteMany: async () => ({ count: 1 }) },
+      sanctionAppeal: { deleteMany: async () => ({ count: 1 }), updateMany: async () => ({ count: 1 }) },
+      ticket: { findMany: async () => [{ id: 't1' }], deleteMany: async () => ({ count: 1 }), updateMany: async () => ({ count: 1 }) },
       ticketEvent: { deleteMany: async () => ({ count: 2 }), updateMany: async () => ({ count: 1 }) },
       ticketTranscript: { deleteMany: async () => ({ count: 1 }) },
       antiRaidIncident: { findMany: async () => [{ id: 'i1' }] },
@@ -93,6 +96,9 @@ describe('RGPD V2-56', () => {
     const out = await deleteMemberData(store as unknown as GdprStore, scope);
     expect(out.anonymizedLabel).toBe('membre-supprime');
     expect(out.counts.sanctionsDeleted).toBe(1);
+    expect(out.counts.sanctionAppealsDeleted).toBe(1);
+    expect(out.counts.sanctionAppealsAnonymized).toBe(1);
+    expect(out.counts.ticketsClaimedAnonymized).toBe(1);
     expect(out.counts.ticketsDeleted).toBe(1);
     expect(out.counts.ticketTranscriptsDeleted).toBe(1);
     expect(out.counts.giveawaysAnonymized).toBe(1);
@@ -114,7 +120,7 @@ describe('RGPD V2-56', () => {
   });
 
   it('purge toutes les tables rattachees au serveur sur guildDelete', async () => {
-    const tables = ['ticketTranscript','ticket','ticketForm','sanction','antiRaidIncident','xpGrant','levelReward','level','giveaway','pollRecord','reactionRole','suggestion','tag','economyTransaction','economyAccount','economyShopItem','economyInventoryItem','automationDefinitionRecord','arrivalVerification','guildExtensionState','guildConfig','guildSettings','moduleSettings','onboardingNotice'];
+    const tables = ['ticketTranscript','ticketEvent','ticket','ticketForm','sanctionNote','sanctionAppeal','sanction','guildCaseCounter','antiRaidAction','antiRaidIncident','xpGrant','levelReward','level','giveaway','pollRecord','reactionRole','suggestion','tag','economyLedgerEntry','economyTransaction','economyAccount','economyShopItem','economyInventoryItem','automationDefinitionRecord','arrivalVerification','guildExtensionState','guildConfig','guildSettings','moduleSettings','onboardingNotice'];
     const calls: Record<string, any> = {};
     const store: Record<string, any> = {};
     for (const table of tables) {
@@ -124,6 +130,12 @@ describe('RGPD V2-56', () => {
     expect(Object.keys(out.counts)).toHaveLength(tables.length);
     expect(Object.values(out.counts).every((n) => n === 1)).toBe(true);
     expect(calls.ticket.where).toEqual({ botId: scope.botId, guildId: scope.guildId });
+    expect(calls.ticketEvent.where.ticket).toEqual({ botId: scope.botId, guildId: scope.guildId });
+    expect(calls.sanctionNote.where.sanction).toEqual({ botId: scope.botId, guildId: scope.guildId });
+    expect(calls.sanctionAppeal.where).toEqual({ botId: scope.botId, guildId: scope.guildId });
+    expect(calls.guildCaseCounter.where).toEqual({ botId: scope.botId, guildId: scope.guildId });
+    expect(calls.antiRaidAction.where.incident).toEqual({ botId: scope.botId, guildId: scope.guildId });
+    expect(calls.economyLedgerEntry.where.transaction).toEqual({ botId: scope.botId, guildId: scope.guildId });
     expect(calls.guildSettings.where).toEqual({ guildId: scope.guildId });
     expect(calls.moduleSettings.where).toEqual({ guildId: scope.guildId });
     expect(calls.onboardingNotice.where).toEqual({ guildId: scope.guildId });
@@ -139,6 +151,8 @@ describe('RGPD V2-56', () => {
     const now = Date.UTC(2026, 11, 21);
     const out = await runRetentionSweep(store as unknown as GdprStore, now);
     expect(out.ranAt).toBe('2026-12-21T00:00:00.000Z');
+    expect(RETENTION_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
+    expect(Object.keys(out.counts).sort()).toEqual(Object.keys(RETENTION_POLICY_DAYS).sort());
     expect(Object.values(out.counts).reduce((a, b) => a + b, 0)).toBe(78);
     const day = 86400000;
     expect(calls.botEvent.where.createdAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.botEvents * day);
@@ -146,5 +160,6 @@ describe('RGPD V2-56', () => {
     expect(calls.antiRaidIncident.where.resolvedAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.antiRaidIncidents * day);
     expect(calls.giveaway.where.status.in).toEqual(['ended', 'cancelled']);
     expect(calls.giveaway.where.updatedAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.giveaways * day);
+    expect(calls.ticketTranscript.where.expiresAt.getTime()).toBe(now);
   });
 });

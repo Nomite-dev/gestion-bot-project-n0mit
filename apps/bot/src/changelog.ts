@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.6';
+export const VERSION = '0.3.7';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.7',
+    date: '2026-12-22',
+    titre: 'RGPD : purge serveur complétée et liens légaux dans /infos',
+    points: [
+      'Purge GuildDelete étendue aux recours et notes de sanctions, événements de tickets, actions anti-raid, écritures économiques et compteurs de dossiers, sans migration.',
+      'Export membre enrichi des recours de sanctions ; suppression et anonymisation complétées pour les recours et les tickets pris en charge.',
+      'Commande /infos : liens directs vers Confidentialité et Conditions via PUBLIC_URL, sans nouvelle commande ni changement des compteurs slash 435 / 223 / 23.',
+      'Tests Vitest dédiés sur la rétention planifiée, la purge serveur, les liens légaux et l’absence de mojibake UTF-8.'
+    ],
+  },
   {
     version: '0.3.6',
     date: '2026-12-21',
