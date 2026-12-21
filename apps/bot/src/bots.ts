@@ -955,8 +955,10 @@ export class BotRunner {
         await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Tu n as pas la permission pour ' + cmd.name + '.' })] }).catch(() => {});
         return;
       }
+      await EXTENSION_RUNTIME.loadGuild(bot.id, msg.guild.id);
+      const extensionScope = { botId: bot.id, guildId: msg.guild.id };
       const extOwner = EXTENSION_RUNTIME.ownerOf(cmd.name);
-      if (extOwner && !EXTENSION_RUNTIME.isActive(extOwner)) {
+      if (extOwner && !EXTENSION_RUNTIME.isActive(extOwner, extensionScope)) {
         await msg.reply({ embeds: [toEmbed({ title: 'Extension désactivée', description: 'Cette extension est désactivée ou momentanément isolée par le manager.' })] }).catch(() => {});
         return;
       }
@@ -966,7 +968,7 @@ export class BotRunner {
           await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Réservé au propriétaire du bot, au propriétaire du serveur ou à un manager (Gérer le serveur).' })] }).catch(() => {});
           return;
         }
-        await msg.reply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix })).catch(() => {});
+        await msg.reply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix, scope: extensionScope })).catch(() => {});
         return;
       }
       if (cmd.name === 'setup' && msg.guild) {
@@ -1045,7 +1047,8 @@ export class BotRunner {
           if (!guild) return null;
           const prefix = await prefixFor(bot.id, guild.id, '!');
           const enabled = new Set(CATEGORIES.map((c) => c.name));
-          const out = searchHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member: (inter.member as GuildMember | null) ?? null, enabledCategories: enabled }, query);
+          await EXTENSION_RUNTIME.loadGuild(bot.id, guild.id);
+          const out = searchHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member: (inter.member as GuildMember | null) ?? null, enabledCategories: enabled, extensionScope: { botId: bot.id, guildId: guild.id } }, query);
           return { embeds: out.embeds, components: [] };
         },
         onError: (step: string, error: unknown) => self.logger.warn('Interaction aide en echec', { step, error: String(error) }),
@@ -1058,18 +1061,21 @@ export class BotRunner {
           return;
         }
         await i.deferUpdate().catch(() => {});
+        await EXTENSION_RUNTIME.loadGuild(bot.id, i.guild.id);
+        const extensionScope = { botId: bot.id, guildId: i.guild.id };
         let extensionNotice = 'Panneau des extensions actualisé.';
         const extensionId = parseExtensionToggleId(i.customId);
         if (extensionId) {
-          const current = EXTENSION_RUNTIME.snapshot().find((entry) => entry.id === extensionId);
+          const current = EXTENSION_RUNTIME.snapshot(extensionScope).find((entry) => entry.id === extensionId);
           if (!current) extensionNotice = 'Extension introuvable.';
           else {
-            const toggled = EXTENSION_RUNTIME.setEnabled(extensionId, !current.active);
+            const toggled = EXTENSION_RUNTIME.setEnabled(extensionId, !current.active, extensionScope);
+            if (toggled.ok) await EXTENSION_RUNTIME.flush();
             extensionNotice = toggled.message;
           }
         }
         const extensionPrefix = await prefixFor(bot.id, i.guild.id, '!');
-        await i.editReply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix: extensionPrefix })).catch(() => {});
+        await i.editReply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix: extensionPrefix, scope: extensionScope })).catch(() => {});
         await i.followUp({ content: extensionNotice, ephemeral: true }).catch(() => {});
         return;
       }
@@ -1863,8 +1869,10 @@ export class BotRunner {
         return;
       }
       const prefix = await prefixFor(bot.id, i.guild.id, '!');
+      await EXTENSION_RUNTIME.loadGuild(bot.id, i.guild.id);
+      const slashExtensionScope = { botId: bot.id, guildId: i.guild.id };
       const slashExtOwner = EXTENSION_RUNTIME.ownerOf(cmd.name);
-      if (slashExtOwner && !EXTENSION_RUNTIME.isActive(slashExtOwner)) {
+      if (slashExtOwner && !EXTENSION_RUNTIME.isActive(slashExtOwner, slashExtensionScope)) {
         await i.reply({ content: 'Cette extension est désactivée ou momentanément isolée par le manager.', ephemeral: true }).catch(() => {});
         return;
       }
@@ -1873,7 +1881,7 @@ export class BotRunner {
           await i.reply({ content: 'Réservé au propriétaire du bot, au propriétaire du serveur ou à un manager (Gérer le serveur).', ephemeral: true }).catch(() => {});
           return;
         }
-        await i.reply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix })).catch(() => {});
+        await i.reply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix, scope: slashExtensionScope })).catch(() => {});
         return;
       }
       if (cmd.name === 'aide') {
@@ -1960,7 +1968,8 @@ export class BotRunner {
     if (off.has('tickets')) enabled.delete('Tickets');
     if (off.has('niveaux')) enabled.delete('Activite');
     if (off.has('accueil')) enabled.delete('Accueil');
-    return buildHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member, enabledCategories: enabled }, category, page);
+    await EXTENSION_RUNTIME.loadGuild(bot.id, guild.id);
+    return buildHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member, enabledCategories: enabled, extensionScope: { botId: bot.id, guildId: guild.id } }, category, page);
   }
 
   private modPanelPayload() {
@@ -2037,6 +2046,7 @@ export class BotRunner {
       uptimeSec,
       pingMs,
       health,
+      ...(guild ? { extensionScope: { botId: bot.id, guildId: guild.id } } : {}),
       partners: this.partnersRuntime ? this.partnersRuntime.status() : undefined,
     };
   }

@@ -11,7 +11,8 @@ import { prisma } from '@nomite/database';
 import { PACKS } from './packs';
 import { CommandRegistry } from './registry';
 import { loadExtensions } from './extensions';
-import { createExtensionRuntime } from './extension-registry';
+import { createExtensionRuntime, type ExtensionScope } from './extension-registry';
+import { PrismaExtensionStateStore } from './extension-state-store';
 import { FAQ_AUTO_EXTENSION_ID, type FaqAutoAnswer } from './faq-auto';
 import { VEILLE_STATUTS_EXTENSION_ID, type VeilleStatutsAnswer } from './veille-statuts';
 import { embedCharterColor, embedCharterTitle, resolveEmbedDomain } from './embed-charter';
@@ -48,6 +49,8 @@ export interface Ctx {
   pingMs: number;
   /** Synthese /health calculee cote bot pour les commandes de diagnostic. */
   health?: ServerHealthSummary;
+  /** Périmètre serveur pour l'état persisté des extensions. */
+  extensionScope?: ExtensionScope;
   /** Statut masqué du runtime Partenariats, sans clé complète. */
   partners?: { configured: boolean; running: boolean; connected: boolean; keyMasked: string | null; lastError?: string | null };
 }
@@ -79,13 +82,13 @@ export const CAT = {
 };
 
 export const EXTENSIONS = loadExtensions();
-export const EXTENSION_RUNTIME = createExtensionRuntime(EXTENSIONS);
+export const EXTENSION_RUNTIME = createExtensionRuntime(EXTENSIONS, undefined, new PrismaExtensionStateStore());
 console.log(JSON.stringify({ scope: 'bot', msg: 'Extensions chargées', dir: EXTENSIONS.dir, count: EXTENSIONS.extensions.length, commandes: EXTENSIONS.commands.length, details: EXTENSIONS.extensions.map((e) => ({ id: e.id, commands: e.commands, probleme: e.error ?? null })) }));
 
 const EXTENSION_COMMANDS: Command[] = EXTENSIONS.commands.map((command) => ({
   ...command,
   run: async (ctx, target) => {
-    const result = await EXTENSION_RUNTIME.runCommand(command.name, () => command.run(ctx, target));
+    const result = await EXTENSION_RUNTIME.runCommand(command.name, () => command.run(ctx, target), ctx.extensionScope);
     if (result.ok) return result.value;
     if (result.status === 'disabled') {
       return { title: 'Extension désactivée', description: 'Cette extension est désactivée par le manager.' };
@@ -996,8 +999,8 @@ export const COMMANDS: Command[] = [
     category: CAT.owner,
     description: 'Panneau manager : état, activation et isolement des extensions.',
     permission: PermissionFlagsBits.ManageGuild,
-    run: async () => {
-      const entries = EXTENSION_RUNTIME.snapshot();
+    run: async (ctx) => {
+      const entries = EXTENSION_RUNTIME.snapshot(ctx.extensionScope);
       const installed = entries.filter((entry) => entry.status === 'installed_default');
       const active = installed.filter((entry) => entry.active);
       return {
@@ -1018,7 +1021,7 @@ export const COMMANDS: Command[] = [
     options: [{ name: 'question', description: 'Question à rechercher dans la FAQ', type: 'string', required: true }],
     run: async (ctx) => {
       const query = ctx.args.join(' ').trim();
-      const result = await EXTENSION_RUNTIME.runExtension<FaqAutoAnswer>(FAQ_AUTO_EXTENSION_ID, query);
+      const result = await EXTENSION_RUNTIME.runExtension<FaqAutoAnswer>(FAQ_AUTO_EXTENSION_ID, query, ctx.extensionScope);
       if (!result.ok) {
         if (result.status === 'disabled') return { title: 'Extension désactivée', description: 'Cette extension est désactivée par le manager.' };
         return { title: 'Extension momentanément indisponible', description: 'Cette extension a rencontré une erreur isolée. Le bot continue de fonctionner.' };
@@ -1038,8 +1041,9 @@ export const COMMANDS: Command[] = [
     description: 'Surveille l’état des services et résume les incidents.',
     options: [{ name: 'etat', description: 'Contrôles service=statut, ex. bot=ok render=ok', type: 'string', required: true }],
     run: async (ctx) => {
-      if (!EXTENSION_RUNTIME.isInstalled(VEILLE_STATUTS_EXTENSION_ID)) {
-        const installed = EXTENSION_RUNTIME.install(ctx.plan, VEILLE_STATUTS_EXTENSION_ID);
+      if (!EXTENSION_RUNTIME.isInstalled(VEILLE_STATUTS_EXTENSION_ID, ctx.extensionScope)) {
+        const installed = EXTENSION_RUNTIME.install(ctx.plan, VEILLE_STATUTS_EXTENSION_ID, ctx.extensionScope);
+        if (installed.ok) await EXTENSION_RUNTIME.flush();
         if (!installed.ok) {
           if (installed.code === 'quota') {
             return { title: 'Quota d’extensions atteint', description: 'Le plan gratuit autorise une seule extension comptabilisée. Passe en Premium pour installer d’autres extensions.' };
@@ -1047,7 +1051,7 @@ export const COMMANDS: Command[] = [
           return { title: 'Extension momentanément indisponible', description: 'Cette extension n’a pas pu être installée. Le bot continue de fonctionner.' };
         }
       }
-      const result = await EXTENSION_RUNTIME.runExtension<VeilleStatutsAnswer>(VEILLE_STATUTS_EXTENSION_ID, ctx.args.join(' ').trim());
+      const result = await EXTENSION_RUNTIME.runExtension<VeilleStatutsAnswer>(VEILLE_STATUTS_EXTENSION_ID, ctx.args.join(' ').trim(), ctx.extensionScope);
       if (!result.ok) {
         if (result.status === 'disabled') return { title: 'Extension désactivée', description: 'Cette extension est désactivée par le manager.' };
         return { title: 'Extension momentanément indisponible', description: 'Cette extension a rencontré une erreur isolée. Le bot continue de fonctionner.' };

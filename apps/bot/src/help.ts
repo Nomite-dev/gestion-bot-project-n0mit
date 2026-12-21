@@ -1,5 +1,6 @@
 import type { GuildMember } from 'discord.js';
 import { EXTENSION_RUNTIME, REGISTRY, type Command } from './commands';
+import type { ExtensionScope } from './extension-registry';
 import { buttonRow, createPanelCard, paginate, paginationRow, panelPayload, selectRow, whitelabelText, type PanelButtonInput } from './panel-kit';
 import { CATEGORIES } from './registry';
 import { commandVisibility } from '@nomite/core';
@@ -10,6 +11,7 @@ export interface HelpContext {
   licence: string;
   member: GuildMember | null;
   enabledCategories: Set<string>;
+  extensionScope?: ExtensionScope;
 }
 
 export interface SubGroup {
@@ -747,7 +749,7 @@ function visible(ctx: HelpContext): Command[] {
     if (!ctx.enabledCategories.has(c.category)) return false;
     if (c.permission && !(ctx.member?.permissions.has(c.permission) ?? false)) return false;
     // ?aide ne montre que les extensions installées et actives.
-    if (!EXTENSION_RUNTIME.isCommandActive(c.name)) return false;
+    if (!EXTENSION_RUNTIME.isCommandActive(c.name, ctx.extensionScope)) return false;
     return true;
   });
 }
@@ -865,7 +867,7 @@ function mainMenu(available: Array<{ value: string; label: string; description?:
 }
 
 /** Menu : toutes les familles d abord, puis les sous-familles, dans la limite Discord de 25. */
-function entriesFor(allowed: Command[], cats: string[], secondaryCount = 0) {
+function entriesFor(allowed: Command[], cats: string[], secondaryCount = 0, scope?: ExtensionScope) {
   const entries: Array<{ value: string; label: string; description?: string; emoji?: string }> = cats.map((c) => {
     const m = metaOf(c);
     return { value: c, label: shortHelpLabel(m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length, description: m?.description, emoji: m?.emoji };
@@ -876,15 +878,15 @@ function entriesFor(allowed: Command[], cats: string[], secondaryCount = 0) {
   }
   // Onglet discret Extensions : badges Bientôt disponible / Invalide dans la vue dédiée.
   if (entries.length < 25) {
-    const ext = EXTENSION_RUNTIME.helpItems();
+    const ext = EXTENSION_RUNTIME.helpItems(scope);
     entries.push({ value: 'extensions', label: 'Extensions · ' + ext.length, description: 'Ext. installées, bientôt disponible, invalide', emoji: '🧩' });
   }
   return entries.slice(0, 25);
 }
 
 /** Vue discrète des extensions : statuts et badges lisibles, sans exposer de secret. */
-function extensionsHelpPayload() {
-  const items = EXTENSION_RUNTIME.helpItems();
+function extensionsHelpPayload(scope?: ExtensionScope) {
+  const items = EXTENSION_RUNTIME.helpItems(scope);
   const lines = items.map((item) => {
     const icon = item.status === 'coming_soon' ? '⏳' : item.status === 'invalid' ? '⚠️' : item.status === 'installed_default' ? (item.active ? '✅' : '⏸️') : '🔹';
     let line = icon + ' **' + item.name + '** · ' + item.badge;
@@ -909,7 +911,7 @@ function homePayload(ctx: HelpContext) {
   const primary = primaryOf(allowed);
   const secondary = secondaryOf(allowed);
   const cats = categoriesOf(primary);
-  const entries = entriesFor(primary, cats, secondary.length);
+  const entries = entriesFor(primary, cats, secondary.length, ctx.extensionScope);
   const blocs = cats.map((c) => {
     const m = metaOf(c);
     const n = primary.filter((x) => x.category === c).length;
@@ -934,7 +936,7 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   const allCats = categoriesOf(allowed);
   const raw = (category ?? '').trim();
   if (!raw) return homePayload(ctx);
-  if (raw === 'extensions') return extensionsHelpPayload();
+  if (raw === 'extensions') return extensionsHelpPayload(ctx.extensionScope);
 
   const [rawCat, rawSub] = raw.split('~');
   const isSecondaryView = rawCat === 'secondaire';
@@ -945,7 +947,7 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   if (group) list = list.filter((c) => group.names.includes(c.name));
 
   const pageInfo = paginate(list, page, 10);
-  const entries = entriesFor(primary, cats, secondary.length);
+  const entries = entriesFor(primary, cats, secondary.length, ctx.extensionScope);
   const pageSuffix = pageInfo.pages > 1 ? ' · page ' + (pageInfo.page + 1) + '/' + pageInfo.pages : '';
   const title = isSecondaryView
     ? '🧰 Autres commandes · ' + list.length + ' commandes' + pageSuffix

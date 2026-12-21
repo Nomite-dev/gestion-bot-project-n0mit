@@ -501,3 +501,18 @@ model AutomationDefinitionRecord {
   @@index([botId, guildId, enabled])
   @@map("automation_definitions")
 }
+
+/// État d'installation et d'activation des extensions, isolé par bot et par serveur.
+model GuildExtensionState {
+  botId       String
+  guildId     String
+  extensionId String
+  installed   Boolean  @default(false)
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@id([botId, guildId, extensionId])
+  @@index([botId, guildId])
+  @@map("guild_extension_states")
+}
