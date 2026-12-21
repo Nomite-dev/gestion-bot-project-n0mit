@@ -15,6 +15,8 @@ export const RETENTION_POLICY_DAYS = {
 } as const;
 
 export type RetentionKey = keyof typeof RETENTION_POLICY_DAYS;
+/** Liste stable des categories couvertes par le balayage de retention planifie. */
+export const RETENTION_POLICY_KEYS = Object.keys(RETENTION_POLICY_DAYS) as RetentionKey[];
 
 /** Intervalle du balayage planifie en production : toutes les 6 heures. */
 export const RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000;

@@ -24,6 +24,7 @@ import { maskLicenceKey } from './licence-admin';
 import { botInviteUrl } from './invite-permissions';
 import { formatServerHealthForCommand, type ServerHealthSummary } from './server-summary';
 import { buildTicketOpenedPanel } from './tickets-automod-panels';
+import { LEGAL_PAGE_PATHS } from './legal-pages';
 
 export interface EmbedSpec {
   title: string;
@@ -131,15 +132,20 @@ export const COMMANDS: Command[] = [
     name: 'infos',
     category: CAT.util,
     description: 'Informations sur le bot, sa version et sa licence.',
-    run: async (ctx) => ({
-      title: ctx.botName,
-      fields: [
-        { name: 'Serveurs', value: String(ctx.guildCount), inline: true },
-        { name: 'En ligne depuis', value: Math.floor(ctx.uptimeSec / 60) + ' min', inline: true },
-        { name: 'Plan', value: ctx.plan, inline: true },
-        { name: 'Licence', value: '\u0060' + ctx.licence + '\u0060', inline: false },
-      ],
-    }),
+    run: async (ctx) => {
+      const publicUrl = (process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com').replace(/\/+$/, '');
+      return {
+        title: ctx.botName,
+        fields: [
+          { name: 'Serveurs', value: String(ctx.guildCount), inline: true },
+          { name: 'En ligne depuis', value: Math.floor(ctx.uptimeSec / 60) + ' min', inline: true },
+          { name: 'Plan', value: ctx.plan, inline: true },
+          { name: 'Licence', value: '\u0060' + ctx.licence + '\u0060', inline: false },
+          { name: 'Confidentialité', value: '[Politique de confidentialité](' + publicUrl + LEGAL_PAGE_PATHS.privacy + ')', inline: false },
+          { name: 'Conditions', value: "[Conditions d'utilisation](" + publicUrl + LEGAL_PAGE_PATHS.terms + ')', inline: false },
+        ],
+      };
+    },
   },
   {
     name: 'serveur',

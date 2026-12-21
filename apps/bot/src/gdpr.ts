@@ -75,6 +75,17 @@ export async function exportMemberData(store: GdprStore, scope: GdprScope, now: 
       ? { OR: [{ authorId: scope.userId }, { sanctionId: { in: sanctionIds } }] }
       : { authorId: scope.userId },
   });
+  const sanctionAppeals = await rows(store, 'sanctionAppeal', {
+    where: {
+      botId: scope.botId,
+      guildId: scope.guildId,
+      OR: [
+        { userId: scope.userId },
+        { reviewerId: scope.userId },
+        ...(sanctionIds.length ? [{ sanctionId: { in: sanctionIds } }] : []),
+      ],
+    },
+  });
   const tickets = await rows(store, 'ticket', { where });
   const ticketIds = tickets.map((r) => String(r.id ?? '')).filter(Boolean);
   const ticketEvents = await rows(store, 'ticketEvent', {
@@ -119,7 +130,7 @@ export async function exportMemberData(store: GdprStore, scope: GdprScope, now: 
   const arrivalVerifications = await rows(store, 'arrivalVerification', { where });
 
   const data = {
-    sanctions, sanctionNotes, tickets, ticketEvents, ticketTranscripts, antiRaidActions,
+    sanctions, sanctionNotes, sanctionAppeals, tickets, ticketEvents, ticketTranscripts, antiRaidActions,
     xpGrants, levelRewards, levels, inventory, accounts, ledgerEntries, transactions,
     giveaways, polls, suggestions, tags, automationDefinitions, auditLogs, arrivalVerifications,
   };
@@ -136,6 +147,20 @@ export async function deleteMemberData(store: GdprStore, scope: GdprScope, now: 
   const sanctionIds = sanctions.map((r) => String(r.id ?? '')).filter(Boolean);
   counts.sanctionNotesDeleted = await deleteRows(store, 'sanctionNote', {
     where: sanctionIds.length ? { OR: [{ authorId: scope.userId }, { sanctionId: { in: sanctionIds } }] } : { authorId: scope.userId },
+  });
+  counts.sanctionAppealsDeleted = await deleteRows(store, 'sanctionAppeal', {
+    where: {
+      botId: scope.botId,
+      guildId: scope.guildId,
+      OR: [
+        { userId: scope.userId },
+        ...(sanctionIds.length ? [{ sanctionId: { in: sanctionIds } }] : []),
+      ],
+    },
+  });
+  counts.sanctionAppealsAnonymized = await updateRows(store, 'sanctionAppeal', {
+    where: { botId: scope.botId, guildId: scope.guildId, reviewerId: scope.userId },
+    data: { reviewerId: null },
   });
   counts.sanctionsDeleted = await deleteRows(store, 'sanction', { where });
   counts.sanctionsAnonymized = await updateRows(store, 'sanction', {
@@ -154,6 +179,10 @@ export async function deleteMemberData(store: GdprStore, scope: GdprScope, now: 
   counts.ticketsDeleted = await deleteRows(store, 'ticket', { where });
   counts.ticketEventsAnonymized = await updateRows(store, 'ticketEvent', {
     where: { actorId: scope.userId }, data: { actorId: null },
+  });
+  counts.ticketsClaimedAnonymized = await updateRows(store, 'ticket', {
+    where: { botId: scope.botId, guildId: scope.guildId, claimedById: scope.userId },
+    data: { claimedById: null },
   });
 
   const incidents = await rows(store, 'antiRaidIncident', {
@@ -243,9 +272,14 @@ export async function purgeGuildData(store: GdprStore, scope: GuildScope, now: n
   const where = { botId: scope.botId, guildId: scope.guildId };
   const counts: Record<string, number> = {
     ticketTranscriptsDeleted: await deleteRows(store, 'ticketTranscript', { where }),
+    ticketEventsDeleted: await deleteRows(store, 'ticketEvent', { where: { ticket: { botId: scope.botId, guildId: scope.guildId } } }),
     ticketsDeleted: await deleteRows(store, 'ticket', { where }),
     ticketFormsDeleted: await deleteRows(store, 'ticketForm', { where }),
+    sanctionNotesDeleted: await deleteRows(store, 'sanctionNote', { where: { sanction: { botId: scope.botId, guildId: scope.guildId } } }),
+    sanctionAppealsDeleted: await deleteRows(store, 'sanctionAppeal', { where }),
     sanctionsDeleted: await deleteRows(store, 'sanction', { where }),
+    guildCaseCountersDeleted: await deleteRows(store, 'guildCaseCounter', { where }),
+    antiRaidActionsDeleted: await deleteRows(store, 'antiRaidAction', { where: { incident: { botId: scope.botId, guildId: scope.guildId } } }),
     antiRaidIncidentsDeleted: await deleteRows(store, 'antiRaidIncident', { where }),
     xpGrantsDeleted: await deleteRows(store, 'xpGrant', { where }),
     levelRewardsDeleted: await deleteRows(store, 'levelReward', { where }),
@@ -255,6 +289,7 @@ export async function purgeGuildData(store: GdprStore, scope: GuildScope, now: n
     reactionRolesDeleted: await deleteRows(store, 'reactionRole', { where }),
     suggestionsDeleted: await deleteRows(store, 'suggestion', { where }),
     tagsDeleted: await deleteRows(store, 'tag', { where }),
+    economyLedgerEntriesDeleted: await deleteRows(store, 'economyLedgerEntry', { where: { transaction: { botId: scope.botId, guildId: scope.guildId } } }),
     economyTransactionsDeleted: await deleteRows(store, 'economyTransaction', { where }),
     economyAccountsDeleted: await deleteRows(store, 'economyAccount', { where }),
     economyShopItemsDeleted: await deleteRows(store, 'economyShopItem', { where }),
