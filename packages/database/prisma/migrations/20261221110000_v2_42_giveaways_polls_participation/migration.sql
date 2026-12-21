@@ -1,0 +1,2 @@
+ALTER TABLE "giveaways" ADD COLUMN "entries" JSONB, ADD COLUMN "winnerIds" JSONB, ADD COLUMN "rerollCount" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "polls" ADD COLUMN "votes" JSONB;

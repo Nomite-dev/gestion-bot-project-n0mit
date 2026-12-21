@@ -1,5 +1,6 @@
 import { prisma } from '@nomite/database';
 import type { LifecycleStatus } from '@nomite/core';
+import { addEntry, normalizeEntries, normalizeWinnerIds, pickPersistedWinners } from './participation';
 
 export interface GiveawayRow {
   id: string;
@@ -15,6 +16,9 @@ export interface GiveawayRow {
   endsAt: Date;
   ended: boolean;
   lastError: string | null;
+  entries?: string[];
+  winnerIds?: string[];
+  rerollCount?: number;
 }
 
 export interface CreateGiveawayInput {
@@ -43,6 +47,7 @@ export async function createGiveawayRow(input: CreateGiveawayInput): Promise<voi
       lastError: null,
       endsAt: input.endsAt,
       winners: input.winners,
+      rerollCount: 0,
     },
     create: {
       id: input.id,
@@ -56,6 +61,8 @@ export async function createGiveawayRow(input: CreateGiveawayInput): Promise<voi
       endsAt: input.endsAt,
       startsAt: input.startsAt ?? now,
       status: 'active',
+      entries: [],
+      winnerIds: [],
       idempotencyKey: input.idempotencyKey,
     },
   });
@@ -80,6 +87,9 @@ export async function listRecoverableGiveaways(botId: string): Promise<GiveawayR
     endsAt: r.endsAt,
     ended: r.ended,
     lastError: r.lastError,
+    entries: normalizeEntries((r as any).entries),
+    winnerIds: normalizeWinnerIds((r as any).winnerIds),
+    rerollCount: Number((r as any).rerollCount ?? 0),
   }));
 }
 
@@ -95,6 +105,40 @@ export async function updateGiveawayStatus(id: string, status: LifecycleStatus, 
       ...(extra.lastError !== undefined ? { lastError: extra.lastError } : {}),
     },
   });
+}
+
+export async function getGiveawayRow(id: string): Promise<GiveawayRow | null> {
+  const r = await prisma.giveaway.findUnique({ where: { id } }).catch(() => null);
+  if (!r) return null;
+  return {
+    id: r.id, botId: r.botId, guildId: r.guildId, channelId: r.channelId, messageId: r.messageId, prize: r.prize, hostId: r.hostId,
+    winners: r.winners, status: (r.status as LifecycleStatus) ?? 'active', startsAt: r.startsAt, endsAt: r.endsAt, ended: r.ended,
+    lastError: r.lastError, entries: normalizeEntries((r as any).entries), winnerIds: normalizeWinnerIds((r as any).winnerIds), rerollCount: Number((r as any).rerollCount ?? 0),
+  };
+}
+
+export async function addGiveawayEntry(id: string, userId: string): Promise<{ added: boolean; entries: string[]; row: GiveawayRow | null }> {
+  const row = await getGiveawayRow(id);
+  if (!row) return { added: false, entries: [], row: null };
+  const result = addEntry(row.entries ?? [], userId);
+  if (result.added) await prisma.giveaway.update({ where: { id }, data: { entries: result.entries } });
+  return { ...result, row };
+}
+
+export async function setGiveawayWinners(id: string, winnerIds: string[]): Promise<void> {
+  await prisma.giveaway.update({
+    where: { id },
+    data: { winnerIds, status: 'ended', ended: true, endedAt: new Date(), lastError: null },
+  });
+}
+
+export async function rerollGiveawayWinners(id: string, count: number, rng: () => number = Math.random): Promise<{ winners: string[]; entries: string[] } | null> {
+  const row = await getGiveawayRow(id);
+  if (!row) return null;
+  const entries = normalizeEntries(row.entries);
+  const winners = pickPersistedWinners(entries, count, rng);
+  await prisma.giveaway.update({ where: { id }, data: { winnerIds: winners, rerollCount: { increment: 1 }, lastError: null } });
+  return { winners, entries };
 }
 
 export async function updateGiveawayLastError(id: string, lastError: string): Promise<void> {

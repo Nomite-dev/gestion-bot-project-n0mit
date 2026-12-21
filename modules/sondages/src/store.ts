@@ -1,5 +1,6 @@
 import { prisma } from '@nomite/database';
 import type { LifecycleStatus } from '@nomite/core';
+import { normalizeVotes } from './participation';
 
 export interface PollRow {
   id: string;
@@ -16,6 +17,7 @@ export interface PollRow {
   endedAt: Date | null;
   cancelledAt: Date | null;
   lastError: string | null;
+  votes?: Record<string, number>;
 }
 
 export interface CreatePollInput {
@@ -44,6 +46,7 @@ export async function createPollRow(input: CreatePollInput): Promise<void> {
       question: input.question,
       options: input.options,
       authorId: input.authorId,
+      votes: {},
       status: 'active',
       startsAt: input.startsAt ?? new Date(),
       endsAt: input.endsAt,
@@ -68,7 +71,27 @@ export async function listRecoverablePolls(botId: string): Promise<PollRow[]> {
     endedAt: r.endedAt,
     cancelledAt: r.cancelledAt,
     lastError: r.lastError,
+    votes: normalizeVotes((r as any).votes),
   }));
+}
+
+export async function getPollRow(id: string): Promise<PollRow | null> {
+  const r = await prisma.pollRecord.findUnique({ where: { id } }).catch(() => null);
+  if (!r) return null;
+  return {
+    id: r.id, botId: r.botId, guildId: r.guildId, channelId: r.channelId, messageId: r.messageId, question: r.question,
+    options: Array.isArray(r.options) ? (r.options as unknown[]).map(String) : [], authorId: r.authorId,
+    status: (r.status as LifecycleStatus) ?? 'active', startsAt: r.startsAt, endsAt: r.endsAt, endedAt: r.endedAt,
+    cancelledAt: r.cancelledAt, lastError: r.lastError, votes: normalizeVotes((r as any).votes),
+  };
+}
+
+export async function savePollVote(id: string, userId: string, optionIndex: number): Promise<Record<string, number> | null> {
+  const row = await getPollRow(id);
+  if (!row) return null;
+  const votes = { ...normalizeVotes(row.votes), [userId]: optionIndex };
+  await prisma.pollRecord.update({ where: { id }, data: { votes } });
+  return votes;
 }
 
 export async function updatePollStatus(id: string, status: LifecycleStatus, extra: { lastError?: string | null } = {}): Promise<void> {

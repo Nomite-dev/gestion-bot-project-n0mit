@@ -111,7 +111,10 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:welcome').setPlaceholder('Salon d’accueil').setMinValues(0).setMaxValues(1)));
     components.push(row(new ChannelSelectMenuBuilder().setCustomId('cfg:ch:log').setPlaceholder('Salon de journal').setMinValues(0).setMaxValues(1)));
     components.push(row(new RoleSelectMenuBuilder().setCustomId('cfg:role:auto').setPlaceholder('Rôle à l’arrivée').setMinValues(0).setMaxValues(1)));
-    components.push(buttonRow([{ id: 'cfg:btn:welcometext', label: 'Texte d’accueil', style: 'secondary' }]));
+    components.push(buttonRow([
+      { id: 'cfg:btn:welcometext', label: 'Texte d’accueil', style: 'secondary' },
+      { id: 'cfg:btn:welcome-test', label: 'Tester l’accueil', style: 'primary' },
+    ]));
   } else if (chosen.id === 'logs') {
     const lf = state.logFlags;
     lines.push('Salon de journal : ' + (state.logChannelId ? '<#' + state.logChannelId + '>' : '**non défini**'));
