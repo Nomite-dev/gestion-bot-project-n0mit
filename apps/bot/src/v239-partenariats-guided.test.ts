@@ -84,6 +84,7 @@ describe('V2-39 — Partenariats : panneau guidé en 3 blocs', () => {
       'Demandes & partenaires',
       'Aperçu de ma pub',
       'Actualiser',
+      'Rappeler le code',
     ]);
     expect(buttons.map((b) => b.custom_id)).toEqual([
       'partenariat:modifier',
@@ -91,6 +92,7 @@ describe('V2-39 — Partenariats : panneau guidé en 3 blocs', () => {
       'partenariat:liste',
       'partenariat:apercu',
       'partenariat:refresh',
+      'partenariat:code',
     ]);
     expect(buttons.every((b) => b.disabled !== true)).toBe(true);
     expect(payload.components.length).toBeLessThanOrEqual(5);

@@ -54,14 +54,16 @@ describe('V2-27 — libellés de boutons et sélecteurs courts et stables', () =
   it('garde le panneau partenariat sans Dem... ni Voir les ...', async () => {
     const withCode = await buildPartnersPanel(runtime, { guildId: 'g1', args: ['VH-8HHWMJ'], memberCanManage: true });
     const withoutCode = await buildPartnersPanel(runtime, { guildId: 'g1', args: [], memberCanManage: false });
+    const staffPanel = await buildPartnersPanel(runtime, { guildId: 'g1', args: [], memberCanManage: true });
     const links = await buildPartnersLinksPanel(runtime, 'g1');
-    for (const payload of [withCode, withoutCode, links]) {
+    for (const payload of [withCode, withoutCode, staffPanel, links]) {
       const labels = labelsOf(payload);
       expectShort(labels, 23);
       expect(labels.some((label) => label.startsWith('Dem...') || label.startsWith('Voir les'))).toBe(false);
     }
     expect(labelsOf(withCode)).toContain('Demander un partenariat');
     expect(labelsOf(withCode)).toContain('Demandes & partenaires');
+    expect(labelsOf(staffPanel)).toContain('Rappeler le code');
   });
 
   it('couvre les boutons et sélecteurs de configuration et des cartes admin', () => {

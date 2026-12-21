@@ -45,9 +45,11 @@ import {
   performPartnerResync,
   previewPartnerOwnPub,
   performPartnerRequest,
+  recallPartnerCode,
   rememberPartnerProfile,
   type PartnersPanelRuntime,
 } from './partners-command';
+import { createPartnerInviteProvider, type PartnerInviteGuildLike } from './partners-invite';
 import { ackPartnerPanelUpdate, isPartnerChannelSelectInteraction, isPartnerStringSelectInteraction } from './partners-interactions';
 import { routeHelpInteraction } from './help-router';
 import {
@@ -636,6 +638,9 @@ export class BotRunner {
       args,
       memberCanManage: Boolean(member?.permissions.has(PermissionFlagsBits.ManageGuild)),
       settings,
+      inviteProvider: createPartnerInviteProvider(guild as unknown as PartnerInviteGuildLike, {
+        preferredChannelIds: [settings.salon_annonces, settings.salon_staff],
+      }),
     });
   }
 
@@ -1583,6 +1588,7 @@ export class BotRunner {
               guildId: i.guild!.id,
               guildName: i.guild!.name,
               guildMemberCount: i.guild!.memberCount,
+              inviteProvider: createPartnerInviteProvider(i.guild as unknown as PartnerInviteGuildLike),
             }).catch(() => ({ ok: false, message: 'Activation de la fiche indisponible. Réessaie.' }));
             return { content: result.message };
           });
@@ -1598,7 +1604,22 @@ export class BotRunner {
               guildId: i.guild!.id,
               guildName: i.guild!.name,
               guildMemberCount: i.guild!.memberCount,
+              inviteProvider: createPartnerInviteProvider(i.guild as unknown as PartnerInviteGuildLike),
             }).catch(() => ({ ok: false, message: 'Resynchronisation de la fiche indisponible. Réessaie.' }));
+            return { content: result.message };
+          });
+          return;
+        }
+        if (action === 'code') {
+          if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+            await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
+            return;
+          }
+          await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+            const result = await recallPartnerCode(self.partnersRuntime, i.guild!.id).catch(() => ({
+              ok: false,
+              message: 'Rappel du code serveur indisponible. Réessaie.',
+            }));
             return { content: result.message };
           });
           return;
@@ -1677,6 +1698,7 @@ export class BotRunner {
                 guildName: guild.name,
                 guildMemberCount: guild.memberCount,
                 onlyIfStale: true,
+                inviteProvider: createPartnerInviteProvider(guild as unknown as PartnerInviteGuildLike),
               }).catch(() => null);
             }
             return self.partnersPayload(guild, member, code ? [code] : []);
@@ -1714,7 +1736,13 @@ export class BotRunner {
           open: readField('open'),
           min_members: readField('min_members'),
         };
-        const result = await performPartnerFicheUpdate(self.partnersRuntime, i.guild.id, raw, i.guild.memberCount).catch(() => ({ ok: false, message: 'Mise à jour de la fiche indisponible.' }));
+        const result = await performPartnerFicheUpdate(
+          self.partnersRuntime,
+          i.guild.id,
+          raw,
+          i.guild.memberCount,
+          createPartnerInviteProvider(i.guild as unknown as PartnerInviteGuildLike),
+        ).catch(() => ({ ok: false, message: 'Mise à jour de la fiche indisponible.' }));
         if (!result.ok) {
           await i.editReply({ content: result.message }).catch(() => {});
           return;
@@ -1722,7 +1750,8 @@ export class BotRunner {
         const parsed = parsePartnerFicheForm(raw);
         if (parsed.ok) {
           const profileCode = 'code' in result ? result.code ?? undefined : undefined;
-          rememberPartnerProfile(i.guild.id, { ...parsed.value, code: profileCode, members: i.guild.memberCount, member_count: i.guild.memberCount });
+          const cachedInvite = 'invite' in result && typeof result.invite === 'string' && result.invite ? result.invite : parsed.value.invite;
+          rememberPartnerProfile(i.guild.id, { ...parsed.value, invite: cachedInvite, code: profileCode, members: i.guild.memberCount, member_count: i.guild.memberCount });
         }
         const payload = await self.partnersPayload(i.guild, member, []).catch(() => null);
         if (payload) await i.editReply({ content: result.message, ...payload }).catch(() => {});

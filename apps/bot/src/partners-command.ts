@@ -3,6 +3,7 @@ import { neutralizeMassMentions } from '../../../packages/victor-hugo-partners/s
 import { buttonRow, channelSelectRow, createPanelCard, panelPayload, selectRow, type PanelButtonInput, type PanelPayload } from './panel-kit';
 import { normalizePartnerChannelSettings, type PartnerChannelSettings } from './partners-channels';
 import { routePrefixMessage } from './prefix-router';
+import { isValidPartnerInviteUrl, type PartnerInviteProvider } from './partners-invite';
 
 export const NEUTRAL_PARTNER_PREVIEW =
   'Bonjour, nous représentons un serveur communautaire et proposons un partenariat simple : échange d’annonces et de salons, respect mutuel, retrait possible à tout moment.';
@@ -57,6 +58,7 @@ export interface PartnerServerCreateInput {
   name: string;
   members?: number;
   member_count?: number;
+  invite?: string | null;
   open?: boolean;
   min_members?: number;
 }
@@ -89,6 +91,8 @@ export interface PartnersPanelInput {
   args: string[];
   memberCanManage: boolean;
   settings?: PartnerChannelSettings | null;
+  /** Fournisseur d'invitation Discord pour l'auto-init 404 ou les PUT sans invitation. */
+  inviteProvider?: PartnerInviteProvider;
 }
 
 /** Conserve les paragraphes (\n\n), le Markdown, les emojis et les liens ; neutralise seulement @everyone/@here. */
@@ -130,6 +134,8 @@ export interface PartnerFicheUpdateResult {
   ok: boolean;
   message: string;
   code?: string;
+  invite?: string | null;
+  inviteGenerated?: boolean;
 }
 
 export interface PartnerResyncResult extends PartnerFicheUpdateResult {
@@ -224,6 +230,39 @@ function withMemberCountFields<T extends object>(base: T, raw: unknown): T & { m
 
 function membersLabel(count: number): string {
   return count + ' membre' + (count > 1 ? 's' : '');
+}
+
+interface PartnerAutoInvite {
+  invite: string | null;
+  generated: boolean;
+  warning: string | null;
+}
+
+/** Réutilise une invitation valide, sinon tente la génération Discord et garde un repli lisible. */
+async function resolvePartnerInvite(current: string | null | undefined, provider?: PartnerInviteProvider): Promise<PartnerAutoInvite> {
+  const existing = typeof current === 'string' && current.trim() ? current.trim().slice(0, 200) : null;
+  if (existing && isValidPartnerInviteUrl(existing)) return { invite: existing, generated: false, warning: null };
+  if (typeof provider !== 'function') return { invite: existing, generated: false, warning: null };
+  try {
+    const result = await provider();
+    if (result && result.ok && isValidPartnerInviteUrl(result.invite)) {
+      return { invite: result.invite.trim().slice(0, 200), generated: true, warning: null };
+    }
+    const fallback = result && result.ok === false && typeof result.message === 'string' && result.message.trim()
+      ? result.message.trim()
+      : 'Invitation automatique impossible : réponse Discord sans lien valide. Ajoute la permission « Créer une invitation » ou renseigne une invitation dans « Modifier ma fiche ».';
+    return { invite: existing, generated: false, warning: scrubPartnerSecrets(fallback).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 260) };
+  } catch (error) {
+    const detail = scrubPartnerSecrets(error instanceof Error ? error.message : String(error ?? 'erreur Discord')).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[.…]+$/, '').slice(0, 160);
+    return { invite: existing, generated: false, warning: 'Invitation automatique impossible : ' + (detail || 'erreur Discord') + '. Ajoute la permission « Créer une invitation » ou renseigne une invitation dans « Modifier ma fiche ».' };
+  }
+}
+
+function partnerMutationMessage(base: string, auto: PartnerAutoInvite): string {
+  const parts = [base.replace(/[.]+$/, '')];
+  if (auto.generated) parts.push('invitation créée automatiquement');
+  if (auto.warning) parts.push(auto.warning.replace(/[.]+$/, ''));
+  return parts.join(' · ') + '.';
 }
 
 function extractConflictNumbers(info: ApiErrorInfo): { required: number | null; apiMembers: number | null } {
@@ -357,6 +396,30 @@ export function clearPartnerProfileCache(): void {
   partnerProfileCache.clear();
 }
 
+export interface PartnerCodeRecallResult {
+  ok: boolean;
+  code?: string | null;
+  message: string;
+}
+
+/** Rappel rapide du code serveur pour le staff, sans exposer la clé API. */
+export async function recallPartnerCode(runtime: PartnersPanelRuntime | null, guildId: string): Promise<PartnerCodeRecallResult> {
+  if (!runtime?.configured) return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY.' };
+  try {
+    const result = await runtime.getServer(guildId);
+    const profile = result.server ?? null;
+    const code = normalizePartnerCodeInput(result.code ?? profile?.code ?? null);
+    rememberPartnerProfile(guildId, profile);
+    if (!code) return { ok: false, message: 'Code serveur indisponible : active d’abord ta fiche avec « Activer ma fiche ».' };
+    const name = typeof profile?.name === 'string' && profile.name.trim() ? profile.name.trim().slice(0, 100) : '';
+    return { ok: true, code, message: '📋 Code serveur' + (name ? ' — ' + name : '') + ' :\n\x60\x60\x60\n' + code + '\n\x60\x60\x60\nAppui long sur ce message pour copier le code.' };
+  } catch (error) {
+    const info = readApiError(error);
+    if (info.status === 404) return { ok: false, message: 'Aucune fiche active : utilise « Activer ma fiche » pour obtenir ton code VH-XXXXXX.' };
+    return { ok: false, message: describePartnerError(error) };
+  }
+}
+
 export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, input: PartnersPanelInput): Promise<PartnersPanelPayload> {
   const configured = Boolean(runtime?.configured);
   const status = safeStatus(runtime);
@@ -374,6 +437,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   let ownError: unknown = null;
   let activationRequired = false;
   let created = false;
+  let autoInviteWarning: string | null = null;
 
   if (configured && runtime && !invalidRequested) {
     try {
@@ -387,10 +451,17 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
         const putServer = runtime.putServer;
         if (typeof putServer === 'function') {
           try {
-            const made = await putServer.call(runtime, input.guildId, buildPartnerActivationPayload(input));
+            const autoInvite = await resolvePartnerInvite(null, input.inviteProvider);
+            if (autoInvite.warning) autoInviteWarning = autoInvite.warning;
+            const made = await putServer.call(runtime, input.guildId, buildPartnerActivationPayload({ guildId: input.guildId, guildName: input.guildName, guildMemberCount: input.guildMemberCount, invite: autoInvite.invite }));
             if (made && made.ok !== false) {
-              ownProfile = made.server ?? null;
               ownCode = normalizePartnerCodeInput(made.code ?? made.server?.code ?? null);
+              const madeProfile = made.server ?? null;
+              ownProfile = madeProfile
+                ? { ...madeProfile, ...(autoInvite.invite && !madeProfile.invite ? { invite: autoInvite.invite } : {}) }
+                : autoInvite.invite
+                  ? { code: made.code ?? null, name: input.guildName, invite: autoInvite.invite }
+                  : null;
               created = Boolean(ownCode);
             }
             if (!created) activationRequired = true;
@@ -415,6 +486,10 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   if (ownCode) descriptionParts.push('Code de ce serveur : ' + ownCode);
   descriptionParts.push(baseDescription);
   if (created) descriptionParts.push('Fiche activée automatiquement avec le code ' + ownCode + '.');
+  if (autoInviteWarning) descriptionParts.push('Invitation automatique indisponible : ' + autoInviteWarning);
+  if (ownCode && !requestedCode && !invalidRequested) {
+    descriptionParts.push('📢 Code serveur à partager :\n\x60\x60\x60\n' + ownCode + '\n\x60\x60\x60\nUtilise le bouton « Rappeler le code » pour le copier rapidement.');
+  }
   const description = descriptionParts.join('\n\n');
 
   fields.push(
@@ -458,6 +533,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
       fields.push({ name: 'Statut', value: describePartnerError(ownError, { guildMemberCount: input.guildMemberCount }), inline: true });
     } else if (ownCode) {
       fields.push({ name: 'Code', value: ownCode, inline: true });
+      fields.push({ name: 'Code serveur (à copier)', value: '\x60' + ownCode + '\x60\nBouton « Rappeler le code » pour le staff.', inline: false });
       fields.push({ name: 'Fiche', value: created ? 'Créée automatiquement' : 'Publiée', inline: true });
       if (ownProfile) pushProfileFields(fields, ownProfile);
       if (!fields.some((field) => field.name === 'Membres (API)')) {
@@ -507,9 +583,14 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
     { id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' },
   ];
   const buttonRows: ActionRowBuilder<ButtonBuilder>[] = [buttonRow(actionButtons)];
+  const secondaryButtons: PanelButtonInput[] = [];
   if (resyncNeeded && input.memberCanManage) {
-    buttonRows.push(buttonRow([{ id: 'partenariat:resync', label: 'Synchroniser ma fiche', emoji: '🔄', style: 'primary' }]));
+    secondaryButtons.push({ id: 'partenariat:resync', label: 'Synchroniser ma fiche', emoji: '🔄', style: 'primary' });
   }
+  if (ownCode && configured && input.memberCanManage && !requestedCode && !invalidRequested) {
+    secondaryButtons.push({ id: 'partenariat:code', label: 'Rappeler le code', emoji: '📋', style: 'secondary' });
+  }
+  if (secondaryButtons.length) buttonRows.push(buttonRow(secondaryButtons));
   if (activationRequired && configured && input.memberCanManage) {
     buttonRows.push(buttonRow([{ id: 'partenariat:activer', label: 'Activer ma fiche', emoji: '✨', style: 'primary' }]));
   }
@@ -777,7 +858,7 @@ export function parsePartnerFicheForm(raw: Record<string, unknown>): PartnerFich
   let invite: string | null = null;
   if (rawInvite) {
     if (rawInvite.length > 200) return { ok: false, message: 'Invitation : 200 caractères maximum.' };
-    if (!/^(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[A-Za-z0-9-]{2,64}\/?$/i.test(rawInvite)) {
+    if (!isValidPartnerInviteUrl(rawInvite)) {
       return { ok: false, message: 'Invitation Discord invalide : utilise https://discord.gg/... .' };
     }
     invite = rawInvite;
@@ -802,26 +883,33 @@ export function parsePartnerFicheForm(raw: Record<string, unknown>): PartnerFich
   return { ok: true, value: { name, pub, invite, open, min_members: minMembers } };
 }
 
-function buildPartnerActivationPayload(input: { guildId: string; guildName?: string; guildMemberCount?: number }): PartnerServerCreateInput {
+function buildPartnerActivationPayload(input: { guildId: string; guildName?: string; guildMemberCount?: number; invite?: string | null }): PartnerServerCreateInput {
   const name = String(input.guildName ?? '').trim().slice(0, 100) || 'Serveur ' + String(input.guildId).slice(-4);
   const payload: PartnerServerCreateInput = { name, open: true, min_members: 0 };
+  const invite = typeof input.invite === 'string' && input.invite.trim() ? input.invite.trim().slice(0, 200) : null;
+  if (invite && isValidPartnerInviteUrl(invite)) payload.invite = invite;
   return withMemberCountFields(payload, input.guildMemberCount);
 }
 
 /** Bouton « Activer ma fiche » : PUT /v1/partners/servers/{guild_id} avec nom, membres, open:true, min_members:0. */
 export async function performPartnerActivation(
   runtime: PartnersPanelRuntime | null,
-  input: { guildId: string; guildName?: string; guildMemberCount?: number },
+  input: { guildId: string; guildName?: string; guildMemberCount?: number; invite?: string | null; inviteProvider?: PartnerInviteProvider },
 ): Promise<PartnerFicheUpdateResult> {
   if (!runtime?.configured) return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY pour activer la fiche.' };
   const putServer = runtime.putServer;
   if (typeof putServer !== 'function') return { ok: false, message: 'Activation de la fiche indisponible.' };
+  const autoInvite = await resolvePartnerInvite(input.invite ?? null, input.inviteProvider);
   try {
-    const result = await putServer.call(runtime, input.guildId, buildPartnerActivationPayload(input));
+    const result = await putServer.call(runtime, input.guildId, buildPartnerActivationPayload({ guildId: input.guildId, guildName: input.guildName, guildMemberCount: input.guildMemberCount, invite: autoInvite.invite }));
     if (result && result.ok === false) return { ok: false, message: 'Activation refusée par l API Partenariats.' };
     const code = normalizePartnerCodeInput(result?.code ?? result?.server?.code ?? null);
-    const output: PartnerFicheUpdateResult = { ok: true, message: 'Fiche activée' + (code ? ' · ' + code : '') + '.' };
+    const output: PartnerFicheUpdateResult = { ok: true, message: partnerMutationMessage('Fiche activée' + (code ? ' · ' + code : ''), autoInvite) };
     if (code) output.code = code;
+    if (autoInvite.generated && autoInvite.invite) {
+      output.invite = autoInvite.invite;
+      output.inviteGenerated = true;
+    }
     return output;
   } catch (error) {
     return { ok: false, message: describePartnerError(error, { guildMemberCount: input.guildMemberCount }) };
@@ -834,6 +922,7 @@ export async function performPartnerFicheUpdate(
   guildId: string,
   raw: Record<string, unknown>,
   guildMemberCount?: number,
+  inviteProvider?: PartnerInviteProvider,
 ): Promise<PartnerFicheUpdateResult> {
   if (!runtime?.configured) {
     return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY pour modifier la fiche.' };
@@ -844,13 +933,18 @@ export async function performPartnerFicheUpdate(
   }
   const parsed = parsePartnerFicheForm(raw);
   if (!parsed.ok) return { ok: false, message: parsed.message };
+  const autoInvite = await resolvePartnerInvite(parsed.value.invite, inviteProvider);
   try {
-    const payload = withMemberCountFields(parsed.value, guildMemberCount);
+    const payload = withMemberCountFields({ ...parsed.value, invite: autoInvite.invite }, guildMemberCount);
     const result = await putServer.call(runtime, guildId, payload);
     if (result && result.ok === false) return { ok: false, message: 'Mise à jour refusée par l API Partenariats.' };
     const code = normalizePartnerCodeInput(result?.code ?? result?.server?.code ?? null);
-    const output: PartnerFicheUpdateResult = { ok: true, message: 'Fiche mise à jour' + (code ? ' · ' + code : '') + '.' };
+    const output: PartnerFicheUpdateResult = { ok: true, message: partnerMutationMessage('Fiche mise à jour' + (code ? ' · ' + code : ''), autoInvite) };
     if (code) output.code = code;
+    if (autoInvite.generated && autoInvite.invite) {
+      output.invite = autoInvite.invite;
+      output.inviteGenerated = true;
+    }
     return output;
   } catch (error) {
     return { ok: false, message: describePartnerError(error, { guildMemberCount }) };
@@ -863,12 +957,14 @@ export interface PartnerResyncInput {
   guildMemberCount?: number;
   /** Utilisé par Actualiser : ne fait aucun PUT si l'effectif API est déjà à jour. */
   onlyIfStale?: boolean;
+  inviteProvider?: PartnerInviteProvider;
 }
 
-function buildPartnerResyncPayload(profile: PartnerProfileLike | null, input: PartnerResyncInput, members: number): PartnerFicheUpdate {
+function buildPartnerResyncPayload(profile: PartnerProfileLike | null, input: PartnerResyncInput, members: number, inviteOverride?: string | null): PartnerFicheUpdate {
   const name = String(profile?.name ?? input.guildName ?? '').trim().slice(0, 100) || 'Serveur ' + String(input.guildId).slice(-4);
   const pub = typeof profile?.pub === 'string' ? profile.pub : null;
-  const invite = typeof profile?.invite === 'string' ? profile.invite : null;
+  const rawInvite = inviteOverride !== undefined ? inviteOverride : typeof profile?.invite === 'string' ? profile.invite : null;
+  const invite = rawInvite && isValidPartnerInviteUrl(rawInvite) ? rawInvite.trim().slice(0, 200) : null;
   const open = profile?.open !== false;
   const min = typeof profile?.min_members === 'number' && Number.isFinite(profile.min_members) && profile.min_members >= 0 ? Math.floor(profile.min_members) : 0;
   return withMemberCountFields({ name, pub, invite, open, min_members: min }, members);
@@ -894,7 +990,8 @@ export async function performPartnerResync(
     } catch (error) {
       const info = readApiError(error);
       if (info.status !== 404) return { ok: false, message: describePartnerError(error, { guildMemberCount: members }) };
-      const made = await putServer.call(runtime, input.guildId, buildPartnerActivationPayload({ guildId: input.guildId, guildName: input.guildName, guildMemberCount: members }));
+      const autoInvite = await resolvePartnerInvite(null, input.inviteProvider);
+      const made = await putServer.call(runtime, input.guildId, buildPartnerActivationPayload({ guildId: input.guildId, guildName: input.guildName, guildMemberCount: members, invite: autoInvite.invite }));
       if (made && made.ok === false) return { ok: false, message: 'Resynchronisation refusée par l API Partenariats.' };
       const madeCode = normalizePartnerCodeInput(made?.code ?? made?.server?.code ?? null);
       const profile: PartnerProfileLike = {
@@ -902,12 +999,17 @@ export async function performPartnerResync(
         guild_id: input.guildId,
         name: made?.server?.name ?? input.guildName,
         code: madeCode,
+        invite: autoInvite.invite ?? made?.server?.invite ?? null,
         members,
         member_count: members,
       };
       rememberPartnerProfile(input.guildId, profile);
-      const output: PartnerResyncResult = { ok: true, message: 'Fiche créée et resynchronisée : ' + membersLabel(members) + (madeCode ? ' · ' + madeCode : '') + '.', changed: true };
+      const output: PartnerResyncResult = { ok: true, message: partnerMutationMessage('Fiche créée et resynchronisée : ' + membersLabel(members) + (madeCode ? ' · ' + madeCode : ''), autoInvite), changed: true };
       if (madeCode) output.code = madeCode;
+      if (autoInvite.generated && autoInvite.invite) {
+        output.invite = autoInvite.invite;
+        output.inviteGenerated = true;
+      }
       return output;
     }
     const current = profileMemberCount(existing);
@@ -916,7 +1018,9 @@ export async function performPartnerResync(
       if (code) output.code = code;
       return output;
     }
-    const payload = buildPartnerResyncPayload(existing, input, members);
+    const currentInvite = typeof existing?.invite === 'string' ? existing.invite : null;
+    const autoInvite = await resolvePartnerInvite(currentInvite, input.inviteProvider);
+    const payload = buildPartnerResyncPayload(existing, input, members, autoInvite.invite);
     const made = await putServer.call(runtime, input.guildId, payload);
     if (made && made.ok === false) return { ok: false, message: 'Resynchronisation refusée par l API Partenariats.' };
     const finalCode = normalizePartnerCodeInput(made?.code ?? made?.server?.code ?? code);
@@ -934,10 +1038,14 @@ export async function performPartnerResync(
     });
     const output: PartnerResyncResult = {
       ok: true,
-      message: 'Fiche resynchronisée : ' + membersLabel(members) + (members === 1 ? ' envoyé' : ' envoyés') + ' à l’API' + (finalCode ? ' · ' + finalCode : '') + '. Relance la demande de partenariat.', 
+      message: partnerMutationMessage('Fiche resynchronisée : ' + membersLabel(members) + (members === 1 ? ' envoyé' : ' envoyés') + ' à l’API' + (finalCode ? ' · ' + finalCode : '') + '. Relance la demande de partenariat', autoInvite),
       changed: true,
     };
     if (finalCode) output.code = finalCode;
+    if (autoInvite.generated && autoInvite.invite) {
+      output.invite = autoInvite.invite;
+      output.inviteGenerated = true;
+    }
     return output;
   } catch (error) {
     return { ok: false, message: describePartnerError(error, { guildMemberCount: members }) };
