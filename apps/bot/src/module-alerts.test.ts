@@ -56,7 +56,7 @@ describe('alertes de module V2-55', () => {
   });
 
   it('bascule sur le MP proprietaire quand le webhook echoue ou absent', async () => {
-    const sendOwnerDm = vi.fn(async () => true);
+    const sendOwnerDm = vi.fn<(message: string) => Promise<boolean>>(async () => true);
     const fetchImpl = vi.fn<AlertFetch>(async () => { throw new Error('reseau'); });
     const result = await deliverModuleAlert({ alert, webhookUrl: 'https://example.test/hook', sendOwnerDm, fetchImpl });
     expect(result).toEqual({ sent: true, webhook: false, ownerDm: true, throttled: false });
