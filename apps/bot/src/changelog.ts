@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.1',
+    date: '2026-12-21',
+    titre: 'Alertes modules, intents privilégiés et hygiène sécurité',
+    points: [
+      'Alertes de module branchees sur webhook ou MP proprietaire optionnel, avec anti-spam et masquage strict des secrets.',
+      'Alerte de demarrage etendue aux intents Message Content et Server Members manquants, avec justification de verification Discord.',
+      'Permissions d invitation minimales sans Administrateur, rate-limit et CSRF sur les POST du panneau, Dependabot et procedure de rotation des secrets.',
+    ],
+  },
   {
     version: '0.2.0',
     date: '2026-12-21',

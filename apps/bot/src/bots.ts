@@ -5,7 +5,9 @@ import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { commandCardPayload } from './command-cards';
 import { discoverModules } from './discover';
-import { ModuleManager } from './manager';
+import { ModuleManager, type FaultReport } from './manager';
+import { AlertThrottle, deliverModuleAlert } from './module-alerts';
+import { buildIntentNoticeModel, mergeNotifiedIntents, newlyMissingPrivilegedIntents } from './intent-notices';
 import { SettingsStore } from './settings';
 import { buildHelp, searchHelp } from './help';
 import { ackReplyThenEdit, ackUpdateThenEdit } from './interaction-ack';
@@ -325,6 +327,7 @@ export class BotRunner {
   private running = new Map<string, RunningBot>();
   private cut = new Map<string, Set<string>>();
   private partnersRuntime: PartnersPanelRuntime | null = null;
+  private readonly moduleAlertThrottle = new AlertThrottle(5 * 60_000);
 
   constructor(private logger: Logger) {}
 
@@ -659,12 +662,33 @@ export class BotRunner {
     }
   }
 
+  /** Envoie une alerte de module vers le webhook optionnel et/ou le proprietaire du bot. */
+  private async handleModuleFault(bot: RunningBot, report: FaultReport): Promise<void> {
+    const delivery = await deliverModuleAlert({
+      alert: { botId: bot.id, botName: bot.name, moduleId: report.moduleId, disabled: report.disabled, error: report.error },
+      webhookUrl: process.env.MODULE_ALERT_WEBHOOK_URL,
+      throttle: this.moduleAlertThrottle,
+      sendOwnerDm: async (message) => {
+        const ownerId = await botOwner(bot.id);
+        if (!ownerId) return false;
+        const user = await bot.client.users.fetch(ownerId);
+        await user.send(message);
+        return true;
+      },
+    });
+    if (delivery.sent) {
+      this.logger.info('Alerte de module envoyee', { module: report.moduleId, disabled: report.disabled, webhook: delivery.webhook, ownerDm: delivery.ownerDm });
+    }
+  }
+
   private attach(bot: RunningBot) {
     const { client } = bot;
     const self = this;
 
     // Modules : un gestionnaire par bot. Une erreur de module est isolee et ne touche pas le reste.
-    const modules = new ModuleManager(client, moduleStore, self.logger, undefined, {
+    const modules = new ModuleManager(client, moduleStore, self.logger, (report) => {
+      void self.handleModuleFault(bot, report).catch(() => {});
+    }, {
       botId: bot.id,
       plan: () => bot.plan,
       reserved: (name) => REGISTRY.get(name) !== undefined, // noms ET alias : un alias de commande préfixe doit rester libre de collision
@@ -2203,43 +2227,44 @@ export class BotRunner {
     const bot: RunningBot = { id, name, client: result.client, startedAt: Date.now(), prefixEnabled, membersEnabled, licence, licenceState, plan };
     this.running.set(id, bot);
     this.attach(bot);
-    if (!prefixEnabled) await this.warnIntents(bot).catch(() => {});
+    if (!prefixEnabled || !membersEnabled) await this.warnIntents(bot).catch(() => {});
     await this.loadModules(id);
     await loadPending(id).catch(() => {});
     this.logger.info('Bot connecte', { id, tag: result.info.tag, guilds: result.info.guilds, prefix: prefixEnabled });
     return result.info;
   }
 
-  /** Previent une seule fois le proprietaire quand l intent Message Content manque. */
+  /** Previent une seule fois les proprietaires pour chaque intent privilegie manquant. */
   private async warnIntents(bot: RunningBot) {
     const moduleId = bot.id + ':intents';
     const row = await (prisma as any).moduleSettings
       .findUnique({ where: { guildId_moduleId: { guildId: 'global', moduleId } } })
       .catch(() => null);
-    if (Boolean((row?.settings as Record<string, unknown> | undefined)?.notified)) return;
+    const previous = row?.settings;
+    const missing = newlyMissingPrivilegedIntents({ content: bot.prefixEnabled, members: bot.membersEnabled }, previous);
+    if (!missing.length) return;
+    const model = buildIntentNoticeModel(missing);
     let sent = 0;
     for (const g of bot.client.guilds.cache.values()) {
       const owner = await g.members.fetch(g.ownerId).catch(() => null);
       if (!owner) continue;
       const embed = new EmbedBuilder()
         .setColor(embedCharterColor('administration'))
-        .setTitle(embedCharterTitle('administration', 'Un réglage Discord manque'))
-        .setDescription('Les commandes avec préfixe ne fonctionnent pas encore sur **' + g.name + '**, parce que l’intent « Message Content » n’est pas activé sur l’application du bot.')
-        .addFields(
-          { name: 'À faire, une seule fois', value: 'Portail développeur Discord → ton application → Bot → active **Message Content Intent**, puis enregistre.' },
-          { name: 'En attendant', value: 'Les commandes slash fonctionnent normalement : /aide, /config, /prefixe.' },
-        )
-        .setFooter({ text: 'Ce message n’est envoyé qu’une fois.' });
+        .setTitle(embedCharterTitle('administration', model.title))
+        .setDescription(model.description)
+        .addFields(...model.fields)
+        .setFooter({ text: model.footer });
       const ok = await owner.send({ embeds: [embed] }).then(() => true).catch(() => false);
       if (ok) sent += 1;
     }
     if (sent > 0) {
+      const settings = mergeNotifiedIntents(previous, missing);
       await (prisma as any).moduleSettings.upsert({
         where: { guildId_moduleId: { guildId: 'global', moduleId } },
-        update: { settings: { notified: true } },
-        create: { guildId: 'global', moduleId, settings: { notified: true } },
+        update: { settings },
+        create: { guildId: 'global', moduleId, settings },
       }).catch(() => {});
-      this.logger.info('Proprietaires prevenus : intent Message Content manquant', { id: bot.id, sent });
+      this.logger.info('Proprietaires prevenus : intents manquants', { id: bot.id, intents: missing.join(','), sent });
     }
   }
 
