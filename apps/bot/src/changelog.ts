@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.1';
+export const VERSION = '0.2.2';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.2',
+    date: '2026-12-21',
+    titre: 'RGPD, rétention planifiée et socle de sharding',
+    points: [
+      'Balayage de rétention planifié, export et suppression/anonymisation des données d un membre via service et routes protégées.',
+      'Purge complète des données de serveur sur GuildDelete, pages publiques Confidentialité et Conditions.',
+      'Note de conception sharding et premier socle pur pour le routage guild vers shard.',
+    ],
+  },
   {
     version: '0.2.1',
     date: '2026-12-21',

@@ -11,6 +11,8 @@ import { buildServerHealthSummary, type ServerHealthSummary } from './server-sum
 import { buildPanelV220Snapshot } from './panel-v220';
 import { botInviteUrl } from './invite-permissions';
 import { buildCsrfCookie, CSRF_COOKIE, CSRF_HEADER, csrfTokenValid, PanelPostRateLimiter } from './http-security';
+import { deleteMemberData, exportMemberData, parseGdprScope, type GdprStore } from './gdpr';
+import { legalPageForPath } from './legal-pages';
 
 export interface HealthPayload {
   ok: boolean;
@@ -223,6 +225,7 @@ const LOGIN = '<div class="login"><div class="card"><h1>n0mit GestionBot -Ext</h
   + '<p class="sub">Choisis un nom de session et colle la cle d administration (ADMIN_TOKEN).</p>'
   + '<form id="f"><input id="k" type="password" placeholder="Cle administrateur" autocomplete="current-password">'
   + '<div class="row"><button class="primary" type="submit">Entrer</button></div><div class="err" id="e"></div></form>'
+  + '<p class="sub"><a href="/confidentialite" style="color:#7da2ff">Confidentialité</a> · <a href="/conditions" style="color:#7da2ff">Conditions</a></p>'
   + '</div></div>'
   + '<script>document.getElementById("f").onsubmit=function(ev){ev.preventDefault();'
   + 'fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:document.getElementById("k").value})})'
@@ -330,6 +333,8 @@ export function startServer(opts: ServerOptions) {
     if (path === '/app.js') return serveAsset(req, res, APP_JS, 'application/javascript; charset=utf-8', APP_JS_ETAG);
 
     if (path === '/login') return send(res, 200, SHELL('n0mit GestionBot -Ext', LOGIN), 'text/html; charset=utf-8');
+    const legalPage = legalPageForPath(path);
+    if (legalPage && req.method === 'GET') return send(res, 200, legalPage.html, 'text/html; charset=utf-8');
 
     if (path === '/api/login' && req.method === 'POST') {
       const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() || 'inconnu';
@@ -384,6 +389,23 @@ export function startServer(opts: ServerOptions) {
         return send(res, 200, SHELL('n0mit GestionBot -Ext', DASH, 'app.js'), 'text/html; charset=utf-8');
       }
       if (path === '/api/state') return send(res, 200, await state());
+      if (path === '/api/gdpr/export' && req.method === 'POST') {
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
+        const scope = parseGdprScope(body);
+        if (!scope) return send(res, 400, { error: 'botId, guildId et userId Discord requis' });
+        const out = await exportMemberData(prisma as unknown as GdprStore, scope);
+        log('info', 'export RGPD membre effectue');
+        return send(res, 200, out);
+      }
+      if (path === '/api/gdpr/delete' && req.method === 'POST') {
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
+        const scope = parseGdprScope(body);
+        if (!scope) return send(res, 400, { error: 'botId, guildId et userId Discord requis' });
+        if (body.confirm !== 'SUPPRIMER') return send(res, 400, { error: 'confirmation SUPPRIMER requise' });
+        const out = await deleteMemberData(prisma as unknown as GdprStore, scope);
+        log('info', 'suppression RGPD membre effectuee');
+        return send(res, 200, out);
+      }
       if (path === '/api/automations' && req.method === 'GET') {
         if (!opts.automations) return send(res, 200, redactSecrets({ title: 'Centre admin — Automatisations', enabled: false, status: null, journal: [] }));
         try { return send(res, 200, redactSecrets(opts.automations())); } catch (err) { return send(res, 500, { error: sanitizeErrorText(err) }); }
