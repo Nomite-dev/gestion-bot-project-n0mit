@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { neutralizeMassMentions } from '../../../packages/victor-hugo-partners/src/index';
 import { buttonRow, channelSelectRow, createPanelCard, panelPayload, selectRow, type PanelButtonInput, type PanelPayload } from './panel-kit';
 import { normalizePartnerChannelSettings, type PartnerChannelSettings } from './partners-channels';
@@ -71,6 +71,9 @@ export interface PartnersPanelRuntime {
   putServer?(guildId: string, profile: PartnerFicheUpdate | PartnerServerCreateInput): Promise<PartnerServerMutationLike>;
   propose(input: { guild_id: string; code: string; by?: string }): Promise<{ ok: boolean }>;
   listLinks(guildId: string, status?: string): Promise<{ ok: boolean; links?: PartnerLinkLike[] }>;
+  accept?(id: number | string, input: { guild_id: string; by?: string }): Promise<{ ok: boolean; link?: PartnerLinkLike | null }>;
+  refuse?(id: number | string, input: { guild_id: string; by?: string }): Promise<{ ok: boolean; link?: PartnerLinkLike | null }>;
+  endLink?(id: number | string, input: { guild_id: string; by?: string }): Promise<{ ok: boolean; link?: PartnerLinkLike | null }>;
   status(): PartnersRuntimeStatusLike;
 }
 
@@ -272,7 +275,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   const requestedRaw = String(input.args[0] ?? '').trim();
   const requestedCode = normalizePartnerCodeInput(requestedRaw);
   const fields: PanelFieldLike[] = [];
-  const baseDescription = 'Panneau de partenariat du serveur : consulte un code, vérifie le statut réel et modifie ta fiche ci-dessous.';
+  const baseDescription = 'Panneau guidé : bloc 1 Ma fiche, bloc 2 Salons & Mention, bloc 3 Actions ci-dessous.';
   let actionCode: string | null = null;
   const channels = normalizePartnerChannelSettings(input.settings ?? null);
   const invalidRequested = Boolean(requestedRaw && !requestedCode);
@@ -365,6 +368,13 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
       fields.push({ name: 'Code', value: ownCode, inline: true });
       fields.push({ name: 'Fiche', value: created ? 'Créée automatiquement' : 'Publiée', inline: true });
       if (ownProfile) pushProfileFields(fields, ownProfile);
+      if (!fields.some((field) => field.name === 'Membres minimum')) {
+        const minMembers = typeof ownProfile?.min_members === 'number' ? String(ownProfile.min_members) : '0';
+        fields.push({ name: 'Membres minimum', value: minMembers, inline: true });
+      }
+      if (!fields.some((field) => field.name === 'Invitation')) {
+        fields.push({ name: 'Invitation', value: ownProfile?.invite ? String(ownProfile.invite).slice(0, 200) : 'Non définie', inline: true });
+      }
       fields.push({ name: 'Statut', value: apiStateLabel(status), inline: true });
     } else {
       fields.push({ name: 'Code', value: 'Non inscrit', inline: true });
@@ -377,28 +387,30 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
     }
   }
 
-  // Une seule entrée par action : le menu « partenariat:action » porte tout le parcours
-  // (fiche, salons et demande). Le bouton « Activer ma fiche » n'apparaît que si la
-  // création automatique sur 404 n'a pas abouti.
-  const buttons: PanelButtonInput[] = [];
-  if (activationRequired && configured && input.memberCanManage) {
-    buttons.push({ id: 'partenariat:activer', label: 'Activer ma fiche', emoji: '✨', style: 'primary' });
-  }
-  buttons.push({ id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' });
-  const allActionOptions: Array<{ value: string; label: string; description: string; emoji: string; disabled?: boolean }> = [
-    { value: 'proposer', label: 'Proposer', description: 'Ouvrir le formulaire pour saisir un code partenaire', emoji: '🤝', disabled: !configured },
+  // Bloc 3 — actions guidées : cinq boutons explicites, libellés fixes.
+  const actionButtons: PanelButtonInput[] = [
     {
-      value: 'modifier',
-      label: 'Modifier la fiche',
-      description: 'Nom, publicité, invitation, ouverture et seuil.',
+      id: 'partenariat:modifier',
+      label: 'Modifier ma fiche',
       emoji: '✏️',
+      style: 'primary',
       disabled: !configured || !input.memberCanManage,
     },
-    { value: 'liste', label: 'Partenariats', description: 'Afficher les liens actifs et demandes en attente', emoji: '📋' },
-    { value: 'apercu', label: 'Aperçu', description: 'Lire le message type sans marque tierce', emoji: '👁️' },
-    ...(requestedCode ? [{ value: 'demander:' + requestedCode, label: 'Demander ' + requestedCode, description: 'Envoyer une demande de partenariat', emoji: '✅', disabled: !configured || !input.memberCanManage }] : []),
+    {
+      id: requestedCode ? 'partenariat:demander:' + requestedCode : 'partenariat:proposer',
+      label: 'Demander un partenariat',
+      emoji: '🤝',
+      style: 'success',
+      disabled: !configured || !input.memberCanManage,
+    },
+    { id: 'partenariat:liste', label: 'Demandes & partenaires', emoji: '📋', style: 'secondary' },
+    { id: 'partenariat:apercu', label: 'Aperçu de ma pub', emoji: '👁️', style: 'secondary' },
+    { id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' },
   ];
-  const actionOptions = allActionOptions.filter((option) => !option.disabled);
+  const buttonRows: ActionRowBuilder<ButtonBuilder>[] = [buttonRow(actionButtons)];
+  if (activationRequired && configured && input.memberCanManage) {
+    buttonRows.push(buttonRow([{ id: 'partenariat:activer', label: 'Activer ma fiche', emoji: '✨', style: 'primary' }]));
+  }
   return panelPayload(
     createPanelCard({
       title: 'Partenariats inter-serveurs',
@@ -420,10 +432,51 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
           { value: 'everyone', label: 'Mention @everyone', description: 'Prévenir tout le serveur', emoji: '📢', default: channels.mention === 'everyone' },
         ],
       }),
-      selectRow({ id: 'partenariat:action', placeholder: 'Choisir une action', options: actionOptions }),
-      buttonRow(buttons),
+      ...buttonRows,
     ],
   );
+}
+
+export type PartnerLinkActionName = 'accepter' | 'refuser' | 'rompre';
+
+/** Exécute Accepter / Refuser / Rompre sur un lien ou une demande, sans jamais exposer la clé. */
+export async function performPartnerLinkAction(
+  runtime: PartnersPanelRuntime | null,
+  guildId: string,
+  action: PartnerLinkActionName,
+  linkId: number | string,
+  by?: string,
+): Promise<{ ok: boolean; message: string }> {
+  if (!runtime?.configured) return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY.' };
+  const method = action === 'accepter' ? runtime.accept : action === 'refuser' ? runtime.refuse : runtime.endLink;
+  if (typeof method !== 'function') return { ok: false, message: 'Action Partenariats indisponible.' };
+  const id = Number.isFinite(Number(linkId)) ? Number(linkId) : String(linkId);
+  try {
+    const result = await method.call(runtime, id, { guild_id: guildId, ...(by ? { by } : {}) });
+    if (result && result.ok === false) return { ok: false, message: 'Action refusée par l API Partenariats.' };
+    const done = action === 'accepter' ? 'Demande acceptée : partenariat actif.' : action === 'refuser' ? 'Demande refusée.' : 'Partenariat rompu.';
+    return { ok: true, message: done };
+  } catch (error) {
+    return { ok: false, message: describePartnerError(error) };
+  }
+}
+
+/** Aperçu de la pub réelle du serveur courant (multiligne, mentions neutralisées). */
+export async function previewPartnerOwnPub(
+  runtime: PartnersPanelRuntime | null,
+  guildId: string,
+): Promise<{ ok: boolean; message: string }> {
+  if (!runtime?.configured) return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY.' };
+  const empty = 'Aucune publicité enregistrée. Utilise « Modifier ma fiche » pour en ajouter une.';
+  try {
+    const result = await runtime.getServer(guildId);
+    const text = formatPartnerPub(result.server?.pub ?? '', 1024);
+    return { ok: true, message: text || empty };
+  } catch (error) {
+    const info = readApiError(error);
+    if (info.status === 404) return { ok: true, message: empty };
+    return { ok: false, message: describePartnerError(error) };
+  }
 }
 
 export async function dispatchPartnersCommand(runtime: PartnersPanelRuntime | null, input: PartnersPanelInput): Promise<PartnersPanelPayload> {
@@ -457,20 +510,35 @@ export async function buildPartnersLinksPanel(runtime: PartnersPanelRuntime | nu
     { name: 'Demandes en attente', value: requestText },
   ];
   if (configured) fields.push({ name: 'Statut', value: linksError ? describePartnerError(linksError) : apiStateLabel(status), inline: true });
-  const buttons: PanelButtonInput[] = [
-    { id: 'partenariat:refresh', label: 'Retour', emoji: '↩️', style: 'secondary' },
-    { id: 'partenariat:liste', label: 'Actualiser', emoji: '🔄', style: 'secondary' },
-    { id: 'partenariat:proposer', label: 'Proposer', emoji: '🤝', style: 'primary', disabled: !configured },
-  ];
+  const actionButtons: PanelButtonInput[] = [];
+  for (const request of requests.slice(0, 3)) {
+    const id = String(request.id);
+    actionButtons.push({ id: 'partenariat:accepter:' + id, label: 'Accepter', emoji: '✅', style: 'success' });
+    actionButtons.push({ id: 'partenariat:refuser:' + id, label: 'Refuser', emoji: '❌', style: 'danger' });
+  }
+  for (const link of links.slice(0, 3)) {
+    actionButtons.push({ id: 'partenariat:rompre:' + String(link.id), label: 'Rompre', emoji: '🛑', style: 'danger' });
+  }
+  const rows: ActionRowBuilder<ButtonBuilder>[] = [];
+  for (let index = 0; index < actionButtons.length; index += 5) {
+    rows.push(buttonRow(actionButtons.slice(index, index + 5)));
+  }
+  rows.push(
+    buttonRow([
+      { id: 'partenariat:refresh', label: 'Retour', emoji: '↩️', style: 'secondary' },
+      { id: 'partenariat:liste', label: 'Actualiser', emoji: '🔄', style: 'secondary' },
+      { id: 'partenariat:proposer', label: 'Demander un partenariat', emoji: '🤝', style: 'primary', disabled: !configured },
+    ]),
+  );
   return panelPayload(
     createPanelCard({
-      title: 'Partenariats inter-serveurs',
+      title: 'Demandes & partenaires',
       domain: 'accueil',
-      description: configured ? 'Liste des liens actifs et des demandes en attente.' : 'Service non configuré (clé API absente).',
+      description: configured ? 'Demandes en attente (Accepter / Refuser) et partenariats actifs (Rompre).' : 'Service non configuré (clé API absente).',
       fields,
       footer: 'n0mit GestionBot -Ext · partenariats',
     }),
-    [buttonRow(buttons)],
+    rows,
   );
 }
 

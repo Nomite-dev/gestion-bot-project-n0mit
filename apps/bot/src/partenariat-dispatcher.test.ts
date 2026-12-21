@@ -62,12 +62,12 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     expect(raw).not.toContain('Règlement de');
     const rows = payload!.components.map((row) => (row.toJSON() as any).components);
     const ids = rows.flatMap((components) => components.map((c: any) => c.custom_id));
-    expect(ids.filter((id: string) => id === 'partenariat:action')).toHaveLength(1);
-    expect(ids).not.toContain('partenariat:demander:VH-8HHWMJ');
-    expect(ids).not.toContain('partenariat:apercu');
-    const actionMenu = rows.flat().find((c: any) => c.custom_id === 'partenariat:action');
-    expect(actionMenu.options.every((o: any) => typeof o.description === 'string' && o.description.length > 0)).toBe(true);
-    expect(actionMenu.options.some((o: any) => o.value === 'demander:VH-8HHWMJ')).toBe(true);
+    expect(ids.filter((id: string) => id === 'partenariat:action')).toHaveLength(0);
+    expect(ids).toContain('partenariat:demander:VH-8HHWMJ');
+    expect(ids).toContain('partenariat:apercu');
+    const demander = rows.flat().find((c: any) => c.custom_id === 'partenariat:demander:VH-8HHWMJ');
+    expect(demander?.label).toBe('Demander un partenariat');
+    expect(demander?.disabled).not.toBe(true);
     expect(await dispatchPartnersPrefixMessage(runtime, '?reglement', '?', { guildId: 'g1', memberCanManage: true })).toBeNull();
   });
 
@@ -89,13 +89,11 @@ describe('V2-24 — dispatcher préfixe ?partenariat et panneau interactif', () 
     expect(raw).not.toMatch(/victor hugo|g\.s\.|reglement/i);
     const rows = payload.components.map((row) => (row.toJSON() as any).components);
     const buttonRow = rows.find((components) => components.some((c: any) => c.custom_id === 'partenariat:refresh'))!;
-    expect(buttonRow).toHaveLength(1);
-    expect(buttonRow.some((c: any) => c.custom_id === 'partenariat:modifier')).toBe(false);
-    const actionMenu = rows.flat().find((c: any) => c.custom_id === 'partenariat:action');
-    expect(actionMenu.options.every((o: any) => typeof o.description === 'string' && o.description.length > 0)).toBe(true);
-    const editOption = actionMenu.options.find((o: any) => o.value === 'modifier');
-    expect(editOption?.label).toBe('Modifier la fiche');
-    expect(editOption?.disabled).not.toBe(true);
+    expect(buttonRow).toHaveLength(5);
+    expect(rows.flat().some((c: any) => c.custom_id === 'partenariat:action')).toBe(false);
+    const editButton = rows.flat().find((c: any) => c.custom_id === 'partenariat:modifier');
+    expect(editButton?.label).toBe('Modifier ma fiche');
+    expect(editButton?.disabled).not.toBe(true);
   });
 
   it('gère un service non configuré et un code invalide de façon neutre', async () => {

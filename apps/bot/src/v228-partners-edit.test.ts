@@ -184,10 +184,9 @@ describe('V2-28 — édition de fiche partenariat, statut réel et cooldown', ()
     expect(raw).not.toContain(NEUTRAL_PARTNER_PREVIEW);
     expect(raw).not.toContain('Aperçu neutre');
     const components = payload.components.map((row) => (row.toJSON() as any).components);
-    const menu = components.flat().find((component: any) => component.custom_id === 'partenariat:action');
-    const editOption = menu.options.find((option: any) => option.value === 'modifier');
-    expect(editOption?.label).toBe('Modifier la fiche');
-    expect(editOption?.disabled).not.toBe(true);
+    const editButton = components.flat().find((component: any) => component.custom_id === 'partenariat:modifier');
+    expect(editButton?.label).toBe('Modifier ma fiche');
+    expect(editButton?.disabled).not.toBe(true);
   });
 
   it('affiche un cooldown clair sur 429 sans annoncer une fiche non inscrite', async () => {
