@@ -1,9 +1,10 @@
 import { defineModule, type ModuleContext } from '@nomite/sdk';
 import { uxColor, uxTitle, type UxTone } from '@nomite/core';
-import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type TextChannel } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type TextChannel } from 'discord.js';
 import { z } from 'zod';
 import { chooseWinners, giveawayEndsAt, normalizePrize, parseDurationMinutes, timeLeftLabel, type GiveawaySettings } from './helpers';
-import { createGiveawayRow, updateGiveawayStatus } from './store';
+import { addGiveawayEntry, createGiveawayRow, getGiveawayRow, rerollGiveawayWinners, setGiveawayWinners, updateGiveawayStatus } from './store';
+import { GIVEAWAY_JOIN_PREFIX, giveawayJoinId, giveawayRerollId, normalizeEntries, parseGiveawayId } from './participation';
 import { recoverGuildGiveaways, scheduleGiveawayCheck } from './runtime';
 
 const settingsSchema = z.object({
@@ -34,6 +35,7 @@ const command = {
     )
     .addSubcommand((s) => s.setName('terminer').setDescription('Termine le tirage actif et désigne les gagnants'))
     .addSubcommand((s) => s.setName('annuler').setDescription('Annule le tirage actif'))
+    .addSubcommand((s) => s.setName('reroll').setDescription('Re-tire les gagnants parmi les participants enregistrés'))
     .addSubcommand((s) => s.setName('statut').setDescription('Affiche le tirage actif')),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
@@ -76,6 +78,25 @@ const command = {
       return;
     }
 
+    if (sub === 'reroll') {
+      if (!settings.messageId) {
+        await interaction.reply({ content: 'Aucun tirage à re-tirer.', ephemeral: true });
+        return;
+      }
+      const row = await getGiveawayRow(settings.messageId);
+      const result = await rerollGiveawayWinners(settings.messageId, row?.winners ?? settings.winnersCount ?? 1);
+      if (!result || !result.entries.length) {
+        await interaction.reply({ content: 'Aucun participant enregistré pour ce tirage.', ephemeral: true });
+        return;
+      }
+      const raw = guild.channels.cache.get(row?.channelId ?? settings.channelId ?? '') ?? null;
+      if (raw && 'send' in raw && result.winners.length) {
+        await (raw as TextChannel).send({ content: '🎉 Re-tirage — **' + (row?.prize ?? settings.prize ?? 'lot') + '** : ' + result.winners.map((x) => '<@' + x + '>').join(', ') + '.' }).catch(() => {});
+      }
+      await interaction.reply({ content: 'Re-tirage effectué : ' + result.winners.length + ' gagnant(s).', ephemeral: true });
+      return;
+    }
+
     if (sub === 'lancer') {
       const normalized = normalizePrize(interaction.options.getString('lot', true));
       if (!normalized.ok) {
@@ -106,6 +127,10 @@ const command = {
           .setFooter({ text: 'Durée : ' + timeLeftLabel(endsAt, Date.now()) })
           .setTimestamp();
         const message = await channel.send({ embeds: [embed] });
+        const joinRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder().setCustomId(giveawayJoinId(message.id)).setLabel('Participer').setEmoji('🎉').setStyle(ButtonStyle.Primary),
+        );
+        await message.edit({ components: [joinRow] }).catch((err) => ctx.logger.warn('Bouton de participation impossible', { error: errorText(err) }));
         await message.react('🎉').catch((err) => ctx.logger.warn('Réaction du tirage impossible', { error: errorText(err) }));
         await ctx.setSettings(guild.id, { channelId: channel.id, messageId: message.id, prize: normalized.value, endsAt, winnersCount, active: true, status: 'active' });
         const row = {
@@ -140,12 +165,16 @@ const command = {
         await interaction.reply({ content: 'Le message du tirage est introuvable ; le tirage a été clôturé.', ephemeral: true });
         return;
       }
-      const reaction = message.reactions.cache.get('🎉') ?? message.reactions.cache.first();
-      const users = reaction ? await reaction.users.fetch().catch(() => null) : null;
-      const entrants = users ? [...users.values()].filter((u) => !u.bot).map((u) => u.id) : [];
+      const persistedRow = await getGiveawayRow(settings.messageId);
+      let entrants = normalizeEntries(persistedRow?.entries);
+      if (!entrants.length) {
+        const reaction = message.reactions.cache.get('🎉') ?? message.reactions.cache.first();
+        const users = reaction ? await reaction.users.fetch().catch(() => null) : null;
+        entrants = users ? [...users.values()].filter((u) => !u.bot).map((u) => u.id) : [];
+      }
       const winners = chooseWinners(entrants, settings.winnersCount ?? 1);
       await ctx.setSettings(guild.id, { active: false, status: 'ended' });
-      await updateGiveawayStatus(settings.messageId, 'ended').catch((err) => ctx.logger.warn('Clôture persistante impossible', { error: errorText(err) }));
+      await setGiveawayWinners(settings.messageId, winners).catch((err) => ctx.logger.warn('Clôture persistante impossible', { error: errorText(err) }));
       if (winners.length) {
         await channel.send({ content: '🎉 Tirage terminé — **' + (settings.prize || 'lot') + '** : ' + winners.map((id) => '<@' + id + '>').join(', ') + '.' });
       } else {
@@ -159,6 +188,47 @@ const command = {
   },
 };
 
+const events = [{
+  event: 'interactionCreate' as const,
+  async execute(ctx: ModuleContext, raw: unknown) {
+    const interaction = raw as any;
+    if (!interaction?.isButton?.()) return;
+    const customId = String(interaction.customId ?? '');
+    if (customId.startsWith(GIVEAWAY_JOIN_PREFIX)) {
+      const giveawayId = parseGiveawayId(customId, GIVEAWAY_JOIN_PREFIX);
+      if (!giveawayId) return;
+      await interaction.deferReply({ ephemeral: true }).catch(() => {});
+      const result = await addGiveawayEntry(giveawayId, String(interaction.user?.id ?? '')).catch(() => null);
+      if (!result?.row) { await interaction.editReply({ content: 'Tirage introuvable.' }).catch(() => {}); return; }
+      if (result.row.ended || result.row.status === 'ended' || result.row.status === 'cancelled') {
+        await interaction.editReply({ content: 'Ce tirage est terminé.' }).catch(() => {});
+        return;
+      }
+      await interaction.editReply({ content: result.added ? 'Participation enregistrée. Bonne chance !' : 'Tu participes déjà à ce tirage.' }).catch(() => {});
+      return;
+    }
+    if (customId.startsWith('giveaway:reroll:')) {
+      const giveawayId = parseGiveawayId(customId, 'giveaway:reroll:');
+      if (!giveawayId) return;
+      await interaction.deferReply({ ephemeral: true }).catch(() => {});
+      const row = await getGiveawayRow(giveawayId).catch(() => null);
+      if (!row) { await interaction.editReply({ content: 'Tirage introuvable.' }).catch(() => {}); return; }
+      const allowed = interaction.user?.id === row.hostId || Boolean(interaction.memberPermissions?.has?.(PermissionFlagsBits.ManageGuild));
+      if (!allowed) { await interaction.editReply({ content: 'Seul l’organisateur ou un administrateur peut re-tirer les gagnants.' }).catch(() => {}); return; }
+      const result = await rerollGiveawayWinners(row.id, row.winners).catch(() => null);
+      if (!result || !result.entries.length) { await interaction.editReply({ content: 'Aucun participant enregistré pour ce tirage.' }).catch(() => {}); return; }
+      const rawChannel = await ctx.client.channels.fetch(row.channelId).catch(() => null);
+      if (rawChannel && rawChannel.isTextBased() && 'send' in rawChannel && result.winners.length) {
+        const reroll = new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder().setCustomId(giveawayRerollId(row.id)).setLabel('Re-tirer les gagnants').setStyle(ButtonStyle.Secondary),
+        );
+        await (rawChannel as any).send({ content: '🎉 Re-tirage — **' + row.prize + '** : ' + result.winners.map((x) => '<@' + x + '>').join(', ') + '.', components: [reroll] }).catch(() => {});
+      }
+      await interaction.editReply({ content: 'Re-tirage effectué : ' + result.winners.length + ' gagnant(s).' }).catch(() => {});
+    }
+  },
+}];
+
 export default defineModule({
   id: 'giveaways',
   name: 'Tirages au sort',
@@ -166,5 +236,6 @@ export default defineModule({
   settingsSchema,
   permissions: ['giveaways.start', 'giveaways.end'],
   commands: [command],
+  events,
   setup: async (ctx) => { await recoverGuildGiveaways(ctx, ctx.botId); },
 });

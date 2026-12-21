@@ -1406,6 +1406,23 @@ export class BotRunner {
         await i.showModal(modal).catch(() => {});
         return;
       }
+      if (i.isButton() && i.customId === 'cfg:btn:welcome-test' && i.guild) {
+        await i.deferReply({ ephemeral: true }).catch(() => {});
+        const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } }).catch(() => null);
+        const channel = cfg?.welcomeChannelId ? i.guild.channels.cache.get(cfg.welcomeChannelId) : null;
+        if (!channel || !('send' in channel)) {
+          await i.editReply({ content: 'Aucun salon d’accueil valide. Choisis-le dans le sélecteur ci-dessus.' }).catch(() => {});
+          return;
+        }
+        const member = i.member as GuildMember | null;
+        const text = String(cfg?.welcomeText ?? 'Bienvenue {membre} sur {serveur} !')
+          .replace(/\{membre\}/g, member ? '<@' + member.id + '>' : 'membre test')
+          .replace(/\{serveur\}/g, i.guild.name)
+          .replace(/\{membres\}/g, String(i.guild.memberCount));
+        const sent = await (channel as { send: (o: unknown) => Promise<unknown> }).send({ content: text }).then(() => true).catch(() => false);
+        await i.editReply({ content: sent ? 'Message de test envoyé dans <#' + cfg!.welcomeChannelId + '>.' : 'Impossible d’envoyer le message de test dans ce salon.' }).catch(() => {});
+        return;
+      }
       if (i.isModalSubmit() && i.customId === 'cfg:modal:prefix' && i.guild) {
         await i.deferReply({ ephemeral: true }).catch(() => {});
         const value = i.fields.getTextInputValue('value').trim().slice(0, 3) || '!';

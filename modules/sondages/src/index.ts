@@ -1,12 +1,16 @@
 import { defineModule, type ModuleContext, uxColor } from '@nomite/core';
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   EmbedBuilder,
   PermissionFlagsBits,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { EMOJIS, parseDuration, parseOptions, percentages, remaining, tally } from './poll';
-import { createPollRow } from './store';
+import { createPollRow, getPollRow, savePollVote } from './store';
+import { formatPollResults, normalizeVotes, parsePollVote, pollVoteId, voteCounts } from './participation';
 import { recoverPolls } from './runtime';
 
 interface Poll {
@@ -62,9 +66,15 @@ const create = {
 
     await interaction.reply({ embeds: [embed] });
     const message = await interaction.fetchReply();
-    for (let i = 0; i < options.length; i += 1) {
-      await message.react(EMOJIS[i] ?? '🔢').catch(() => {});
+    const rows: ActionRowBuilder<ButtonBuilder>[] = [];
+    for (let start = 0; start < options.length; start += 5) {
+      const row = new ActionRowBuilder<ButtonBuilder>();
+      for (let i = start; i < Math.min(start + 5, options.length); i += 1) {
+        row.addComponents(new ButtonBuilder().setCustomId(pollVoteId(message.id, i)).setLabel(String(i + 1) + '. ' + (options[i] ?? '').slice(0, 70)).setStyle(ButtonStyle.Primary));
+      }
+      rows.push(row);
     }
+    await message.edit({ components: rows }).catch((err) => ctx.logger.warn('Boutons du sondage impossibles', { error: err instanceof Error ? err.message : String(err) }));
     const polls = await load(ctx, interaction.guild.id);
     polls.push({
       id: message.id,
@@ -116,7 +126,9 @@ const results = {
       await interaction.editReply({ content: 'Message du sondage supprimé.' });
       return;
     }
-    const counts = poll.options.map((_, i) => Math.max(0, (msg.reactions.cache.get(EMOJIS[i] ?? '🔢')?.count ?? 1) - 1));
+    const stored = await getPollRow(poll.id).catch(() => null);
+    const storedVotes = stored?.votes ? normalizeVotes(stored.votes) : {};
+    const counts = Object.keys(storedVotes).length > 0 ? voteCounts(poll.options, storedVotes) : poll.options.map((_, i) => Math.max(0, (msg.reactions.cache.get(EMOJIS[i] ?? '🔢')?.count ?? 1) - 1));
     const { total } = tally(counts);
     const pct = percentages(counts);
     const lines = poll.options.map((o, i) => `${EMOJIS[i]} ${o} — **${counts[i]}** vote(s), ${pct[i]} %`);
@@ -130,6 +142,37 @@ const results = {
   },
 };
 
+const events = [{
+  event: 'interactionCreate' as const,
+  async execute(ctx: ModuleContext, raw: unknown) {
+    const interaction = raw as any;
+    if (!interaction?.isButton?.()) return;
+    const parsed = parsePollVote(String(interaction.customId ?? ''));
+    if (!parsed) return;
+    await interaction.deferReply({ ephemeral: true }).catch(() => {});
+    const row = await getPollRow(parsed.pollId).catch(() => null);
+    if (!row) { await interaction.editReply({ content: 'Sondage introuvable.' }).catch(() => {}); return; }
+    if (row.status === 'ended' || row.status === 'cancelled') { await interaction.editReply({ content: 'Ce sondage est terminé.' }).catch(() => {}); return; }
+    if (parsed.optionIndex >= row.options.length) { await interaction.editReply({ content: 'Option invalide.' }).catch(() => {}); return; }
+    const userId = String(interaction.user?.id ?? '');
+    const votes = await savePollVote(row.id, userId, parsed.optionIndex).catch(() => null);
+    if (!votes) { await interaction.editReply({ content: 'Vote non enregistré.' }).catch(() => {}); return; }
+    const rawChannel = await ctx.client.channels.fetch(row.channelId).catch(() => null);
+    if (rawChannel && rawChannel.isTextBased() && 'messages' in rawChannel) {
+      const msg = await (rawChannel as any).messages.fetch(row.messageId).catch(() => null);
+      if (msg) {
+        const embed = new EmbedBuilder()
+          .setColor(uxColor('info'))
+          .setTitle('📊 ' + row.question)
+          .setDescription(formatPollResults(row.options, votes) + '\n\nVote avec les boutons. Fin : <t:' + Math.floor(row.endsAt.getTime() / 1000) + ':R>')
+          .setFooter({ text: 'Un vote par personne, modifiable à tout moment' });
+        await msg.edit({ embeds: [embed] }).catch(() => {});
+      }
+    }
+    await interaction.editReply({ content: 'Vote enregistré pour « ' + (row.options[parsed.optionIndex] ?? 'option') + ' ».' }).catch(() => {});
+  },
+}];
+
 export default defineModule({
   id: 'sondages',
   name: 'Sondages',
@@ -137,5 +180,6 @@ export default defineModule({
   defaultEnabled: true,
   permissions: ['sondages.manage'],
   commands: [create, results],
+  events,
   setup: async (ctx) => { await recoverPolls(ctx, ctx.botId); },
 });

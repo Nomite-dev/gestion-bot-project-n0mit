@@ -1,8 +1,9 @@
 import type { ModuleContext } from '@nomite/sdk';
-import type { TextChannel } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type TextChannel } from 'discord.js';
 import { chooseWinners } from './helpers';
+import { giveawayRerollId, normalizeEntries } from './participation';
 import { giveawayTimerDelay, recoverGiveaways } from './recovery';
-import { listRecoverableGiveaways, updateGiveawayLastError, updateGiveawayStatus, type GiveawayRow } from './store';
+import { listRecoverableGiveaways, setGiveawayWinners, updateGiveawayLastError, updateGiveawayStatus, type GiveawayRow } from './store';
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -16,16 +17,22 @@ async function closeGiveaway(row: GiveawayRow, ctx: ModuleContext): Promise<void
   const channel = rawChannel as TextChannel;
   const message = row.messageId ? await channel.messages.fetch(row.messageId).catch(() => null) : null;
   if (!message) throw new Error('Message du tirage introuvable');
-  const reaction = message.reactions.cache.get('🎉') ?? message.reactions.cache.first();
-  const users = reaction ? await reaction.users.fetch().catch(() => null) : null;
-  const entrants = users ? [...users.values()].filter((u) => !u.bot).map((u) => u.id) : [];
+  let entrants = normalizeEntries(row.entries);
+  if (!entrants.length) {
+    const reaction = message.reactions.cache.get('🎉') ?? message.reactions.cache.first();
+    const users = reaction ? await reaction.users.fetch().catch(() => null) : null;
+    entrants = users ? [...users.values()].filter((u) => !u.bot).map((u) => u.id) : [];
+  }
   const winners = chooseWinners(entrants, row.winners ?? 1);
+  await setGiveawayWinners(row.id, winners);
+  const reroll = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(giveawayRerollId(row.id)).setLabel('Re-tirer les gagnants').setStyle(ButtonStyle.Secondary),
+  );
   if (winners.length) {
-    await channel.send({ content: '🎉 Tirage terminé — **' + (row.prize || 'lot') + '** : ' + winners.map((id) => '<@' + id + '>').join(', ') + '.' });
+    await channel.send({ content: '🎉 Tirage terminé — **' + (row.prize || 'lot') + '** : ' + winners.map((id) => '<@' + id + '>').join(', ') + '.', components: [reroll] });
   } else {
     await channel.send({ content: 'Tirage terminé sans participant pour **' + (row.prize || 'lot') + '**.' });
   }
-  await updateGiveawayStatus(row.id, 'ended');
 }
 
 export function scheduleGiveawayCheck(ctx: ModuleContext, row: GiveawayRow): void {
