@@ -20,6 +20,8 @@ import { VERSION } from './changelog';
 import { planSlashSync } from './slash-sync';
 import { planRoleToggle, roleMenuRoles } from './role-menu';
 import { maskLicenceKey } from './licence-admin';
+import { purgeGuildData, runRetentionSweep, type GdprStore } from './gdpr';
+import { RETENTION_INTERVAL_MS } from './data-retention';
 import { buildOwnerReminder } from './owner-reminder';
 import { buildServerHealthSummary } from './server-summary';
 import { embedCharterColor, embedCharterTitle } from './embed-charter';
@@ -85,6 +87,7 @@ const LICENCE_EXEMPT = new Set(['licence', 'aide', 'help', 'prefixe', 'config', 
 const moduleStore = new SettingsStore();
 
 let giveawayTimer: ReturnType<typeof setInterval> | null = null;
+let retentionTimer: ReturnType<typeof setInterval> | null = null;
 const prefixCache = new Map<string, string>();
 const prefixPreviewSchema = z.object({ prefix: z.string().min(1).max(3) });
 const prefixPreviews = new Map<string, { botId: string; guildId: string; userId: string; expiresAt: number; preview: ConfigPreview<{ prefix: string }> }>();
@@ -757,7 +760,17 @@ export class BotRunner {
       void this.endGiveaways().catch(() => {});
     }
 
+    if (!retentionTimer) {
+      const store = prisma as unknown as GdprStore;
+      retentionTimer = setInterval(() => { void runRetentionSweep(store).catch(() => {}); }, RETENTION_INTERVAL_MS);
+      void runRetentionSweep(store).catch(() => {});
+    }
+
     const publicUrl = process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com';
+
+    client.on(Events.GuildDelete, async (guild) => {
+      try { await purgeGuildData(prisma as unknown as GdprStore, { botId: bot.id, guildId: guild.id }); } catch { /* purge reprise au prochain passage */ }
+    });
 
     client.on(Events.GuildCreate, async (guild: Guild) => {
       try {
