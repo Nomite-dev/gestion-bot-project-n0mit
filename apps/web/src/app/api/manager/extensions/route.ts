@@ -66,7 +66,16 @@ export async function POST(request: Request): Promise<Response> {
   const bodyForBot: Record<string, unknown> = { extensionId, action };
   if (typeof body.reason === 'string' && body.reason.trim()) bodyForBot.reason = body.reason.trim().slice(0, 200);
   const result = await fetchManagerExtensions({ baseUrl: cfg.config.baseUrl, apiKey: cfg.config.apiKey, botId: String(body.botId), guildId: String(body.guildId), method: 'POST', body: bodyForBot });
-  if (!result.ok) return jsonResponse(maskSecrets({ ok: false, error: result.error, code: typeof result.data === 'object' && result.data && 'code' in result.data ? (result.data as Record<string, unknown>).code : undefined }) as Record<string, unknown>, result.statusCode === 403 ? 403 : 502);
+  if (!result.ok) {
+    const upstream = result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data as Record<string, unknown> : null;
+    const httpStatus = result.statusCode === 400 || result.statusCode === 403 || result.statusCode === 409 ? result.statusCode : 502;
+    return jsonResponse(maskSecrets({
+      ok: false,
+      error: result.error,
+      ...(typeof upstream?.code === 'string' ? { code: upstream.code } : {}),
+      ...(typeof upstream?.message === 'string' ? { message: upstream.message } : {}),
+    }) as Record<string, unknown>, httpStatus);
+  }
   const audited = performManagerAdminAction(store, {
     rawKey,
     action: managerAction,
