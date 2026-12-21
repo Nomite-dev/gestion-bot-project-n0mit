@@ -14,6 +14,7 @@ import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
 import { createDiscordAutomationGateway } from './automation-discord';
 import { createVictorHugoPartnersRuntime } from './partners-vh-runtime';
+import { createConnectorRuntime, resolveConnectorRuntimeConfig } from './connector-runtime';
 import { bootFailureLog } from './boot-errors';
 
 const logger = createLogger(env.LOG_LEVEL);
@@ -33,6 +34,8 @@ const partnersRuntime = createVictorHugoPartnersRuntime({
   onEvent: (event) => runner.handlePartnerEvent(event),
 });
 runner.setPartnersRuntime(partnersRuntime);
+/** Connecteurs externes SDK (V2-53) : flag désactivé par défaut en production. */
+const connectorRuntime = createConnectorRuntime(resolveConnectorRuntimeConfig(env));
 /** 'starting' jusqu'a la fin de la reprise initiale des bots : /health ne dit jamais ok:true avant. */
 let startupPhase: 'starting' | 'ready' = 'starting';
 
@@ -76,6 +79,7 @@ async function main() {
     bots: runner,
     automations: () => automationCenter.snapshot(25),
     partners: () => partnersRuntime.status(),
+    connectors: () => connectorRuntime.snapshot(),
     health: async () => {
       const managed = runner.list();
       const readyManaged = managed.filter((b) => b.ready);

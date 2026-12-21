@@ -28,6 +28,8 @@ export interface HealthPayload {
   partners?: unknown;
   /** Synthèse lisible et sure de l'état serveur, partagée avec les commandes et le panel. */
   summary?: ServerHealthSummary;
+  /** État des connecteurs externes SDK (V2-53), sans aucun secret. */
+  externalConnectors?: unknown;
 }
 
 export interface ServerOptions {
@@ -41,6 +43,8 @@ export interface ServerOptions {
   automations?: () => unknown;
   /** Etat lecture seule de l'integration Partenariats (opt-in). */
   partners?: () => unknown;
+  /** État santé des connecteurs externes SDK, relu à chaque /health. */
+  connectors?: () => unknown;
 }
 
 interface Ev { at: number; level: 'info' | 'ok' | 'error'; text: string }
@@ -292,7 +296,12 @@ export function startServer(opts: ServerOptions) {
 
     if (path === '/health') {
       const s = await opts.health();
-      const safe = s.automations !== undefined ? { ...s, automations: redactSecrets(s.automations) } : s;
+      const safeBase = s.automations !== undefined ? { ...s, automations: redactSecrets(s.automations) } : s;
+      let connectorsSnapshot: unknown;
+      if (opts.connectors) {
+        try { connectorsSnapshot = redactSecrets(opts.connectors()); } catch { connectorsSnapshot = { enabledByDefault: false, unavailable: true }; }
+      }
+      const safe = connectorsSnapshot !== undefined ? { ...safeBase, externalConnectors: connectorsSnapshot } : safeBase;
       const payload = { ...safe, summary: buildServerHealthSummary(safe) };
       if (s.starting || s.status === 'starting') {
         return send(res, 503, { ...payload, ok: false, starting: true, status: 'starting' });
