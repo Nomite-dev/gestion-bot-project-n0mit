@@ -59,6 +59,7 @@ export function buildExtensionsPanel(runtime: ExtensionRuntime, options: Extensi
   const entries = runtime.snapshot();
   const quota = runtime.quota(options.plan ?? 'free');
   const installed = entries.filter((entry) => entry.status === 'installed_default');
+  const available = entries.filter((entry) => entry.status === 'available');
   const coming = entries.filter((entry) => entry.status === 'coming_soon');
   const invalid = entries.filter((entry) => entry.status === 'invalid');
   const active = installed.filter((entry) => entry.active);
@@ -69,6 +70,13 @@ export function buildExtensionsPanel(runtime: ExtensionRuntime, options: Extensi
     value: installed.length
       ? installed.map((entry) => (entry.active ? '🟢' : '🔴') + ' **' + entry.name + '** — ' + healthLine(entry)).join('\n')
       : 'Aucune extension installée.',
+    inline: false,
+  });
+  fields.push({
+    name: 'Disponibles',
+    value: available.length
+      ? available.map((entry) => '🧩 **' + entry.name + '** — Disponible · installation au premier usage (' + (quota.premium ? 'Premium' : 'quota Free') + ')').join('\n')
+      : 'Aucune extension disponible.',
     inline: false,
   });
   fields.push({
@@ -89,7 +97,7 @@ export function buildExtensionsPanel(runtime: ExtensionRuntime, options: Extensi
     name: 'Quota',
     value: quota.premium
       ? 'Premium : extensions illimitées · ' + quota.used + ' installée(s) comptabilisée(s)'
-      : 'Gratuit : ' + quota.used + ' / ' + String(quota.limit) + ' extension comptabilisée · Partenariats gratuite et hors quota Free',
+      : 'Gratuit : ' + quota.used + ' / ' + String(quota.limit) + ' extension comptabilisée · Partenariats gratuite et hors quota Free · Veille des statuts soumise au quota',
     inline: false,
   });
 
