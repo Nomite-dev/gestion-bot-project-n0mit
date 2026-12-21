@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.2';
+export const VERSION = '0.3.3';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.3',
+    date: '2026-12-21',
+    titre: 'Statistiques de modération par modérateur et période',
+    points: [
+      'Commande /dossiers stats : résumé léger des sanctions par modérateur et par période (24 heures, 7, 30, 90 jours ou tout l’historique), avec filtre facultatif sur un modérateur.',
+      'Calcul agrégé unique à la demande, sans minuterie ni boucle de fond ; affichage plafonné aux 10 modérateurs les plus actifs, avec total et nombre de modérateurs complets.',
+      'Aucune nouvelle commande slash : la sous-commande est rattachée au parent existant dossiers et le plan reste à 435 disponibles, 223 uniques et 23 ignorées ; tests Vitest dédiés.',
+    ],
+  },
   {
     version: '0.3.2',
     date: '2026-12-21',
