@@ -13,14 +13,14 @@ Le registre n0mit GestionBot -Ext expose 415 commandes uniques (plus celles des 
 
 1. concatene les commandes des modules puis les payloads du bot (`SLASH_JSON`), les modules d'abord ;
 2. dedoublonne par nom, le premier gagne ;
-3. regroupe le premier lot de commandes proches en parents a sous-commandes (`slash-groups.ts`), sans jamais ecraser un parent deja present ;
+3. regroupe les commandes proches en parents a sous-commandes (`slash-groups.ts`), sans jamais ecraser un parent deja present ;
 4. place les 100 premieres commandes uniques en global ;
 5. place les 100 suivantes en commandes de serveur, publiees sur chaque serveur ;
 6. liste le reste dans `skipped` avec une raison explicite.
 
 ## Regroupement parent / sous-commandes
 
-Discord accepte au maximum 25 sous-commandes par parent. Le premier lot V2-57 replie ainsi les conversions d'unites et les transformations de texte sous quatre parents : `convertir` (20 sous-commandes), `convertir-temps-donnees` (10), `transformer` (22) et `encoder` (7). Les commandes d'origine restent disponibles en prefixe et dans l'aide ; le slash les expose via `/parent sous-commande` et le dispatcher resout l'enfant puis aplatit ses options.
+Discord accepte au maximum 25 sous-commandes par parent. Le premier lot V2-57 replie les conversions d'unites et les transformations de texte sous quatre parents : `convertir` (20 sous-commandes), `convertir-temps-donnees` (10), `transformer` (22) et `encoder` (7). Le second lot V2-58 ajoute neuf parents de gestion et d'outils : `mod` (25), `gestion-tickets` (10), `gestion-roles` (19), `gestion-salons` (11), `configuration` (24), `protection` (18), `eco` (14), `calculs` (25) et `outils-texte` (25). Les commandes d'origine restent disponibles en prefixe et dans l'aide ; le slash les expose via `/parent sous-commande` et le dispatcher resout l'enfant puis aplatit ses options.
 
 Le nombre de commandes non publiees en slash est journalise au demarrage (avertissement avec le nombre et les noms) et expose par le registre (`overSlashLimit` dans les diagnostics / `/health`).
 
@@ -30,4 +30,4 @@ Aucune commande n'est perdue : le prefixe et l'aide par categories couvrent tout
 
 - un nom unique, un alias sans collision ;
 - si la commande doit etre en slash, verifier qu'elle reste dans les 100 globales (+ modules) ou les 100 de serveur ;
-- les tests `slash-sync.test.ts` et `v257-slash-groups.test.ts` verifient que global + serveur + skipped egale le total apres regroupement, que les sous-commandes restent sous 25 et qu'aucune commande groupee ne fuit en double.
+- les tests `slash-sync.test.ts`, `v257-slash-groups.test.ts` et `v258-slash-groups.test.ts` verifient que global + serveur + skipped egale le total apres regroupement, que les sous-commandes restent sous 25 et qu'aucune commande groupee ne fuit en double.

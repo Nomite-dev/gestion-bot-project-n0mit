@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.3';
+export const VERSION = '0.2.4';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.4',
+    date: '2026-12-21',
+    titre: 'Second lot de regroupement slash et socle de menus contextuels',
+    points: [
+      'Neuf nouveaux parents a sous-commandes (moderation, tickets, roles, salons, configuration, protection, economie, calculs, outils texte) pour reduire fortement les commandes slash ignorees.',
+      'Socle de menus contextuels membre et message : fiche membre, roles du membre, infos message et citation du message, avec reponses ephemere.',
+      'Tests Vitest dedies sur les groupes slash, les comptages et les constructeurs de menus contextuels.',
+    ],
+  },
   {
     version: '0.2.3',
     date: '2026-12-21',

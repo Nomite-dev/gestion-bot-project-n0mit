@@ -19,6 +19,7 @@ import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitin
 import { VERSION } from './changelog';
 import { planSlashSync } from './slash-sync';
 import { flattenSlashOptions, resolveGroupedSlashCommand } from './slash-groups';
+import { CONTEXT_MENU_JSON, buildMessageContextMenuReply, buildUserContextMenuReply, type ContextMemberLike, type ContextMessageLike } from './context-menus';
 import { isBotDisabledForInvalidToken, isInvalidDiscordTokenError } from './boot-errors';
 import { InvalidTokenGuard } from './token-guard';
 import { planRoleToggle, roleMenuRoles } from './role-menu';
@@ -716,7 +717,7 @@ export class BotRunner {
       }
       try {
         const plan = planSlashSync({ moduleCommands: modules.commandsJson(), botCommands: SLASH_JSON });
-        await c.application.commands.set(plan.global as never);
+        await c.application.commands.set([...plan.global, ...CONTEXT_MENU_JSON] as never);
         for (const guild of c.guilds.cache.values()) {
           await guild.commands.set(plan.perGuild as never).catch(() => {});
         }
@@ -1867,6 +1868,18 @@ export class BotRunner {
           self.logger.error('Actualisation panneau admin en echec', { cmd: name, error: String(err) });
           await i.editReply({ content: 'Impossible d actualiser ce panneau.' }).catch(() => {});
         }
+        return;
+      }
+      if (i.isUserContextMenuCommand() || i.isMessageContextMenuCommand()) {
+        if (!i.guild) {
+          await i.reply({ content: 'Menus contextuels disponibles uniquement sur un serveur.', ephemeral: true }).catch(() => {});
+          return;
+        }
+        const result = i.isUserContextMenuCommand()
+          ? buildUserContextMenuReply(i.commandName, (i.targetMember ?? i.targetUser) as unknown as ContextMemberLike)
+          : buildMessageContextMenuReply(i.commandName, i.targetMessage as unknown as ContextMessageLike);
+        if (!result) return;
+        await i.reply({ embeds: [commandCardPayload(result.spec, 'Utilite').embeds[0]!], ephemeral: result.ephemeral }).catch(() => {});
         return;
       }
       if (!i.isChatInputCommand() || !i.guild) return;
