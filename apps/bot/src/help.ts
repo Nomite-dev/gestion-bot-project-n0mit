@@ -206,6 +206,7 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       "names": [
         "aide",
         "faq-auto",
+        "veille-statuts",
         "commandes-utiles",
         "changelog",
         "statut",
@@ -897,7 +898,7 @@ function extensionsHelpPayload() {
   const card = createPanelCard({
     title: '🧩 Extensions',
     domain: 'owner',
-    description: 'Seules les extensions installées et actives sont visibles dans les commandes d’aide.\n' + badges + '\n\n' + (lines.join('\n') || 'Aucune extension enregistrée.'),
+    description: 'Seules les extensions installées et actives sont visibles dans les commandes d’aide. Une extension disponible s’installe à son premier usage selon le quota.\n' + badges + '\n\n' + (lines.join('\n') || 'Aucune extension enregistrée.'),
     footer: 'Extensions installées par défaut, à venir ou invalides',
   });
   return panelPayload(card);

@@ -13,6 +13,7 @@ import { CommandRegistry } from './registry';
 import { loadExtensions } from './extensions';
 import { createExtensionRuntime } from './extension-registry';
 import { FAQ_AUTO_EXTENSION_ID, type FaqAutoAnswer } from './faq-auto';
+import { VEILLE_STATUTS_EXTENSION_ID, type VeilleStatutsAnswer } from './veille-statuts';
 import { embedCharterColor, embedCharterTitle, resolveEmbedDomain } from './embed-charter';
 import { EXTRA_PACKS } from './packs3';
 import { addTempRole } from './temproles';
@@ -1028,6 +1029,35 @@ export const COMMANDS: Command[] = [
         description: answer.answer,
         ...(answer.question ? { footer: 'Question reconnue : ' + answer.question } : {}),
         ...(answer.suggestions?.length ? { fields: [{ name: 'Suggestions', value: answer.suggestions.map((question) => '• ' + question).join('\n'), inline: false }] } : {}),
+      };
+    },
+  },
+  {
+    name: 'veille-statuts',
+    category: CAT.util,
+    description: 'Surveille l’état des services et résume les incidents.',
+    options: [{ name: 'etat', description: 'Contrôles service=statut, ex. bot=ok render=ok', type: 'string', required: true }],
+    run: async (ctx) => {
+      if (!EXTENSION_RUNTIME.isInstalled(VEILLE_STATUTS_EXTENSION_ID)) {
+        const installed = EXTENSION_RUNTIME.install(ctx.plan, VEILLE_STATUTS_EXTENSION_ID);
+        if (!installed.ok) {
+          if (installed.code === 'quota') {
+            return { title: 'Quota d’extensions atteint', description: 'Le plan gratuit autorise une seule extension comptabilisée. Passe en Premium pour installer d’autres extensions.' };
+          }
+          return { title: 'Extension momentanément indisponible', description: 'Cette extension n’a pas pu être installée. Le bot continue de fonctionner.' };
+        }
+      }
+      const result = await EXTENSION_RUNTIME.runExtension<VeilleStatutsAnswer>(VEILLE_STATUTS_EXTENSION_ID, ctx.args.join(' ').trim());
+      if (!result.ok) {
+        if (result.status === 'disabled') return { title: 'Extension désactivée', description: 'Cette extension est désactivée par le manager.' };
+        return { title: 'Extension momentanément indisponible', description: 'Cette extension a rencontré une erreur isolée. Le bot continue de fonctionner.' };
+      }
+      const report = result.value;
+      return {
+        title: 'Veille des statuts · ' + report.label,
+        description: report.summary,
+        ...(report.issues.length ? { fields: [{ name: 'Points d’attention', value: report.issues.map((issue) => '• ' + issue).join('\n'), inline: false }] } : {}),
+        footer: report.checks.length ? report.checks.length + ' service(s) contrôlé(s)' : 'Aucun contrôle fourni',
       };
     },
   },

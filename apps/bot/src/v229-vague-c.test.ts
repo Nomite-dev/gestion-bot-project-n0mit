@@ -101,7 +101,7 @@ describe('V2-29 — Vague C Tickets et Automod sur panel-kit', () => {
       expect(isOpsPanelCommand(name)).toBe(true);
       expect(REGISTRY.get(name)?.name).toBe(name);
     }
-    expect(REGISTRY.all()).toHaveLength(414);
+    expect(REGISTRY.all()).toHaveLength(415);
     expect(REGISTRY.duplicates).toEqual([]);
     expect(REGISTRY.aliasConflicts).toEqual([]);
     expect(isTicketsPanelCommand('ticket')).toBe(true);

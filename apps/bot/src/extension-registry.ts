@@ -1,6 +1,7 @@
 import type { ExtensionLoadResult } from './extensions';
 import { isPremiumPlan } from './licence-admin';
 import { FAQ_AUTO_EXTENSION_ID, answerFaqAuto } from './faq-auto';
+import { VEILLE_STATUTS_EXTENSION_ID, answerVeilleStatuts } from './veille-statuts';
 import {
   ExtensionProviderGuard,
   maskProviderSecrets,
@@ -19,6 +20,7 @@ export type ExtensionProviderHandler = (input: string) => unknown | Promise<unkn
 /** Fournisseurs internes réels, exécutés derrière le garde-fou d’isolation. */
 export const INTERNAL_EXTENSION_PROVIDERS: Readonly<Record<string, ExtensionProviderHandler>> = Object.freeze({
   [FAQ_AUTO_EXTENSION_ID]: (input: string) => answerFaqAuto(input),
+  [VEILLE_STATUTS_EXTENSION_ID]: (input: string) => answerVeilleStatuts(input),
 });
 
 export interface ExtensionRegistryEntry {
@@ -84,6 +86,19 @@ export const BUILTIN_EXTENSION_CATALOG: readonly ExtensionCatalogSeed[] = Object
     free: true,
     quotaExempt: true,
     commands: ['faq-auto'],
+  },
+  {
+    id: VEILLE_STATUTS_EXTENSION_ID,
+    name: 'Veille des statuts',
+    version: '1.0.0',
+    description: 'Surveille l’état des services internes et résume les incidents.',
+    status: 'available',
+    source: 'builtin',
+    installed: false,
+    hasRealHandler: true,
+    free: true,
+    quotaExempt: false,
+    commands: ['veille-statuts'],
   },
   {
     id: 'annonces-planifiees',
@@ -270,6 +285,27 @@ export class ExtensionRegistry {
     for (const entry of this.entries.values()) counts[entry.status] += 1;
     return counts;
   }
+
+  /** Installe une extension disponible ayant un vrai handler (le quota est vérifié par le runtime). */
+  install(id: string): boolean {
+    const entry = this.entries.get(id);
+    if (!entry || entry.installed || !entry.hasRealHandler || entry.status !== 'available') return false;
+    entry.installed = true;
+    entry.status = 'installed_default';
+    entry.installable = false;
+    return true;
+  }
+
+  /** Retire une extension disponible installée à la demande (les extensions par défaut restent intactes). */
+  uninstall(id: string): boolean {
+    const entry = this.entries.get(id);
+    const seed = BUILTIN_EXTENSION_CATALOG.find((candidate) => candidate.id === id);
+    if (!entry || !entry.installed || !seed || seed.status !== 'available') return false;
+    entry.installed = false;
+    entry.status = 'available';
+    entry.installable = entry.hasRealHandler;
+    return true;
+  }
 }
 
 export type ExtensionHealthStatus = 'healthy' | 'disabled' | 'provider_error' | 'unavailable' | 'invalid';
@@ -307,6 +343,8 @@ export interface ExtensionRegistryLike {
   get(id: string): ExtensionRegistryEntry | undefined;
   ownerOfCommand(commandName: string): string | undefined;
   statusCounts(): Record<ExtensionRegistryStatus, number>;
+  install?(id: string): boolean;
+  uninstall?(id: string): boolean;
 }
 
 /**
@@ -387,6 +425,46 @@ export class ExtensionRuntime {
 
   canInstall(plan: string | null | undefined, id: string): ExtensionInstallDecision {
     return canInstallExtension(plan, this.registry.list(), id);
+  }
+
+  isInstalled(id: string): boolean {
+    return Boolean(this.registry.get(id)?.installed);
+  }
+
+  /** Installe une extension disponible en respectant le quota Free (1) ou Premium (illimité). */
+  install(plan: string | null | undefined, id: string): { ok: boolean; code?: string; message: string; entry?: ExtensionRuntimeEntry } {
+    const entry = this.registry.get(id);
+    if (!entry) return { ok: false, code: 'unknown', message: 'Extension inconnue : ' + id };
+    const decision = this.canInstall(plan, id);
+    if (!decision.allowed) {
+      const messages: Record<string, string> = {
+        quota: 'Quota d’extensions gratuit atteint : passe en Premium pour installer davantage d’extensions.',
+        already_installed: entry.name + ' est déjà installée.',
+        unknown: 'Extension inconnue : ' + id,
+        invalid: 'Extension invalide : impossible à installer.',
+        coming_soon: 'Extension indisponible : aucun handler réel.',
+        no_handler: 'Extension indisponible : aucun handler réel.',
+      };
+      return { ok: false, ...(decision.code ? { code: decision.code } : {}), message: messages[decision.code ?? 'unknown'] ?? decision.reason ?? 'Installation refusée.' };
+    }
+    const install = this.registry.install;
+    if (!install || !install.call(this.registry, id)) {
+      return { ok: false, code: 'unavailable', message: 'Installation impossible pour cette extension.' };
+    }
+    const health = this.health(id);
+    const refreshed = this.snapshot().find((item) => item.id === id);
+    this.logger?.warn('Extension installée', { extension: id, health: health.status });
+    return { ok: true, message: entry.name + ' installée.', ...(refreshed ? { entry: refreshed } : {}) };
+  }
+
+  uninstall(id: string): { ok: boolean; message: string } {
+    const entry = this.registry.get(id);
+    if (!entry) return { ok: false, message: 'Extension inconnue : ' + id };
+    const uninstall = this.registry.uninstall;
+    if (!uninstall || !uninstall.call(this.registry, id)) {
+      return { ok: false, message: 'Extension non désinstallable ou introuvable.' };
+    }
+    return { ok: true, message: entry.name + ' désinstallée.' };
   }
 
   setEnabled(id: string, enabled: boolean): { ok: boolean; message: string; entry?: ExtensionRuntimeEntry } {
