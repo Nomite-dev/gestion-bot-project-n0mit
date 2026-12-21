@@ -24,7 +24,7 @@ describe('V2-43 — assistant setup, journal unifié et diagnostic serveur', () 
     expect(ids).toContain('setup:refresh');
     expect(ids).toContain('setup:open:config');
     const embed = payload.embeds[0]!.toJSON();
-    expect(String(embed.description)).toContain('4 / 5 étapes complètes');
+    expect((embed.fields ?? []).some((f: any) => String(f.value).includes('4 / 5 étapes complètes'))).toBe(true);
     expect(String(embed.title)).toContain('Assistant de configuration');
     expect(isSetupStep('journal')).toBe(true);
     expect(isSetupStep('inconnu')).toBe(false);
@@ -34,7 +34,7 @@ describe('V2-43 — assistant setup, journal unifié et diagnostic serveur', () 
   it('expose le panneau journal unifié avec sélecteur de salon, 4 toggles et test', () => {
     const payload = buildConfig(state, 'logs');
     const ids = customIdsOf(payload.components);
-    expect(ids).toEqual(['cfg:ch:log', 'cfg:lg:members', 'cfg:lg:messages', 'cfg:lg:salons', 'cfg:lg:moderation', 'cfg:btn:log-test']);
+    expect(ids).toEqual(['cfg:rubric', 'cfg:ch:log', 'cfg:lg:members', 'cfg:lg:messages', 'cfg:lg:salons', 'cfg:lg:moderation', 'cfg:btn:log-test']);
     const embed = payload.embeds[0]!.toJSON();
     expect(String(embed.description)).toContain('Salon de journal');
   });
