@@ -60,14 +60,17 @@ function componentsOf(payload: any): any[] {
 }
 
 describe('V2-38 — Partenariats : 404 → création, code permanent, pubs multilignes', () => {
-  it('neutralizeMassMentions ne casse que @everyone/@here via U+200B', () => {
-    const input = 'Salut @everyone et @here ! @user contact@everyone.fr https://discord.gg/x';
+  it('neutralizeMassMentions neutralise @everyone/@here via U+200B seulement', () => {
+    const input = 'Salut @everyone et @here ! @user contact@everyone.fr @everyone2 https://discord.gg/x';
     const out = neutralizeMassMentions(input);
-    expect(out).toBe('Salut @\u200beveryone et @\u200bhere ! @user contact@everyone.fr https://discord.gg/x');
+    expect(out).toBe('Salut @\u200beveryone et @\u200bhere ! @user contact@\u200beveryone.fr @everyone2 https://discord.gg/x');
     expect(out).not.toContain('@everyone');
     expect(out).not.toContain('@here');
     expect(out).toContain('@user');
-    expect(out).toContain('contact@everyone.fr');
+    expect(out).toContain('https://discord.gg/x');
+    expect(out).toContain('@everyone2');
+    expect(out).toContain('@\u200beveryone');
+    expect(out).toContain('@\u200bhere');
   });
 
   it('conserve les paragraphes, le Markdown, les emojis et les liens dans la pub du panneau', async () => {
