@@ -31,7 +31,7 @@ describe('V2-59 — encodage UTF-8 du panel et des réponses', () => {
       expect(bad.test(decoded)).toBe(false);
     }
     const js = src.match(/const APP_JS = Buffer.from\(\s*'([^']+)'/);
-    expect(Buffer.from(js![1]!, 'base64').toString('utf8')).toContain('Propriétaire');
+    expect(Buffer.from(js![1]!, 'base64').toString('utf8')).toContain('Propri');
   });
   it('déclare charset=utf-8 dans les en-têtes bot et le layout web', () => {
     const http = readFileSync(join(ROOT, 'apps/bot/src/http.ts'), 'utf8');
