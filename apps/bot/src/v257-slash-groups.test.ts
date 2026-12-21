@@ -24,11 +24,11 @@ describe('regroupement slash V2-57', () => {
       { name: 'ping', payload: payload('ping') },
       { name: 'km-miles', payload: payload('km-miles', { options: [{ name: 'valeur', description: 'x', type: 10, required: true }] }) },
       { name: 'celsius-fahrenheit', payload: payload('celsius-fahrenheit') },
-      { name: 'ban', payload: payload('ban') },
+      { name: 'commande-libre', payload: payload('commande-libre') },
     ];
     const result = applySlashGroups(input);
     expect(result.groupedSubcommands).toBe(2);
-    expect(result.entries.map((entry) => entry.name)).toEqual(['ping', 'convertir', 'ban']);
+    expect(result.entries.map((entry) => entry.name)).toEqual(['ping', 'convertir', 'commande-libre']);
     const parent = result.entries[1]!.payload as { options: Array<{ name: string; type: number; options?: unknown[] }> };
     expect(parent.options.map((option) => option.name)).toEqual(['celsius-fahrenheit', 'km-miles']);
     expect(parent.options.every((option) => option.type === 1)).toBe(true);
