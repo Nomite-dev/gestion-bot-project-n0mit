@@ -108,7 +108,7 @@ describe('V2-30 — Vague D Modération et Owner sur panel-kit', () => {
     expect(isOwnerPanelCommand('licence-verifier')).toBe(true);
     expect(isOwnerPanelCommand('sauvegarde')).toBe(true);
     expect(isOwnerPanelCommand('avertissements')).toBe(false);
-    expect(REGISTRY.all()).toHaveLength(413);
+    expect(REGISTRY.all()).toHaveLength(414);
     expect(REGISTRY.duplicates).toEqual([]);
     expect(REGISTRY.aliasConflicts).toEqual([]);
     for (const name of ['ping', 'de', 'config', 'partenariat', 'licence', 'prefixe']) {

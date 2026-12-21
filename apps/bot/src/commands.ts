@@ -12,6 +12,7 @@ import { PACKS } from './packs';
 import { CommandRegistry } from './registry';
 import { loadExtensions } from './extensions';
 import { createExtensionRuntime } from './extension-registry';
+import { FAQ_AUTO_EXTENSION_ID, type FaqAutoAnswer } from './faq-auto';
 import { embedCharterColor, embedCharterTitle, resolveEmbedDomain } from './embed-charter';
 import { EXTRA_PACKS } from './packs3';
 import { addTempRole } from './temproles';
@@ -1006,6 +1007,27 @@ export const COMMANDS: Command[] = [
           { name: 'Bientôt disponible', value: String(entries.filter((entry) => entry.status === 'coming_soon').length), inline: true },
           { name: 'Invalide', value: String(entries.filter((entry) => entry.status === 'invalid').length), inline: true },
         ],
+      };
+    },
+  },
+  {
+    name: 'faq-auto',
+    category: CAT.util,
+    description: 'Répond automatiquement aux questions fréquentes.',
+    options: [{ name: 'question', description: 'Question à rechercher dans la FAQ', type: 'string', required: true }],
+    run: async (ctx) => {
+      const query = ctx.args.join(' ').trim();
+      const result = await EXTENSION_RUNTIME.runExtension<FaqAutoAnswer>(FAQ_AUTO_EXTENSION_ID, query);
+      if (!result.ok) {
+        if (result.status === 'disabled') return { title: 'Extension désactivée', description: 'Cette extension est désactivée par le manager.' };
+        return { title: 'Extension momentanément indisponible', description: 'Cette extension a rencontré une erreur isolée. Le bot continue de fonctionner.' };
+      }
+      const answer = result.value;
+      return {
+        title: answer.matched ? 'FAQ automatique' : 'FAQ automatique · aucune correspondance',
+        description: answer.answer,
+        ...(answer.question ? { footer: 'Question reconnue : ' + answer.question } : {}),
+        ...(answer.suggestions?.length ? { fields: [{ name: 'Suggestions', value: answer.suggestions.map((question) => '• ' + question).join('\n'), inline: false }] } : {}),
       };
     },
   },
