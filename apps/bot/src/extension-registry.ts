@@ -347,20 +347,49 @@ export interface ExtensionRegistryLike {
   uninstall?(id: string): boolean;
 }
 
+/** État persistant d'installation/activation propre à un serveur (bot + guilde). */
+export interface ExtensionScope {
+  botId: string;
+  guildId: string;
+}
+
+export interface PersistedExtensionState {
+  extensionId: string;
+  installed: boolean;
+  enabled: boolean;
+}
+
+/** Magasin injectable : Prisma en production, mémoire/Fake dans les tests. */
+export interface ExtensionStateStore {
+  load(botId: string, guildId: string): Promise<PersistedExtensionState[]>;
+  save(botId: string, guildId: string, extensionId: string, state: { installed: boolean; enabled: boolean }): Promise<void>;
+}
+
+interface GuildExtensionState {
+  installed: Record<string, boolean>;
+  enabled: Record<string, boolean>;
+}
+
 /**
  * Contrôleur d'exécution des extensions installées : activation/désactivation,
  * santé, isolement sans crash et filtrage des commandes visibles dans l'aide.
+ * L'état par serveur est superposé au registre de base et persisté via le magasin injecté.
  */
 export class ExtensionRuntime {
   readonly registry: ExtensionRegistryLike;
   private readonly guard: ExtensionProviderGuard;
   private readonly logger?: { warn: (msg: string, meta?: unknown) => void };
   private readonly providers = new Map<string, ExtensionProviderHandler>();
+  private readonly stateStore?: ExtensionStateStore;
+  private readonly guildStates = new Map<string, GuildExtensionState>();
+  private readonly guildLoadedAt = new Map<string, number>();
+  private readonly pendingPersists = new Set<Promise<void>>();
 
-  constructor(options: { registry?: ExtensionRegistryLike; guard?: ExtensionProviderGuard; logger?: { warn: (msg: string, meta?: unknown) => void }; providers?: Record<string, ExtensionProviderHandler> } = {}) {
+  constructor(options: { registry?: ExtensionRegistryLike; guard?: ExtensionProviderGuard; logger?: { warn: (msg: string, meta?: unknown) => void }; providers?: Record<string, ExtensionProviderHandler>; stateStore?: ExtensionStateStore } = {}) {
     this.registry = options.registry ?? new ExtensionRegistry();
     this.guard = options.guard ?? new ExtensionProviderGuard();
     this.logger = options.logger;
+    this.stateStore = options.stateStore;
     for (const [id, handler] of Object.entries(INTERNAL_EXTENSION_PROVIDERS)) this.providers.set(id, handler);
     if (options.providers) {
       for (const [id, handler] of Object.entries(options.providers)) this.providers.set(id, handler);
@@ -371,13 +400,102 @@ export class ExtensionRuntime {
     return this.registry.ownerOfCommand(commandName);
   }
 
-  private providerHealth(id: string): ExtensionProviderHealth {
-    return this.guard.health(id);
+  private scopeKey(scope: ExtensionScope): string {
+    return scope.botId + ':' + scope.guildId;
   }
 
-  health(id: string): ExtensionHealthView {
+  private guardKey(id: string, scope?: ExtensionScope): string {
+    return scope ? this.scopeKey(scope) + ':' + id : id;
+  }
+
+  private providerHealth(id: string, scope?: ExtensionScope): ExtensionProviderHealth {
+    return this.guard.health(this.guardKey(id, scope));
+  }
+
+  /** Vue effective d'une extension pour un serveur, sans muter le catalogue de base. */
+  private effectiveEntry(id: string, scope?: ExtensionScope): ExtensionRegistryEntry | undefined {
     const entry = this.registry.get(id);
-    const provider = this.providerHealth(id);
+    if (!entry || !scope) return entry;
+    const state = this.guildStates.get(this.scopeKey(scope));
+    if (!state) return entry;
+    if (entry.status === 'available' && state.installed[id] === true) {
+      return { ...entry, installed: true, status: 'installed_default', installable: false };
+    }
+    // Une extension installée par défaut reste toujours installée pour chaque serveur.
+    if (entry.status === 'installed_default' && state.installed[id] === false) return { ...entry, installed: true };
+    return entry;
+  }
+
+  private effectiveList(scope?: ExtensionScope): ExtensionRegistryEntry[] {
+    if (!scope) return this.registry.list();
+    return this.registry.list().map((entry) => this.effectiveEntry(entry.id, scope) ?? entry);
+  }
+
+  private ensureGuildState(scope: ExtensionScope): GuildExtensionState {
+    const key = this.scopeKey(scope);
+    let state = this.guildStates.get(key);
+    if (!state) {
+      state = { installed: {}, enabled: {} };
+      this.guildStates.set(key, state);
+    }
+    return state;
+  }
+
+  private enqueuePersist(scope: ExtensionScope, id: string): void {
+    const store = this.stateStore;
+    if (!store) return;
+    const entry = this.effectiveEntry(id, scope);
+    const state = this.guildStates.get(this.scopeKey(scope));
+    if (!entry || !state) return;
+    const enabled = state.enabled[id] ?? (this.providerHealth(id, scope).status !== 'disabled');
+    let task: Promise<void>;
+    task = store
+      .save(scope.botId, scope.guildId, id, { installed: Boolean(entry.installed), enabled })
+      .catch((error) => {
+        this.logger?.warn('Persistance extension en échec', { extension: id, error: maskProviderSecrets(error) });
+      })
+      .then(() => {
+        this.pendingPersists.delete(task);
+      });
+    this.pendingPersists.add(task);
+  }
+
+  /** Charge l'état persisté d'un serveur (cache court 10 s pour éviter une lecture par message). */
+  async loadGuild(botId: string, guildId: string, force = false): Promise<void> {
+    const key = botId + ':' + guildId;
+    const at = this.guildLoadedAt.get(key);
+    if (!force && at && Date.now() - at < 10000) return;
+    const scope: ExtensionScope = { botId, guildId };
+    if (!this.stateStore) {
+      this.guildLoadedAt.set(key, Date.now());
+      return;
+    }
+    try {
+      const rows = await this.stateStore.load(botId, guildId);
+      const state: GuildExtensionState = { installed: {}, enabled: {} };
+      for (const row of rows) {
+        state.installed[row.extensionId] = row.installed;
+        state.enabled[row.extensionId] = row.enabled;
+        const gkey = this.guardKey(row.extensionId, scope);
+        const health = this.guard.health(gkey);
+        if (!row.enabled && health.status !== 'disabled') this.guard.disable(gkey, 'désactivée depuis le panneau manager');
+        else if (row.enabled && health.status === 'disabled') this.guard.enable(gkey);
+      }
+      this.guildStates.set(key, state);
+      this.guildLoadedAt.set(key, Date.now());
+    } catch (error) {
+      this.logger?.warn('Chargement des extensions du serveur en échec', { botId, guildId, error: maskProviderSecrets(error) });
+    }
+  }
+
+  /** Attend les écritures d'état en cours avant de répondre sur un changement d'extension. */
+  async flush(): Promise<void> {
+    while (this.pendingPersists.size) await Promise.all([...this.pendingPersists]);
+  }
+
+  health(id: string, scope?: ExtensionScope): ExtensionHealthView {
+    const entry = this.effectiveEntry(id, scope);
+    const provider = this.providerHealth(id, scope);
     if (!entry) return { status: 'invalid', label: 'Inconnue', active: false, isolated: true, failures: provider.failures, totalCalls: provider.totalCalls, totalFailures: provider.totalFailures };
     if (entry.status === 'invalid') return { status: 'invalid', label: 'Invalide', active: false, isolated: true, failures: 0, totalCalls: 0, totalFailures: 0, ...(entry.error ? { lastError: entry.error } : {}) };
     if (entry.status === 'coming_soon' || !entry.installed) return { status: 'unavailable', label: extensionStatusLabel(entry.status), active: false, isolated: true, failures: 0, totalCalls: 0, totalFailures: 0 };
@@ -400,42 +518,42 @@ export class ExtensionRuntime {
     return { status: 'healthy', label: 'Saine', active: true, isolated: false, failures: provider.failures, totalCalls: provider.totalCalls, totalFailures: provider.totalFailures };
   }
 
-  isActive(id: string): boolean {
-    const entry = this.registry.get(id);
+  isActive(id: string, scope?: ExtensionScope): boolean {
+    const entry = this.effectiveEntry(id, scope);
     if (!entry || !entry.installed || !entry.hasRealHandler) return false;
-    return this.health(id).active;
+    return this.health(id, scope).active;
   }
 
-  isCommandActive(commandName: string): boolean {
+  isCommandActive(commandName: string, scope?: ExtensionScope): boolean {
     const owner = this.ownerOf(commandName);
     if (!owner) return true;
-    return this.isActive(owner);
+    return this.isActive(owner, scope);
   }
 
-  snapshot(): ExtensionRuntimeEntry[] {
-    return this.registry.list().map((entry) => {
-      const health = this.health(entry.id);
+  snapshot(scope?: ExtensionScope): ExtensionRuntimeEntry[] {
+    return this.effectiveList(scope).map((entry) => {
+      const health = this.health(entry.id, scope);
       return { ...entry, active: health.active, quotaExempt: entry.quotaExempt, health };
     });
   }
 
-  quota(plan: string | null | undefined): ExtensionQuotaSummary {
-    return extensionQuota(plan, this.registry.list());
+  quota(plan: string | null | undefined, scope?: ExtensionScope): ExtensionQuotaSummary {
+    return extensionQuota(plan, this.effectiveList(scope));
   }
 
-  canInstall(plan: string | null | undefined, id: string): ExtensionInstallDecision {
-    return canInstallExtension(plan, this.registry.list(), id);
+  canInstall(plan: string | null | undefined, id: string, scope?: ExtensionScope): ExtensionInstallDecision {
+    return canInstallExtension(plan, this.effectiveList(scope), id);
   }
 
-  isInstalled(id: string): boolean {
-    return Boolean(this.registry.get(id)?.installed);
+  isInstalled(id: string, scope?: ExtensionScope): boolean {
+    return Boolean(this.effectiveEntry(id, scope)?.installed);
   }
 
   /** Installe une extension disponible en respectant le quota Free (1) ou Premium (illimité). */
-  install(plan: string | null | undefined, id: string): { ok: boolean; code?: string; message: string; entry?: ExtensionRuntimeEntry } {
+  install(plan: string | null | undefined, id: string, scope?: ExtensionScope): { ok: boolean; code?: string; message: string; entry?: ExtensionRuntimeEntry } {
     const entry = this.registry.get(id);
     if (!entry) return { ok: false, code: 'unknown', message: 'Extension inconnue : ' + id };
-    const decision = this.canInstall(plan, id);
+    const decision = this.canInstall(plan, id, scope);
     if (!decision.allowed) {
       const messages: Record<string, string> = {
         quota: 'Quota d’extensions gratuit atteint : passe en Premium pour installer davantage d’extensions.',
@@ -447,6 +565,14 @@ export class ExtensionRuntime {
       };
       return { ok: false, ...(decision.code ? { code: decision.code } : {}), message: messages[decision.code ?? 'unknown'] ?? decision.reason ?? 'Installation refusée.' };
     }
+    if (scope) {
+      this.ensureGuildState(scope).installed[id] = true;
+      this.enqueuePersist(scope, id);
+      const health = this.health(id, scope);
+      const refreshed = this.snapshot(scope).find((item) => item.id === id);
+      this.logger?.warn('Extension installée', { extension: id, guildId: scope.guildId, health: health.status });
+      return { ok: true, message: entry.name + ' installée.', ...(refreshed ? { entry: refreshed } : {}) };
+    }
     const install = this.registry.install;
     if (!install || !install.call(this.registry, id)) {
       return { ok: false, code: 'unavailable', message: 'Installation impossible pour cette extension.' };
@@ -457,9 +583,18 @@ export class ExtensionRuntime {
     return { ok: true, message: entry.name + ' installée.', ...(refreshed ? { entry: refreshed } : {}) };
   }
 
-  uninstall(id: string): { ok: boolean; message: string } {
+  uninstall(id: string, scope?: ExtensionScope): { ok: boolean; message: string } {
     const entry = this.registry.get(id);
     if (!entry) return { ok: false, message: 'Extension inconnue : ' + id };
+    if (scope) {
+      const state = this.guildStates.get(this.scopeKey(scope));
+      if (entry.status !== 'available' || !state || state.installed[id] !== true) {
+        return { ok: false, message: 'Extension non désinstallable ou introuvable.' };
+      }
+      state.installed[id] = false;
+      this.enqueuePersist(scope, id);
+      return { ok: true, message: entry.name + ' désinstallée.' };
+    }
     const uninstall = this.registry.uninstall;
     if (!uninstall || !uninstall.call(this.registry, id)) {
       return { ok: false, message: 'Extension non désinstallable ou introuvable.' };
@@ -467,26 +602,35 @@ export class ExtensionRuntime {
     return { ok: true, message: entry.name + ' désinstallée.' };
   }
 
-  setEnabled(id: string, enabled: boolean): { ok: boolean; message: string; entry?: ExtensionRuntimeEntry } {
-    const entry = this.registry.get(id);
+  setEnabled(id: string, enabled: boolean, scope?: ExtensionScope): { ok: boolean; message: string; entry?: ExtensionRuntimeEntry } {
+    const entry = this.effectiveEntry(id, scope);
     if (!entry) return { ok: false, message: 'Extension inconnue : ' + id };
     if (entry.status === 'invalid') return { ok: false, message: 'Extension invalide : ' + (entry.error || 'manifeste en erreur') };
     if (entry.status === 'coming_soon' || !entry.installed || !entry.hasRealHandler) {
       return { ok: false, message: 'Bientôt disponible : cette extension n’est pas installable tant qu’elle n’a pas de handler réel.' };
     }
-    if (enabled) this.guard.enable(id);
-    else this.guard.disable(id, 'désactivée depuis le panneau manager');
-    const health = this.health(id);
-    const refreshed = this.snapshot().find((item) => item.id === id);
-    this.logger?.warn(enabled ? 'Extension activée' : 'Extension désactivée', { extension: id, health: health.status });
+    const gkey = this.guardKey(id, scope);
+    if (enabled) this.guard.enable(gkey);
+    else this.guard.disable(gkey, 'désactivée depuis le panneau manager');
+    if (scope) {
+      this.ensureGuildState(scope).enabled[id] = enabled;
+      this.enqueuePersist(scope, id);
+    }
+    const health = this.health(id, scope);
+    const refreshed = this.snapshot(scope).find((item) => item.id === id);
+    this.logger?.warn(enabled ? 'Extension activée' : 'Extension désactivée', { extension: id, ...(scope ? { guildId: scope.guildId } : {}), health: health.status });
     return { ok: true, message: entry.name + (enabled ? ' activée.' : ' désactivée.'), ...(refreshed ? { entry: refreshed } : {}) };
   }
 
-  isolate(id: string, reason: string = 'isolement manuel'): { ok: boolean; message: string } {
-    const entry = this.registry.get(id);
+  isolate(id: string, reason: string = 'isolement manuel', scope?: ExtensionScope): { ok: boolean; message: string } {
+    const entry = this.effectiveEntry(id, scope);
     if (!entry || !entry.installed) return { ok: false, message: 'Extension installée introuvable.' };
-    this.guard.disable(id, reason);
-    this.logger?.warn('Extension isolée', { extension: id, reason: maskProviderSecrets(reason) });
+    this.guard.disable(this.guardKey(id, scope), reason);
+    if (scope) {
+      this.ensureGuildState(scope).enabled[id] = false;
+      this.enqueuePersist(scope, id);
+    }
+    this.logger?.warn('Extension isolée', { extension: id, ...(scope ? { guildId: scope.guildId } : {}), reason: maskProviderSecrets(reason) });
     return { ok: true, message: entry.name + ' isolée sans interrompre le bot.' };
   }
 
@@ -499,25 +643,25 @@ export class ExtensionRuntime {
   }
 
   /** Exécute le handler réel d’une extension interne via timeout + disjoncteur + masquage. */
-  async runExtension<T = unknown>(id: string, input: string): Promise<ExtensionProviderResult<T>> {
+  async runExtension<T = unknown>(id: string, input: string, scope?: ExtensionScope): Promise<ExtensionProviderResult<T>> {
     const startedAt = Date.now();
-    const entry = this.registry.get(id);
+    const entry = this.effectiveEntry(id, scope);
     if (!entry || !entry.installed || !entry.hasRealHandler || entry.status === 'invalid') {
       return { ok: false, status: 'disabled', error: 'Extension indisponible.', durationMs: Date.now() - startedAt };
     }
-    const current = this.health(id);
+    const current = this.health(id, scope);
     if (current.status === 'disabled') return { ok: false, status: 'disabled', error: 'Extension désactivée.', durationMs: Date.now() - startedAt };
     if (current.isolated) return { ok: false, status: 'circuit_open', error: 'Extension momentanément isolée après une erreur.', durationMs: Date.now() - startedAt };
     const handler = this.providers.get(id);
     if (!handler) return { ok: false, status: 'provider_error', error: 'Aucun handler réel enregistré pour cette extension.', durationMs: Date.now() - startedAt };
-    const result = await this.guard.invoke<T>(id, async () => (await handler(input)) as T);
+    const result = await this.guard.invoke<T>(this.guardKey(id, scope), async () => (await handler(input)) as T);
     if (!result.ok) {
-      this.logger?.warn('Erreur d’extension isolée', { extension: id, status: result.status, error: result.error });
+      this.logger?.warn('Erreur d’extension isolée', { extension: id, ...(scope ? { guildId: scope.guildId } : {}), status: result.status, error: result.error });
     }
     return result;
   }
 
-  async runCommand<T>(commandName: string, task: () => T | Promise<T>): Promise<ExtensionProviderResult<T>> {
+  async runCommand<T>(commandName: string, task: () => T | Promise<T>, scope?: ExtensionScope): Promise<ExtensionProviderResult<T>> {
     const startedAt = Date.now();
     const owner = this.ownerOf(commandName);
     if (!owner) {
@@ -528,22 +672,22 @@ export class ExtensionRuntime {
         return { ok: false, status: 'provider_error', error: maskProviderSecrets(error), durationMs: Date.now() - startedAt };
       }
     }
-    const entry = this.registry.get(owner);
+    const entry = this.effectiveEntry(owner, scope);
     if (!entry || !entry.installed || !entry.hasRealHandler || entry.status === 'invalid') {
       return { ok: false, status: 'disabled', error: 'Extension indisponible.', durationMs: Date.now() - startedAt };
     }
-    const current = this.health(owner);
+    const current = this.health(owner, scope);
     if (current.status === 'disabled') return { ok: false, status: 'disabled', error: 'Extension désactivée.', durationMs: Date.now() - startedAt };
     if (current.isolated) return { ok: false, status: 'circuit_open', error: 'Extension momentanément isolée après une erreur.', durationMs: Date.now() - startedAt };
-    const result = await this.guard.invoke(owner, task);
+    const result = await this.guard.invoke(this.guardKey(owner, scope), task);
     if (!result.ok) {
-      this.logger?.warn('Erreur d’extension isolée', { extension: owner, command: commandName, status: result.status, error: result.error });
+      this.logger?.warn('Erreur d’extension isolée', { extension: owner, command: commandName, ...(scope ? { guildId: scope.guildId } : {}), status: result.status, error: result.error });
     }
     return result;
   }
 
-  helpItems(): ExtensionHelpItem[] {
-    return this.snapshot().map((entry) => ({
+  helpItems(scope?: ExtensionScope): ExtensionHelpItem[] {
+    return this.snapshot(scope).map((entry) => ({
       id: entry.id,
       name: entry.name,
       badge: extensionStatusLabel(entry.status),
@@ -555,8 +699,8 @@ export class ExtensionRuntime {
   }
 }
 
-export function createExtensionRuntime(loaded?: ExtensionLoadResult, logger?: { warn: (msg: string, meta?: unknown) => void }): ExtensionRuntime {
-  return new ExtensionRuntime({ registry: new ExtensionRegistry(loaded), ...(logger ? { logger } : {}) });
+export function createExtensionRuntime(loaded?: ExtensionLoadResult, logger?: { warn: (msg: string, meta?: unknown) => void }, stateStore?: ExtensionStateStore): ExtensionRuntime {
+  return new ExtensionRuntime({ registry: new ExtensionRegistry(loaded), ...(logger ? { logger } : {}), ...(stateStore ? { stateStore } : {}) });
 }
 
 export function describeExtensionStatus(entry: Pick<ExtensionRegistryEntry, 'status' | 'free' | 'quotaExempt'>): string {

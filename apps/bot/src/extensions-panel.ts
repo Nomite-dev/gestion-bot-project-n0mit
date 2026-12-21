@@ -1,6 +1,6 @@
 import { PermissionFlagsBits } from 'discord.js';
 import { buttonRow, createPanelCard, panelPayload, type PanelButtonInput, type PanelField, type PanelPayload } from './panel-kit';
-import { describeExtensionStatus, extensionStatusLabel, type ExtensionRuntime, type ExtensionRuntimeEntry } from './extension-registry';
+import { describeExtensionStatus, extensionStatusLabel, type ExtensionRuntime, type ExtensionRuntimeEntry, type ExtensionScope } from './extension-registry';
 
 export const EXTENSIONS_REFRESH_ID = 'ext:refresh';
 export const EXTENSIONS_TOGGLE_PREFIX = 'ext:toggle:';
@@ -8,6 +8,7 @@ export const EXTENSIONS_TOGGLE_PREFIX = 'ext:toggle:';
 export interface ExtensionsPanelOptions {
   plan?: string | null;
   prefix?: string;
+  scope?: ExtensionScope;
 }
 
 /** Owner du bot, owner du serveur ou manager (Gérer le serveur) uniquement. */
@@ -56,8 +57,8 @@ function healthLine(entry: ExtensionRuntimeEntry): string {
 }
 
 export function buildExtensionsPanel(runtime: ExtensionRuntime, options: ExtensionsPanelOptions = {}): PanelPayload {
-  const entries = runtime.snapshot();
-  const quota = runtime.quota(options.plan ?? 'free');
+  const entries = runtime.snapshot(options.scope);
+  const quota = runtime.quota(options.plan ?? 'free', options.scope);
   const installed = entries.filter((entry) => entry.status === 'installed_default');
   const available = entries.filter((entry) => entry.status === 'available');
   const coming = entries.filter((entry) => entry.status === 'coming_soon');
