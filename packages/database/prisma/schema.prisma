@@ -137,11 +137,47 @@ model Sanction {
   expiresAt      DateTime?
   revokedAt      DateTime?
   lastError      String?
+  caseNumber     Int      @default(0)
   createdAt      DateTime @default(now())
   notes          SanctionNote[]
+  appeals        SanctionAppeal[]
 
+  @@unique([botId, guildId, caseNumber])
   @@index([guildId, userId])
   @@map("sanctions")
+}
+
+/// Compteur atomique du prochain numéro de cas par serveur.
+model GuildCaseCounter {
+  botId          String
+  guildId        String
+  nextCaseNumber Int      @default(1)
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@id([botId, guildId])
+  @@map("guild_case_counters")
+}
+
+/// Recours d’un membre rattaché au numéro de cas affiché dans son dossier.
+model SanctionAppeal {
+  id          String    @id @default(cuid())
+  botId       String
+  guildId     String
+  sanctionId  String
+  sanction    Sanction  @relation(fields: [sanctionId], references: [id], onDelete: Cascade)
+  caseNumber  Int
+  userId      String
+  reason      String    @default("")
+  status      String    @default("OPEN")
+  reviewerId  String?
+  reviewNote  String?
+  createdAt   DateTime  @default(now())
+  reviewedAt  DateTime?
+
+  @@index([botId, guildId, status])
+  @@index([guildId, caseNumber])
+  @@index([sanctionId])
+  @@map("sanction_appeals")
 }
 
 model SanctionNote {

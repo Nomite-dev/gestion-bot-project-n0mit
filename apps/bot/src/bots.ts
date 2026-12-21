@@ -14,7 +14,7 @@ import { ackReplyThenEdit, ackUpdateThenEdit } from './interaction-ack';
 import { CATEGORIES } from './registry';
 import { buildConfig, type ConfigState } from './config-ui';
 import { buildSetupWizard, isSetupStep, setupStepRubric } from './setup-wizard';
-import { readTempRoles, writeTempRoles } from './temproles';
+import { sweepExpiredTempRoles } from './moderation-expiry';
 import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitingEmbed, SETUP_EXEMPT } from './onboarding';
 import { VERSION } from './changelog';
 import { planSlashSync } from './slash-sync';
@@ -739,23 +739,11 @@ export class BotRunner {
 
     const sweepTempRoles = async () => {
       try {
-        const items = await readTempRoles(bot.id);
-        if (!items.length) return;
-        const now = Date.now();
-        const keep: typeof items = [];
-        let changed = false;
-        for (const it of items) {
-          if (it.expiresAt > now) { keep.push(it); continue; }
-          changed = true;
-          const g = client.guilds.cache.get(it.guildId);
-          if (!g) continue;
-          const role = g.roles.cache.get(it.roleId);
-          if (!role) continue;
-          const member = await g.members.fetch(it.userId).catch(() => null);
-          if (member) await member.roles.remove(role, 'Role temporaire expire').catch(() => {});
+        const result = await sweepExpiredTempRoles({ botId: bot.id, guilds: client.guilds as any });
+        if (result.removed || result.deferred || result.failed) {
+          self.logger.info('Rôles temporaires échus traités', { id: bot.id, ...result });
         }
-        if (changed) await writeTempRoles(bot.id, keep);
-      } catch { /* registre indisponible */ }
+      } catch (err) { self.logger.warn('Balayage des rôles temporaires impossible', { id: bot.id, error: String(err) }); }
     };
     void sweepTempRoles();
     setInterval(() => { void sweepTempRoles(); }, 120000);

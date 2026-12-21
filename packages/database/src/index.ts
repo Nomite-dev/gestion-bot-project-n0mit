@@ -9,10 +9,29 @@ export const sanctionEvents = new EventEmitter();
 
 const base = new PrismaClient();
 
+/** Alloue atomiquement le prochain numéro de cas du serveur. */
+async function nextCaseNumber(botId: string, guildId: string): Promise<number> {
+  const counter = await (base as any).guildCaseCounter.upsert({
+    where: { botId_guildId: { botId, guildId } },
+    update: { nextCaseNumber: { increment: 1 } },
+    create: { botId, guildId, nextCaseNumber: 2 },
+    select: { nextCaseNumber: true },
+  });
+  return Number(counter.nextCaseNumber) - 1;
+}
+
 export const prisma = base.$extends({
   query: {
     sanction: {
       async create({ args, query }) {
+        const data: any = args.data;
+        if (data && data.botId && data.guildId && (data.caseNumber === undefined || data.caseNumber === null || data.caseNumber === 0)) {
+          try {
+            args = { ...args, data: { ...data, caseNumber: await nextCaseNumber(data.botId, data.guildId) } };
+          } catch {
+            // Le dossier reste enregistré même si le compteur est momentanément indisponible.
+          }
+        }
         const row = await query(args);
         try {
           sanctionEvents.emit('created', row);
