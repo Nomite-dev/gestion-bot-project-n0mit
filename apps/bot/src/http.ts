@@ -576,7 +576,7 @@ export function startServer(opts: ServerOptions) {
       if (rx && req.method === 'POST') {
         const botId = rx[1]!;
         const guildId = rx[2]!;
-        const body = await readJson(req).catch(() => ({}));
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
         const extensionId = typeof body.extensionId === 'string' ? body.extensionId.trim() : '';
         const action = typeof body.action === 'string' ? body.action.trim() : '';
         if (!extensionId || !action) return send(res, 400, { ok: false, error: 'extensionId et action obligatoires' });
