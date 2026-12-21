@@ -403,7 +403,7 @@ export function startServer(opts: ServerOptions) {
         if (!scope) return send(res, 400, { error: 'botId, guildId et userId Discord requis' });
         if (body.confirm !== 'SUPPRIMER') return send(res, 400, { error: 'confirmation SUPPRIMER requise' });
         const out = await deleteMemberData(prisma as unknown as GdprStore, scope);
-        log('warn', 'suppression RGPD membre effectuee');
+        log('info', 'suppression RGPD membre effectuee');
         return send(res, 200, out);
       }
       if (path === '/api/automations' && req.method === 'GET') {
