@@ -1,4 +1,4 @@
-import { sanitizePartnerEvent, sanitizePartnerLink, sanitizePartnerProfile } from './sanitize';
+import { readPartnerMemberCount, sanitizePartnerEvent, sanitizePartnerLink, sanitizePartnerProfile } from './sanitize';
 import type {
   PartnerEvent,
   PartnerEventsResponse,
@@ -66,6 +66,12 @@ function normalizeApiKey(raw: string): string {
     throw new Error('Cle API Partenariats invalide (prefixe vhp_ attendu)');
   }
   return value;
+}
+
+function normalizeServerInput(profile: PartnerServerInput): PartnerServerInput {
+  const members = readPartnerMemberCount(profile.member_count) ?? readPartnerMemberCount(profile.members);
+  if (members === undefined || members <= 0) return profile;
+  return { ...profile, members, member_count: members };
 }
 
 function normalizeGuildId(raw: string): string {
@@ -205,7 +211,7 @@ export class VictorHugoPartnersClient {
 
   async putServer(guildId: string, profile: PartnerServerInput): Promise<PartnerServerResponse> {
     const response = await this.request<PartnerServerResponse>('PUT', '/v1/partners/servers/' + encodeURIComponent(normalizeGuildId(guildId)), {
-      body: profile,
+      body: normalizeServerInput(profile),
     });
     return this.sanitizeServerResponse(response);
   }

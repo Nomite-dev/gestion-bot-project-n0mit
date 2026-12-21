@@ -12,6 +12,7 @@ export interface PartnerProfileLike {
   guild_id?: string;
   name?: string;
   members?: number;
+  member_count?: number;
   online?: number;
   icon?: string | null;
   invite?: string | null;
@@ -46,12 +47,16 @@ export interface PartnerFicheUpdate {
   invite: string | null;
   open: boolean;
   min_members: number;
+  /** Effectif Discord : toujours renvoyé pour ne jamais écraser la fiche à 0. */
+  members?: number;
+  member_count?: number;
 }
 
 /** Corps minimal de création automatique sur 404 (PUT /v1/partners/servers/{guild_id}). */
 export interface PartnerServerCreateInput {
   name: string;
   members?: number;
+  member_count?: number;
   open?: boolean;
   min_members?: number;
 }
@@ -127,10 +132,16 @@ export interface PartnerFicheUpdateResult {
   code?: string;
 }
 
+export interface PartnerResyncResult extends PartnerFicheUpdateResult {
+  changed?: boolean;
+}
+
 type ApiErrorInfo = {
   status: number | null;
   retryAfterSec: number | null;
+  code: string | null;
   message: string;
+  details: unknown;
 };
 
 type PanelFieldLike = { name: string; value: string; inline?: boolean };
@@ -151,6 +162,8 @@ export function scrubPartnerSecrets(raw: unknown): string {
 function readApiError(error: unknown): ApiErrorInfo {
   let status: number | null = null;
   let retryAfterSec: number | null = null;
+  let code: string | null = null;
+  let details: unknown = null;
   let message = '';
   if (error && typeof error === 'object') {
     const record = error as Record<string, unknown>;
@@ -162,10 +175,13 @@ function readApiError(error: unknown): ApiErrorInfo {
       if (Number.isFinite(rawRetry) && rawRetry >= 0) retryAfterSec = Math.ceil(rawRetry);
     }
     if (typeof record['message'] === 'string') message = record['message'];
+    const rawCode = record['code'];
+    code = typeof rawCode === 'string' && rawCode.trim() ? rawCode.trim() : null;
+    details = record['details'] ?? null;
   }
   if (!message && typeof error === 'string') message = error;
   if (!message) message = 'Service indisponible.';
-  return { status, retryAfterSec, message };
+  return { status, retryAfterSec, code, message, details };
 }
 
 function formatRetryDelay(seconds: number): string {
@@ -176,14 +192,83 @@ function formatRetryDelay(seconds: number): string {
   return rest ? minutes + ' min ' + rest + ' s' : minutes + ' min';
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Lit un effectif API ou Discord sans transformer une absence en zéro. */
+function memberCountValue(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const value = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.floor(value);
+}
+
+/** Seul un effectif Discord strictement positif est renvoyé dans un PUT. */
+function positiveMemberCount(raw: unknown): number | null {
+  const value = memberCountValue(raw);
+  return value !== null && value > 0 ? value : null;
+}
+
+function profileMemberCount(profile: PartnerProfileLike | null | undefined): number | null {
+  if (!profile) return null;
+  return memberCountValue(profile.members) ?? memberCountValue(profile.member_count);
+}
+
+/** Envoie les deux alias du contrat (members historique et member_count API). */
+function withMemberCountFields<T extends object>(base: T, raw: unknown): T & { members?: number; member_count?: number } {
+  const members = positiveMemberCount(raw);
+  if (members === null) return base;
+  return { ...base, members, member_count: members };
+}
+
+function membersLabel(count: number): string {
+  return count + ' membre' + (count > 1 ? 's' : '');
+}
+
+function extractConflictNumbers(info: ApiErrorInfo): { required: number | null; apiMembers: number | null } {
+  const text = info.message || '';
+  const requiredMatch = text.match(/(?:au moins|minimum(?: de)?|at least)\s+(\d+)\s*membres?/i);
+  const apiMatch = text.match(/(?:tu en as|vous en avez|you have)\s+(\d+)/i);
+  const details = isRecord(info.details) ? info.details : {};
+  const nested = isRecord(details['error']) ? details['error'] : {};
+  const candidates = (...values: unknown[]): number | null => {
+    for (const value of values) {
+      const parsed = memberCountValue(value);
+      if (parsed !== null) return parsed;
+    }
+    return null;
+  };
+  return {
+    required: candidates(details['required_members'], details['min_members'], details['required'], details['minMembers'], nested['required_members'], nested['min_members'], requiredMatch?.[1]),
+    apiMembers: candidates(details['members'], details['member_count'], details['current_members'], details['currentMembers'], details['have'], nested['members'], nested['member_count'], apiMatch?.[1]),
+  };
+}
+
+export interface PartnerErrorContext {
+  guildMemberCount?: number | null;
+}
+
 /** Message lisible pour le staff, sans jamais recopier de secret ni de détail brut illimité. */
-export function describePartnerError(error: unknown): string {
+export function describePartnerError(error: unknown, context: PartnerErrorContext = {}): string {
   const info = readApiError(error);
   if (info.status === 429) {
     const wait = info.retryAfterSec !== null ? 'réessaie dans ' + formatRetryDelay(info.retryAfterSec) : 'réessaie dans quelques instants';
     return 'Cooldown API (429) : ' + wait + '.';
   }
-  const cleaned = scrubPartnerSecrets(info.message).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+  const cleaned = scrubPartnerSecrets(info.message).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
+  if (info.status === 409) {
+    const conflict = extractConflictNumbers(info);
+    const discord = positiveMemberCount(context.guildMemberCount);
+    const details: string[] = [];
+    if (conflict.required !== null) details.push('seuil requis : ' + membersLabel(conflict.required));
+    if (conflict.apiMembers !== null || discord !== null) {
+      details.push('Détail API : ' + (conflict.apiMembers !== null ? membersLabel(conflict.apiMembers) : 'non communiqué') + ' / Discord : ' + (discord !== null ? membersLabel(discord) : 'non communiqué'));
+    }
+    const base = cleaned ? 'Partenariat refusé (409) : ' + cleaned : 'Partenariat refusé (409) : effectif insuffisant.';
+    const action = discord !== null ? ' Clique sur « Synchroniser ma fiche » pour renvoyer l’effectif Discord.' : ' Vérifie puis resynchronise ta fiche.';
+    return (base + (details.length ? ' — ' + details.join(' ; ') : '') + action).slice(0, 600);
+  }
   if (info.status === 401 || info.status === 403) return 'Accès API refusé (' + info.status + ') : vérifie la clé Partenariats.';
   if (info.status === 404) return 'Fiche introuvable (404).';
   if (info.status === 0) return cleaned ? 'API Partenariats injoignable : ' + cleaned : 'API Partenariats injoignable.';
@@ -220,6 +305,8 @@ function pushProfileFields(fields: PanelFieldLike[], profile: PartnerProfileLike
   if (typeof profile.open === 'boolean') {
     fields.push({ name: 'Ouvert aux demandes', value: profile.open ? 'Oui' : 'Non', inline: true });
   }
+  const members = profileMemberCount(profile);
+  if (members !== null) fields.push({ name: 'Membres (API)', value: String(members), inline: true });
   if (typeof profile.min_members === 'number' && Number.isFinite(profile.min_members)) {
     fields.push({ name: 'Membres minimum', value: String(profile.min_members), inline: true });
   }
@@ -238,6 +325,7 @@ export function rememberPartnerProfile(guildId: string, profile: PartnerProfileL
         guild_id: profile.guild_id,
         name: profile.name,
         members: profile.members,
+        member_count: profile.member_count,
         online: profile.online,
         icon: profile.icon ?? null,
         invite: profile.invite ?? null,
@@ -320,6 +408,9 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
     }
   }
 
+  const discordMembers = positiveMemberCount(input.guildMemberCount);
+  const apiMembers = profileMemberCount(ownProfile);
+  const resyncNeeded = Boolean(configured && runtime && ownCode && !activationRequired && !ownError && !requestedCode && !invalidRequested && discordMembers !== null && (apiMembers === null || apiMembers !== discordMembers));
   const descriptionParts: string[] = [];
   if (ownCode) descriptionParts.push('Code de ce serveur : ' + ownCode);
   descriptionParts.push(baseDescription);
@@ -348,7 +439,8 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
       } else {
         fields.push({ name: 'Statut', value: server.open === false ? 'Fermé aux demandes' : 'Ouvert aux demandes', inline: true });
         fields.push({ name: 'Serveur partenaire', value: String(server.name || 'Serveur partenaire').slice(0, 100), inline: true });
-        if (typeof server.members === 'number') fields.push({ name: 'Membres', value: String(server.members), inline: true });
+        const serverMembers = memberCountValue(server.members) ?? memberCountValue(server.member_count);
+        if (serverMembers !== null) fields.push({ name: 'Membres', value: String(serverMembers), inline: true });
         if (typeof server.online === 'number') fields.push({ name: 'En ligne', value: String(server.online), inline: true });
         if (typeof server.min_members === 'number' && server.min_members > 0) fields.push({ name: 'Membres minimum', value: String(server.min_members), inline: true });
         if (typeof server.pub === 'string' && server.pub.trim()) {
@@ -357,17 +449,24 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
         }
       }
     } catch (error) {
-      fields.push({ name: 'Statut', value: describePartnerError(error), inline: true });
+      fields.push({ name: 'Statut', value: describePartnerError(error, { guildMemberCount: input.guildMemberCount }), inline: true });
     }
   } else if (runtime) {
     if (ownError) {
       fields.push({ name: 'Code', value: 'Indisponible', inline: true });
       fields.push({ name: 'Fiche', value: 'Statut réel indisponible.', inline: true });
-      fields.push({ name: 'Statut', value: describePartnerError(ownError), inline: true });
+      fields.push({ name: 'Statut', value: describePartnerError(ownError, { guildMemberCount: input.guildMemberCount }), inline: true });
     } else if (ownCode) {
       fields.push({ name: 'Code', value: ownCode, inline: true });
       fields.push({ name: 'Fiche', value: created ? 'Créée automatiquement' : 'Publiée', inline: true });
       if (ownProfile) pushProfileFields(fields, ownProfile);
+      if (!fields.some((field) => field.name === 'Membres (API)')) {
+        fields.push({ name: 'Membres (API)', value: apiMembers !== null ? String(apiMembers) : 'Non communiqué', inline: true });
+      }
+      if (discordMembers !== null) fields.push({ name: 'Effectif Discord', value: String(discordMembers), inline: true });
+      if (resyncNeeded) {
+        fields.push({ name: 'Resynchronisation', value: 'Écart entre la fiche API et Discord : utilise « Synchroniser ma fiche ».', inline: false });
+      }
       if (!fields.some((field) => field.name === 'Membres minimum')) {
         const minMembers = typeof ownProfile?.min_members === 'number' ? String(ownProfile.min_members) : '0';
         fields.push({ name: 'Membres minimum', value: minMembers, inline: true });
@@ -408,6 +507,9 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
     { id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' },
   ];
   const buttonRows: ActionRowBuilder<ButtonBuilder>[] = [buttonRow(actionButtons)];
+  if (resyncNeeded && input.memberCanManage) {
+    buttonRows.push(buttonRow([{ id: 'partenariat:resync', label: 'Synchroniser ma fiche', emoji: '🔄', style: 'primary' }]));
+  }
   if (activationRequired && configured && input.memberCanManage) {
     buttonRows.push(buttonRow([{ id: 'partenariat:activer', label: 'Activer ma fiche', emoji: '✨', style: 'primary' }]));
   }
@@ -703,9 +805,7 @@ export function parsePartnerFicheForm(raw: Record<string, unknown>): PartnerFich
 function buildPartnerActivationPayload(input: { guildId: string; guildName?: string; guildMemberCount?: number }): PartnerServerCreateInput {
   const name = String(input.guildName ?? '').trim().slice(0, 100) || 'Serveur ' + String(input.guildId).slice(-4);
   const payload: PartnerServerCreateInput = { name, open: true, min_members: 0 };
-  const members = Number(input.guildMemberCount);
-  if (Number.isFinite(members) && members >= 0) payload.members = Math.floor(members);
-  return payload;
+  return withMemberCountFields(payload, input.guildMemberCount);
 }
 
 /** Bouton « Activer ma fiche » : PUT /v1/partners/servers/{guild_id} avec nom, membres, open:true, min_members:0. */
@@ -724,7 +824,7 @@ export async function performPartnerActivation(
     if (code) output.code = code;
     return output;
   } catch (error) {
-    return { ok: false, message: describePartnerError(error) };
+    return { ok: false, message: describePartnerError(error, { guildMemberCount: input.guildMemberCount }) };
   }
 }
 
@@ -733,6 +833,7 @@ export async function performPartnerFicheUpdate(
   runtime: PartnersPanelRuntime | null,
   guildId: string,
   raw: Record<string, unknown>,
+  guildMemberCount?: number,
 ): Promise<PartnerFicheUpdateResult> {
   if (!runtime?.configured) {
     return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY pour modifier la fiche.' };
@@ -744,15 +845,109 @@ export async function performPartnerFicheUpdate(
   const parsed = parsePartnerFicheForm(raw);
   if (!parsed.ok) return { ok: false, message: parsed.message };
   try {
-    const result = await putServer.call(runtime, guildId, parsed.value);
+    const payload = withMemberCountFields(parsed.value, guildMemberCount);
+    const result = await putServer.call(runtime, guildId, payload);
     if (result && result.ok === false) return { ok: false, message: 'Mise à jour refusée par l API Partenariats.' };
     const code = normalizePartnerCodeInput(result?.code ?? result?.server?.code ?? null);
     const output: PartnerFicheUpdateResult = { ok: true, message: 'Fiche mise à jour' + (code ? ' · ' + code : '') + '.' };
     if (code) output.code = code;
     return output;
   } catch (error) {
-    return { ok: false, message: describePartnerError(error) };
+    return { ok: false, message: describePartnerError(error, { guildMemberCount }) };
   }
+}
+
+export interface PartnerResyncInput {
+  guildId: string;
+  guildName?: string;
+  guildMemberCount?: number;
+  /** Utilisé par Actualiser : ne fait aucun PUT si l'effectif API est déjà à jour. */
+  onlyIfStale?: boolean;
+}
+
+function buildPartnerResyncPayload(profile: PartnerProfileLike | null, input: PartnerResyncInput, members: number): PartnerFicheUpdate {
+  const name = String(profile?.name ?? input.guildName ?? '').trim().slice(0, 100) || 'Serveur ' + String(input.guildId).slice(-4);
+  const pub = typeof profile?.pub === 'string' ? profile.pub : null;
+  const invite = typeof profile?.invite === 'string' ? profile.invite : null;
+  const open = profile?.open !== false;
+  const min = typeof profile?.min_members === 'number' && Number.isFinite(profile.min_members) && profile.min_members >= 0 ? Math.floor(profile.min_members) : 0;
+  return withMemberCountFields({ name, pub, invite, open, min_members: min }, members);
+}
+
+/** Renvoie l'effectif Discord vers PUT en conservant tous les champs publics de la fiche. */
+export async function performPartnerResync(
+  runtime: PartnersPanelRuntime | null,
+  input: PartnerResyncInput,
+): Promise<PartnerResyncResult> {
+  if (!runtime?.configured) return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY pour resynchroniser la fiche.' };
+  const putServer = runtime.putServer;
+  if (typeof putServer !== 'function') return { ok: false, message: 'Resynchronisation de la fiche indisponible.' };
+  const members = positiveMemberCount(input.guildMemberCount);
+  if (members === null) return { ok: false, message: 'Effectif Discord indisponible : réessaie dans quelques instants.' };
+  try {
+    let existing: PartnerProfileLike | null = null;
+    let code: string | null = null;
+    try {
+      const got = await runtime.getServer(input.guildId);
+      existing = got.server ?? null;
+      code = normalizePartnerCodeInput(got.code ?? existing?.code ?? null);
+    } catch (error) {
+      const info = readApiError(error);
+      if (info.status !== 404) return { ok: false, message: describePartnerError(error, { guildMemberCount: members }) };
+      const made = await putServer.call(runtime, input.guildId, buildPartnerActivationPayload({ guildId: input.guildId, guildName: input.guildName, guildMemberCount: members }));
+      if (made && made.ok === false) return { ok: false, message: 'Resynchronisation refusée par l API Partenariats.' };
+      const madeCode = normalizePartnerCodeInput(made?.code ?? made?.server?.code ?? null);
+      const profile: PartnerProfileLike = {
+        ...(made?.server ?? {}),
+        guild_id: input.guildId,
+        name: made?.server?.name ?? input.guildName,
+        code: madeCode,
+        members,
+        member_count: members,
+      };
+      rememberPartnerProfile(input.guildId, profile);
+      const output: PartnerResyncResult = { ok: true, message: 'Fiche créée et resynchronisée : ' + membersLabel(members) + (madeCode ? ' · ' + madeCode : '') + '.', changed: true };
+      if (madeCode) output.code = madeCode;
+      return output;
+    }
+    const current = profileMemberCount(existing);
+    if (input.onlyIfStale && current === members) {
+      const output: PartnerResyncResult = { ok: true, message: 'Fiche déjà à jour : ' + membersLabel(members) + (code ? ' · ' + code : '') + '.', changed: false };
+      if (code) output.code = code;
+      return output;
+    }
+    const payload = buildPartnerResyncPayload(existing, input, members);
+    const made = await putServer.call(runtime, input.guildId, payload);
+    if (made && made.ok === false) return { ok: false, message: 'Resynchronisation refusée par l API Partenariats.' };
+    const finalCode = normalizePartnerCodeInput(made?.code ?? made?.server?.code ?? code);
+    rememberPartnerProfile(input.guildId, {
+      ...(existing ?? {}),
+      name: payload.name,
+      pub: payload.pub,
+      invite: payload.invite,
+      open: payload.open,
+      min_members: payload.min_members,
+      code: finalCode,
+      guild_id: input.guildId,
+      members,
+      member_count: members,
+    });
+    const output: PartnerResyncResult = {
+      ok: true,
+      message: 'Fiche resynchronisée : ' + membersLabel(members) + (members === 1 ? ' envoyé' : ' envoyés') + ' à l’API' + (finalCode ? ' · ' + finalCode : '') + '. Relance la demande de partenariat.', 
+      changed: true,
+    };
+    if (finalCode) output.code = finalCode;
+    return output;
+  } catch (error) {
+    return { ok: false, message: describePartnerError(error, { guildMemberCount: members }) };
+  }
+}
+
+export interface PartnerRequestResult {
+  ok: boolean;
+  message: string;
+  resync?: boolean;
 }
 
 export async function performPartnerRequest(
@@ -760,7 +955,8 @@ export async function performPartnerRequest(
   guildId: string,
   rawCode: string,
   by?: string,
-): Promise<{ ok: boolean; message: string }> {
+  guildMemberCount?: number,
+): Promise<PartnerRequestResult> {
   if (!runtime?.configured) return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY pour activer les demandes.' };
   const code = normalizePartnerCodeInput(rawCode);
   if (!code) return { ok: false, message: 'Code invalide : format VH-XXXXXX attendu.' };
@@ -768,7 +964,10 @@ export async function performPartnerRequest(
     await runtime.propose({ guild_id: guildId, code, ...(by ? { by } : {}) });
     return { ok: true, message: 'Demande de partenariat envoyée pour ' + code + '.' };
   } catch (error) {
-    return { ok: false, message: describePartnerError(error) };
+    const info = readApiError(error);
+    const result: PartnerRequestResult = { ok: false, message: describePartnerError(error, { guildMemberCount }) };
+    if (info.status === 409) result.resync = true;
+    return result;
   }
 }
 
