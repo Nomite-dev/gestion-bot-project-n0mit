@@ -13,6 +13,7 @@ import { botInviteUrl } from './invite-permissions';
 import { buildCsrfCookie, CSRF_COOKIE, CSRF_HEADER, csrfTokenValid, PanelPostRateLimiter } from './http-security';
 import { deleteMemberData, exportMemberData, parseGdprScope, type GdprStore } from './gdpr';
 import { legalPageForPath } from './legal-pages';
+import { isBotDisabledForInvalidToken, statusForStartFailure } from './boot-errors';
 
 export interface HealthPayload {
   ok: boolean;
@@ -293,13 +294,19 @@ export function startServer(opts: ServerOptions) {
   const startBot = async (id: string) => {
     const bot = await prisma.bot.findUnique({ where: { id } });
     if (!bot) throw new Error('bot inconnu');
+    if (isBotDisabledForInvalidToken(bot)) throw new Error('Jeton Discord invalide : remplace le jeton avant de relancer ce bot');
     if (!bot.tokenEncrypted) throw new Error('aucun token enregistre');
     if (!opts.encryptionKey) throw new Error('cle de chiffrement absente');
     const token = decryptSecret(bot.tokenEncrypted, opts.encryptionKey);
-    const info = await bots.start(bot.id, bot.name, token);
-    await prisma.bot.update({ where: { id: bot.id }, data: { status: 'online' } });
-    log('ok', bot.name + ' connecte (' + info.guilds + ' serveurs)');
-    return info;
+    try {
+      const info = await bots.start(bot.id, bot.name, token);
+      await prisma.bot.update({ where: { id: bot.id }, data: { status: 'online' } });
+      log('ok', bot.name + ' connecte (' + info.guilds + ' serveurs)');
+      return info;
+    } catch (err) {
+      await prisma.bot.update({ where: { id: bot.id }, data: { status: statusForStartFailure(err) } }).catch(() => {});
+      throw err;
+    }
   };
 
   return createServer(async (req, res) => {
@@ -718,7 +725,7 @@ export function startServer(opts: ServerOptions) {
           await startBot(bot.id);
           return send(res, 201, { id: bot.id, name: bot.name, status: 'online' });
         } catch (err) {
-          await prisma.bot.update({ where: { id: bot.id }, data: { status: 'error' } }).catch(() => {});
+          await prisma.bot.update({ where: { id: bot.id }, data: { status: statusForStartFailure(err) } }).catch(() => {});
           log('error', name + ' : connexion refusee (' + String(err).slice(0, 120) + ')');
           return send(res, 400, { id: bot.id, error: 'connexion Discord refusee : ' + String(err) });
         }
@@ -798,7 +805,7 @@ export function startServer(opts: ServerOptions) {
           log('ok', 'token remplace et bot relance');
           return send(res, 200, { ok: true });
         } catch (err) {
-          await prisma.bot.update({ where: { id }, data: { status: 'error' } }).catch(() => {});
+          await prisma.bot.update({ where: { id }, data: { status: statusForStartFailure(err) } }).catch(() => {});
           return send(res, 400, { error: 'connexion refusee : ' + String(err) });
         }
       }

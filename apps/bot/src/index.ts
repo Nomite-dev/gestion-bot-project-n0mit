@@ -15,7 +15,7 @@ import { createAutomationCenter, bindAutomationEvents } from './automation-cente
 import { createDiscordAutomationGateway } from './automation-discord';
 import { createVictorHugoPartnersRuntime } from './partners-vh-runtime';
 import { createConnectorRuntime, resolveConnectorRuntimeConfig } from './connector-runtime';
-import { bootFailureLog } from './boot-errors';
+import { bootFailureLog, selectBotsToResume, statusForStartFailure } from './boot-errors';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
@@ -49,14 +49,14 @@ process.on('uncaughtException', (err) => {
 async function resumeBots() {
   if (!env.BOT_ENCRYPTION_KEY) return;
   const rows = await prisma.bot.findMany({ where: { tokenEncrypted: { not: null } } });
-  for (const b of rows) {
+  for (const b of selectBotsToResume(rows)) {
     try {
       await runner.start(b.id, b.name, decryptSecret(b.tokenEncrypted!, env.BOT_ENCRYPTION_KEY));
       await prisma.bot.update({ where: { id: b.id }, data: { status: 'online' } });
       logger.info('Bot repris', { name: b.name });
     } catch (err) {
       const failure = bootFailureLog(err);
-      await prisma.bot.update({ where: { id: b.id }, data: { status: failure.invalidToken ? 'invalid_token' : 'error' } }).catch(() => {});
+      await prisma.bot.update({ where: { id: b.id }, data: { status: statusForStartFailure(err) } }).catch(() => {});
       if (failure.invalidToken) logger.warn(failure.message, { name: b.name });
       else logger.error(failure.message, { name: b.name, error: String(err) });
     }
