@@ -48,12 +48,12 @@ describe('plan de synchronisation des commandes slash', () => {
   it('place les commandes des modules en premier et dédoublonne par nom', () => {
     const plan = planSlashSync({
       moduleCommands: [payload('progression'), payload('ping')],
-      botCommands: [payload('ping'), payload('ban'), payload('kick')],
+      botCommands: [payload('ping'), payload('commande-libre-a'), payload('commande-libre-b')],
       globalLimit: 2,
       guildLimit: 2,
     });
     expect(names(plan.global)).toEqual(['progression', 'ping']);
-    expect(names(plan.perGuild)).toEqual(['ban', 'kick']);
+    expect(names(plan.perGuild)).toEqual(['commande-libre-a', 'commande-libre-b']);
     expect(plan.skipped).toEqual([]);
     expect(plan.counts).toEqual({ available: 5, unique: 4, duplicates: 1, groupedSubcommands: 0, global: 2, perGuild: 2, skipped: 0 });
   });
