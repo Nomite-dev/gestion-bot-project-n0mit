@@ -303,12 +303,15 @@ export function paginationButtons(
   const page = Math.min(Math.max(0, state.page), Math.max(0, state.pages - 1));
   const lastPage = Math.max(0, state.pages - 1);
   const target = (value: number) => Math.min(Math.max(0, value), lastPage);
+  // Discord interdit deux composants avec le meme custom_id dans un message
+  // (COMPONENT_CUSTOM_ID_DUPLICATED, code 50035). Chaque bouton recoit donc son
+  // creneau en suffixe, et le numero de page reste en 4e segment pour les routeurs.
   return [
-    { id: idForPage(0), label: options.first ?? 'Première page', emoji: '⏮️', style: 'secondary', disabled: page === 0 },
-    { id: idForPage(target(page - 1)), label: options.prev ?? 'Précédent', emoji: '◀️', style: 'secondary', disabled: !state.hasPrev },
-    { id: idForPage(page), label: options.pageLabel ? options.pageLabel(page + 1, state.pages) : 'Page ' + (page + 1) + '/' + state.pages, style: 'secondary', disabled: true },
-    { id: idForPage(target(page + 1)), label: options.next ?? 'Suivant', emoji: '▶️', style: 'secondary', disabled: !state.hasNext },
-    { id: idForPage(lastPage), label: options.last ?? 'Dernière page', emoji: '⏭️', style: 'secondary', disabled: page >= lastPage },
+    { id: idForPage(0) + ':first', label: options.first ?? 'Première page', emoji: '⏮️', style: 'secondary', disabled: page === 0 },
+    { id: idForPage(target(page - 1)) + ':prev', label: options.prev ?? 'Précédent', emoji: '◀️', style: 'secondary', disabled: !state.hasPrev },
+    { id: idForPage(page) + ':page', label: options.pageLabel ? options.pageLabel(page + 1, state.pages) : 'Page ' + (page + 1) + '/' + state.pages, style: 'secondary', disabled: true },
+    { id: idForPage(target(page + 1)) + ':next', label: options.next ?? 'Suivant', emoji: '▶️', style: 'secondary', disabled: !state.hasNext },
+    { id: idForPage(lastPage) + ':last', label: options.last ?? 'Dernière page', emoji: '⏭️', style: 'secondary', disabled: page >= lastPage },
   ];
 }
 

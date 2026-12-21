@@ -43,7 +43,7 @@ import {
   type PartnersPanelRuntime,
 } from './partners-command';
 import { ackPartnerPanelUpdate, isPartnerChannelSelectInteraction, isPartnerStringSelectInteraction } from './partners-interactions';
-import { ackHelpSelectThenEdit, isHelpSelectInteraction } from './help-interactions';
+import { routeHelpInteraction } from './help-router';
 import {
   createDiscordPartnerTransport,
   defaultPartnerChannelSettings,
@@ -1003,13 +1003,23 @@ export class BotRunner {
     });
 
     client.on(Events.InteractionCreate, async (i) => {
-      if (isHelpSelectInteraction(i) && i.guild) {
-        const guild = i.guild;
-        const member = (i.member as GuildMember | null) ?? null;
-        const choice = i.values[0] ?? '';
-        await ackHelpSelectThenEdit(i, () => self.helpPayload(bot, guild, member, choice, 0));
-        return;
-      }
+      const helpRouter = {
+        buildFor: (inter: any, category?: string, page?: number) => {
+          const guild = inter?.guild;
+          if (!guild) return Promise.resolve(null);
+          return self.helpPayload(bot, guild, (inter.member as GuildMember | null) ?? null, category, page ?? 0);
+        },
+        searchFor: async (inter: any, query: string) => {
+          const guild = inter?.guild;
+          if (!guild) return null;
+          const prefix = await prefixFor(bot.id, guild.id, '!');
+          const enabled = new Set(CATEGORIES.map((c) => c.name));
+          const out = searchHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member: (inter.member as GuildMember | null) ?? null, enabledCategories: enabled }, query);
+          return { embeds: out.embeds, components: [] };
+        },
+        onError: (step: string, error: unknown) => self.logger.warn('Interaction aide en echec', { step, error: String(error) }),
+      };
+      if (await routeHelpInteraction(helpRouter, i)) return;
       if (isPartnerChannelSelectInteraction(i) && i.guild) {
         const guild = i.guild;
         const member = (i.member as GuildMember | null) ?? null;
@@ -1270,38 +1280,6 @@ export class BotRunner {
         await i.reply({ content: '<@' + userId + '> ' + done + '.', ephemeral: true }).catch(() => {});
         return;
       }
-      if (i.isButton() && i.customId === 'aide:home' && i.guild) {
-        const guild = i.guild;
-        const member = (i.member as GuildMember | null) ?? null;
-        await ackUpdateThenEdit(i, () => self.helpPayload(bot, guild, member));
-        return;
-      }
-      if (i.isButton() && i.customId === 'aide:close') {
-        await i.message.delete().catch(async () => { await i.update({ embeds: [], components: [] }).catch(() => {}); });
-        return;
-      }
-      if (i.isButton() && i.customId === 'aide:search' && i.guild) {
-        const modal = new ModalBuilder().setCustomId('aide:search_modal').setTitle('Rechercher une commande');
-        modal.addComponents(
-          new ActionRowBuilder<TextInputBuilder>().addComponents(
-            new TextInputBuilder().setCustomId('q').setLabel('Mot cle, commande ou description').setStyle(TextInputStyle.Short).setMaxLength(60).setRequired(true),
-          ),
-        );
-        await i.showModal(modal).catch(() => {});
-        return;
-      }
-      if (i.isModalSubmit() && i.customId === 'aide:search_modal' && i.guild) {
-        const guild = i.guild;
-        const member = (i.member as GuildMember | null) ?? null;
-        const q = i.fields.getTextInputValue('q').trim();
-        await ackReplyThenEdit(i, { ephemeral: true }, async () => {
-          const prefix = await prefixFor(bot.id, guild.id, '!');
-          const enabled = new Set(CATEGORIES.map((c) => c.name));
-          const out = searchHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member, enabledCategories: enabled }, q);
-          return { embeds: out.embeds };
-        });
-        return;
-      }
       if (i.isButton() && i.customId === 'cfg:ar:toggle' && i.guild) {
         const st = await antiraidState(bot.id, i.guild.id);
         await saveAntiraid(bot.id, i.guild.id, { ...st, enabled: !st.enabled }).catch(() => {});
@@ -1548,13 +1526,6 @@ export class BotRunner {
       if (i.isButton() && i.customId === 'cfg:refresh' && i.guild) {
         const payload = await self.cfgPayload(bot, i.guild).catch(() => null);
         if (payload) await i.update(payload).catch(() => {});
-        return;
-      }
-      if (i.isButton() && i.customId.startsWith('aide:nav:') && i.guild) {
-        const guild = i.guild;
-        const member = (i.member as GuildMember | null) ?? null;
-        const [, , cat, page] = i.customId.split(':');
-        await ackUpdateThenEdit(i, () => self.helpPayload(bot, guild, member, cat, Number(page) || 0));
         return;
       }
       if (i.isButton() && i.customId.startsWith('partenariat:') && i.guild) {

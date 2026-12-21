@@ -97,7 +97,14 @@ describe('V2-25 — socle de panneaux Discord interactifs', () => {
     const page = paginate([1, 2, 3, 4, 5], 1, 2);
     expect(page).toMatchObject({ page: 1, pages: 3, items: [3, 4], total: 5, hasPrev: true, hasNext: true });
     const buttons = paginationButtons(page, (n) => 'aide:nav:Outils:' + n);
-    expect(buttons.map((b) => b.id)).toEqual(['aide:nav:Outils:0', 'aide:nav:Outils:0', 'aide:nav:Outils:1', 'aide:nav:Outils:2', 'aide:nav:Outils:2']);
+    expect(buttons.map((b) => b.id)).toEqual([
+      'aide:nav:Outils:0:first',
+      'aide:nav:Outils:0:prev',
+      'aide:nav:Outils:1:page',
+      'aide:nav:Outils:2:next',
+      'aide:nav:Outils:2:last',
+    ]);
+    expect(new Set(buttons.map((b) => b.id)).size).toBe(buttons.length);
     expect(buttons[1]!.disabled).toBe(false);
     expect(buttons[2]!.label).toBe('Page 2/3');
     expect(buttons[2]!.disabled).toBe(true);
@@ -138,8 +145,9 @@ describe('V2-25 — socle de panneaux Discord interactifs', () => {
     expect(title1).toContain('page 2/');
     expect(p0.embeds[0]!.toJSON().description).not.toBe(p1.embeds[0]!.toJSON().description);
     const ids = p0.components.flatMap((row) => (row.toJSON() as any).components.map((c: any) => c.custom_id));
-    expect(ids).toContain('aide:nav:secondaire:0');
-    expect(ids).toContain('aide:nav:secondaire:1');
+    expect(ids.some((id) => String(id).startsWith('aide:nav:secondaire:0:'))).toBe(true);
+    expect(ids.some((id) => String(id).startsWith('aide:nav:secondaire:1:'))).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
     const catMenu = p0.components.map((row) => (row.toJSON() as any).components[0]).find((c) => c?.custom_id === 'aide:cat');
     expect(catMenu.options.some((o: any) => typeof o.description === 'string' && o.description.length > 0)).toBe(true);
     const home = buildHelp(ctx);
