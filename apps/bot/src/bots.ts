@@ -3,6 +3,7 @@ import { applyConfigPreview, evaluateLicence, licenceAllows, previewConfigChange
 import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
+import { commandCardPayload } from './command-cards';
 import { discoverModules } from './discover';
 import { ModuleManager } from './manager';
 import { SettingsStore } from './settings';
@@ -998,7 +999,7 @@ export class BotRunner {
         if (isStructuredPanelCommand(cmd.name)) {
           await msg.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
         } else {
-          await msg.reply({ embeds: [toEmbed(spec, undefined, cmd.category)] });
+          await msg.reply({ embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] });
         }
       } catch (err) {
         self.logger.error('Commande en echec', { cmd: cmd.name, error: String(err) });
@@ -1767,7 +1768,7 @@ export class BotRunner {
         if (isStructuredPanelCommand(cmd.name)) {
           await i.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
         } else {
-          await i.reply({ embeds: [toEmbed(spec, undefined, cmd.category)] });
+          await i.reply({ embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] });
         }
       } catch (err) {
         self.logger.error('Commande slash en echec', { cmd: cmd.name, error: String(err) });

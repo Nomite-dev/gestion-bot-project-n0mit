@@ -160,18 +160,6 @@ export const COMMANDS: Command[] = [
     },
   },
   {
-    name: 'clean',
-    category: CAT.mod,
-    description: 'Supprime les derniers messages du salon.',
-    permission: PermissionFlagsBits.ManageMessages,
-    options: [{ name: 'nombre', description: 'Nombre de messages (1 à 100)', type: 'integer', required: true }],
-    // Avant : affichait « demande enregistrée » sans rien supprimer. On délègue à purge, qui supprime réellement.
-    run: async (ctx, t) => {
-      const purge = COMMANDS.find((c) => c.name === 'purge');
-      return purge ? purge.run(ctx, t) : { title: 'Nettoyage', description: 'Commande purge introuvable.' };
-    },
-  },
-  {
     name: 'role',
     category: CAT.mod,
     description: 'Ajoute un rôle à un membre.',
@@ -237,6 +225,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'pileouface',
+    alias: ['pile-face'],
     category: CAT.fun,
     description: 'Pile ou face.',
     run: async () => ({ title: 'Pile ou face', description: Math.random() < 0.5 ? 'Pile' : 'Face' }),
@@ -329,7 +318,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'avertir',
-    alias: ['warn'],
+    alias: ['warn', 'avertir2'],
     category: CAT.mod,
     description: 'Ajoute un avertissement à un membre.',
     permission: PermissionFlagsBits.ModerateMembers,
@@ -370,7 +359,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'slowmode',
-    alias: ['cooldown'],
+    alias: ['cooldown', 'mode-lent'],
     category: CAT.admin,
     description: 'Règle le mode lent du salon en secondes.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -449,7 +438,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'purge',
-    alias: ['clear'],
+    alias: ['clear', 'clean', 'nettoyer'],
     category: CAT.mod,
     description: 'Supprime un nombre de messages dans le salon.',
     permission: PermissionFlagsBits.ManageMessages,
@@ -464,6 +453,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'lock',
+    alias: ['verrouiller'],
     category: CAT.mod,
     description: 'Empêche les membres d’écrire dans le salon.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -476,6 +466,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'unlock',
+    alias: ['deverrouiller'],
     category: CAT.mod,
     description: 'Rouvre le salon à tous les membres.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -488,7 +479,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'avatar',
-    alias: ['pic', 'pdp', 'pp'],
+    alias: ['pic', 'pdp', 'pp', 'monavatar'],
     category: CAT.util,
     description: 'Affiche l’avatar d’un membre.',
     options: [{ name: 'membre', description: 'Membre visé', type: 'member' }],
@@ -521,7 +512,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'roles',
-    alias: ['liste-rôles'],
+    alias: ['liste-rôles', 'liste-roles'],
     category: CAT.util,
     description: 'Liste les rôles du serveur.',
     run: async (ctx) => {
@@ -620,6 +611,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'id',
+    alias: ['monid'],
     category: CAT.util,
     description: 'Donne l’identifiant d’un membre.',
     options: [{ name: 'membre', description: 'Membre visé', type: 'member' }],
@@ -630,6 +622,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'calcul',
+    alias: ['calc'],
     category: CAT.util,
     description: 'Calcule une opération simple, par exemple 12*3+4.',
     options: [{ name: 'texte', description: 'Opération à calculer', type: 'string', required: true }],
@@ -822,6 +815,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'close',
+    alias: ['ticket-fermer2'],
     category: CAT.admin,
     description: 'Ferme le ticket du salon courant.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -1089,7 +1083,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'renommer',
-    alias: ['nick', 'surnom'],
+    alias: ['nick', 'surnom', 'pseudo'],
     category: CAT.util,
     permission: PermissionFlagsBits.ManageNicknames,
     description: 'Change le surnom d’un membre.',
@@ -1112,7 +1106,7 @@ export const COMMANDS: Command[] = [
   },
   {
     name: 'temprole',
-    alias: ['roletemp', 'roletemporaire'],
+    alias: ['roletemp', 'roletemporaire', 'role-temporaire'],
     category: CAT.admin,
     permission: PermissionFlagsBits.ManageRoles,
     description: 'Donne un rôle pendant une durée limitée, retiré automatiquement.',

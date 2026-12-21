@@ -14,17 +14,17 @@ describe('plan de synchronisation des commandes slash', () => {
     expect(DISCORD_SLASH_GUILD_LIMIT).toBe(100);
   });
 
-  it('répartit les 437 commandes réelles sans perte silencieuse', () => {
+  it('répartit les 412 commandes réelles sans perte silencieuse', () => {
     const plan = planSlashSync({ moduleCommands: [], botCommands: SLASH_JSON });
-    expect(plan.counts).toEqual({ available: 437, unique: 437, duplicates: 0, global: 100, perGuild: 100, skipped: 237 });
+    expect(plan.counts).toEqual({ available: 412, unique: 412, duplicates: 0, global: 100, perGuild: 100, skipped: 212 });
     expect(plan.global).toHaveLength(100);
     expect(plan.perGuild).toHaveLength(100);
     expect(names(plan.global)).toEqual(names(SLASH_JSON).slice(0, 100));
     expect(names(plan.perGuild)).toEqual(names(SLASH_JSON).slice(100, 200));
     expect(plan.skipped.map((s) => s.name)).toEqual(names(SLASH_JSON).slice(200));
     const listed = [...names(plan.global), ...names(plan.perGuild), ...plan.skipped.map((s) => s.name)];
-    expect(listed).toHaveLength(437);
-    expect(new Set(listed).size).toBe(437);
+    expect(listed).toHaveLength(412);
+    expect(new Set(listed).size).toBe(412);
     expect(plan.skipped.every((s) => s.reason.includes('limite Discord'))).toBe(true);
   });
 
