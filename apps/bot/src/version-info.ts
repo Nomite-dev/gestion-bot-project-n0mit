@@ -48,7 +48,8 @@ export function localRecentNotes(limit = 3): ReleaseNote[] {
 
 export function githubRepoFromEnv(env: Record<string, string | undefined> = process.env): string | null {
   const repo = String(env.GITHUB_RELEASES_REPO ?? env.GITHUB_REPOSITORY ?? '').trim();
-  return /^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$/.test(repo) ? repo : null;
+  const parts = repo.split('/');
+  return parts.length === 2 && parts.every((part) => /^[A-Za-z0-9_.-]+$/.test(part)) ? repo : null;
 }
 
 function parseGithubReleases(data: unknown): ReleaseNote[] | null {
