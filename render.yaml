@@ -20,6 +20,8 @@ services:
         value: ./modules
       - key: LOG_LEVEL
         value: info
+      - key: EXTERNAL_CONNECTORS_ENABLED_BY_DEFAULT
+        value: "false"
   - type: web
     name: nomite-web
     runtime: node
