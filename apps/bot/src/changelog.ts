@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.9';
+export const VERSION = '0.3.0';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.0',
+    date: '2026-12-21',
+    titre: 'Catalogue slash allégé et suggestions enrichies',
+    points: [
+      'Catalogue slash : regroupement des commandes outils orphelines sous les parents outils-finance, outils-dates et outils-nombres, faisant repasser les commandes ignorées sous 30 sans retirer l’accès préfixe ni les alias.',
+      'Suggestions : nouveau statut « en cours », commande /suggestions commenter pour associer un commentaire et un statut à une suggestion, mise à jour de l’embed publié et garde-fou anti-farm (doublons récents et cooldown par auteur).',
+      'Tests Vitest dédiés au regroupement slash et au cycle statut/commentaire/anti-farm des suggestions.',
+    ],
+  },
   {
     version: '0.2.9',
     date: '2026-12-21',

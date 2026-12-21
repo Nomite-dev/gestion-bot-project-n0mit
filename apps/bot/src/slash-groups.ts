@@ -26,7 +26,7 @@ export interface SlashGroupingResult {
   groupedSubcommands: number;
 }
 
-/** Lots V2-57 et V2-58 : conversions, texte, gestion et outils. */
+/** Lots V2-57, V2-58 et V2-64 : conversions, texte, gestion et outils. */
 export const SLASH_COMMAND_GROUPS: readonly SlashCommandGroup[] = [
   {
     parent: 'convertir',
@@ -151,6 +151,21 @@ export const SLASH_COMMAND_GROUPS: readonly SlashCommandGroup[] = [
       'base64', 'unbase64', 'sha256', 'cesar', 'camel-case', 'snake-case', 'initiales',
       'doublons', 'acronyme', 'anagramme',
     ],
+  },
+  {
+    parent: 'outils-finance',
+    description: 'Calculs financiers simples : pourboire, partage, variation et remise.',
+    children: ['pourboire', 'partage', 'variation', 'remise'],
+  },
+  {
+    parent: 'outils-dates',
+    description: 'Outils de dates : échéance et numéro de semaine.',
+    children: ['echeance', 'semaine'],
+  },
+  {
+    parent: 'outils-nombres',
+    description: 'Calculs et conversions numériques : aléatoire, min/max, parité, bases, médiane.',
+    children: ['aleatoire', 'min', 'max', 'parite', 'bases', 'mediane', 'min-max'],
   },
 ];
 
