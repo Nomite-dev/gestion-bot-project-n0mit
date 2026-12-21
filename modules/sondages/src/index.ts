@@ -9,9 +9,10 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { EMOJIS, parseDuration, parseOptions, percentages, remaining, tally } from './poll';
-import { createPollRow, getPollRow, savePollVote } from './store';
+import { createPollRow, getPollRow, savePollVote, updatePollStatus } from './store';
 import { formatPollResults, normalizeVotes, parsePollVote, pollVoteId, voteCounts } from './participation';
 import { recoverPolls } from './runtime';
+import { checkPollVote, PollVoteCooldown, pollVoteDenyMessage } from './guard';
 
 interface Poll {
   id: string;
@@ -26,6 +27,7 @@ interface Poll {
 interface Store { polls?: Poll[] }
 
 const key = (guildId: string) => `sondages:${guildId}`;
+const voteCooldown = new PollVoteCooldown();
 
 async function load(ctx: ModuleContext, guildId: string): Promise<Poll[]> {
   const s = await ctx.getSettings<Store>(guildId);
@@ -152,11 +154,29 @@ const events = [{
     await interaction.deferReply({ ephemeral: true }).catch(() => {});
     const row = await getPollRow(parsed.pollId).catch(() => null);
     if (!row) { await interaction.editReply({ content: 'Sondage introuvable.' }).catch(() => {}); return; }
-    if (row.status === 'ended' || row.status === 'cancelled') { await interaction.editReply({ content: 'Ce sondage est terminé.' }).catch(() => {}); return; }
-    if (parsed.optionIndex >= row.options.length) { await interaction.editReply({ content: 'Option invalide.' }).catch(() => {}); return; }
     const userId = String(interaction.user?.id ?? '');
+    const now = Date.now();
+    const check = checkPollVote({
+      status: row.status,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      optionIndex: parsed.optionIndex,
+      optionCount: row.options.length,
+      userId,
+      existingVotes: row.votes ?? {},
+      lastVoteAt: voteCooldown.lastVoteAt(row.id, userId),
+      now,
+    });
+    if (!check.ok) {
+      if (check.reason === 'closed' && row.status !== 'cancelled' && row.status !== 'ended') {
+        await updatePollStatus(row.id, 'ended').catch(() => {});
+      }
+      await interaction.editReply({ content: pollVoteDenyMessage(check.reason) }).catch(() => {});
+      return;
+    }
     const votes = await savePollVote(row.id, userId, parsed.optionIndex).catch(() => null);
     if (!votes) { await interaction.editReply({ content: 'Vote non enregistré.' }).catch(() => {}); return; }
+    voteCooldown.mark(row.id, userId, now);
     const rawChannel = await ctx.client.channels.fetch(row.channelId).catch(() => null);
     if (rawChannel && rawChannel.isTextBased() && 'messages' in rawChannel) {
       const msg = await (rawChannel as any).messages.fetch(row.messageId).catch(() => null);
@@ -176,7 +196,7 @@ const events = [{
 export default defineModule({
   id: 'sondages',
   name: 'Sondages',
-  version: '1.1.0',
+  version: '1.2.0',
   defaultEnabled: true,
   permissions: ['sondages.manage'],
   commands: [create, results],
