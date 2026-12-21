@@ -29,7 +29,7 @@ describe('V2-70 — hygiène UTF-8, alias et slash stables', () => {
       expect(text.length, rel).toBeGreaterThan(20);
       expect(bad.test(text), rel).toBe(false);
     }
-    expect(readFileSync(join(process.cwd(), 'docs/v2-70-actions-lot2.md'), 'utf8')).toContain('modération');
+    expect(readFileSync(join(process.cwd(), 'docs/v2-70-actions-lot2.md'), 'utf8')).toContain('vérification');
   });
 
   it('conserve des alias uniques vers des handlers canoniques sans collision', () => {
@@ -41,6 +41,7 @@ describe('V2-70 — hygiène UTF-8, alias et slash stables', () => {
       ['renommer-role', 'renamerole'],
       ['supprimer-role', 'delrole'],
       ['demute', 'unmute'],
+      ['role-temporaire', 'temprole'],
     ];
     for (const [alias, canonical] of aliases) {
       expect(REGISTRY.has(alias), alias).toBe(false);

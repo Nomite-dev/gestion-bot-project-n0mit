@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PermissionFlagsBits } from 'discord.js';
 import { COMMANDS, type Command } from './commands';
+
+const tempRoleCalls = vi.hoisted(() => [] as any[]);
+vi.mock('./temproles', () => ({
+  addTempRole: async (botId: string, input: any) => { tempRoleCalls.push({ botId, ...input }); return 1; },
+}));
 
 function command(name: string): Command {
   const found = COMMANDS.find((item) => item.name === name);
@@ -50,7 +55,7 @@ describe('V2-70 — deuxième lot de commandes à action réelle', () => {
       ['rolecolor', PermissionFlagsBits.ManageRoles],
       ['renamerole', PermissionFlagsBits.ManageRoles],
       ['delrole', PermissionFlagsBits.ManageRoles],
-      ['role-temporaire', PermissionFlagsBits.ManageRoles],
+      ['temprole', PermissionFlagsBits.ManageRoles],
       ['banlist', PermissionFlagsBits.BanMembers],
     ];
     for (const [name, permission] of expected) expect(command(name).permission).toBe(permission);
@@ -58,6 +63,7 @@ describe('V2-70 — deuxième lot de commandes à action réelle', () => {
     expect(command('rolecolor').alias).toContain('couleur-role');
     expect(command('renamerole').alias).toContain('renommer-role');
     expect(command('delrole').alias).toContain('supprimer-role');
+    expect(command('temprole').alias).toContain('role-temporaire');
   });
 
   it('retire réellement le timeout avec unmute et refuse un membre absent', async () => {
@@ -129,16 +135,19 @@ describe('V2-70 — deuxième lot de commandes à action réelle', () => {
     expect(calls.deletes).toHaveLength(1);
   });
 
-  it('attribue le rôle temporaire avec une durée bornée à 10 080 minutes', async () => {
+  it('attribue le rôle temporaire via temprole avec une durée bornée à 525 600 minutes', async () => {
+    tempRoleCalls.length = 0;
     const { guild, role, calls } = roleFixture();
-    const fetched: string[] = [];
-    const member: any = { id: 'u2', user: { tag: 'cible#0001' }, roles: { add: async (r: any) => { calls.added.push([r]); } } };
-    guild.members.fetch = async (id: string) => { fetched.push(id); return id === 'u2' ? member : null; };
-    const out: any = await command('role-temporaire').run(baseCtx({ guild, args: ['<@u2>', '99999', 'vip'] }));
-    expect(fetched).toEqual(['u2']);
-    expect(calls.added).toEqual([[role]]);
-    expect(out.title).toBe('Role temporaire');
-    expect(out.description).toBe('VIP pour cible#0001 pendant 10080 minutes (retrait automatique a programmer).');
+    const member: any = { id: 'u2', user: { tag: 'cible#0001' }, roles: { add: async (r: any, reason?: string) => { calls.added.push([r, reason]); } } };
+    guild.members.fetch = async (id: string) => id === 'u2' ? member : null;
+    const out: any = await command('temprole').run(baseCtx({ guild }), { member, role, number: 999999, value: 'Raison test' });
+    expect(calls.added).toEqual([[role, 'Raison test']]);
+    expect(tempRoleCalls).toHaveLength(1);
+    expect(tempRoleCalls[0]).toMatchObject({ botId: 'b1', guildId: 'g1', userId: 'u2', roleId: 'r1', reason: 'Raison test' });
+    expect(typeof tempRoleCalls[0].expiresAt).toBe('number');
+    expect(out.title).toBe('Rôle temporaire attribué');
+    expect(out.description).toBe('VIP pour cible#0001.');
+    expect(out.fields[0]).toEqual({ name: 'Durée', value: '525600 minutes' });
   });
 
   it('lit la liste des bannis, plafonne à 25 lignes et gère les cas vides ou indisponibles', async () => {

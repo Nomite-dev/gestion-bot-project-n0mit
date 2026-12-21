@@ -16,10 +16,10 @@ Chaque commande est confirmée par lecture du handler et par un test Vitest déd
 | `rolecolor` | `couleur-role` | Validation hexadécimale puis `role.setColor` avec couleur normalisée | Gérer les rôles |
 | `renamerole` | `renommer-role` | `role.setName` avec nouveau nom et raison | Gérer les rôles |
 | `delrole` | `supprimer-role` | `role.delete` avec raison de suppression | Gérer les rôles |
-| `role-temporaire` | — | `member.roles.add` avec durée bornée à 10 080 minutes | Gérer les rôles |
+| `temprole` | `role-temporaire` | `member.roles.add`, puis `addTempRole` pour le retrait automatique, avec durée bornée à 525 600 minutes | Gérer les rôles |
 | `banlist` | — | `guild.bans.fetch` puis affichage plafonné à 25 lignes | Bannir des membres |
 
-Les alias `couleur-role`, `renommer-role` et `supprimer-role` ne créent pas de handler concurrent : le registre les résout vers leur commande canonique unique. Aucune nouvelle commande slash n’est ajoutée ; le plan reste à 435 disponibles, 223 uniques et 23 ignorées.
+Les alias `couleur-role`, `renommer-role`, `supprimer-role` et `role-temporaire` ne créent pas de handler concurrent : le registre les résout vers leur commande canonique unique. Aucune nouvelle commande slash n’est ajoutée ; le plan reste à 435 disponibles, 223 uniques et 23 ignorées.
 
 ## Hygiène §12 / §16
 
