@@ -7,6 +7,7 @@ import { checkCounterAlignment, countByVisibility, filterCommands, listCategorie
 import { prettySafe } from '../lib/dashboard-format';
 import { normalizeManagerModules, type ModuleHealthView } from '../lib/module-health';
 import type { ManagerAction } from '../lib/manager-admin';
+import { buildManagerExtensionsView } from '../lib/manager-extensions';
 import { describeDeployment, describeHttpError, extractConfigIssues, parseAdminMetadata, parseAuditEntries, parsePlatformEvents } from '../lib/panel-state';
 import { buildAutomationPanel, buildPilotageState } from '../lib/pilotage';
 
@@ -71,6 +72,7 @@ export default function HomePage() {
   const [extensionBotId, setExtensionBotId] = useState('');
   const [extensionsState, setExtensionsState] = useState<FetchState>({ loading: false, data: null, error: null });
   const [extensionBusy, setExtensionBusy] = useState(false);
+  const [extensionNotice, setExtensionNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -100,6 +102,7 @@ export default function HomePage() {
   const automationPanel = useMemo(() => buildAutomationPanel(automations.data), [automations.data]);
   const pilotage = useMemo(() => buildPilotageState(managerState.data), [managerState.data]);
   const deployment = useMemo(() => describeDeployment(managerHealth.data, webHealth.data), [managerHealth.data, webHealth.data]);
+  const extensionView = useMemo(() => buildManagerExtensionsView(extensionsState.data), [extensionsState.data]);
 
   const moduleRows = useMemo<ModuleRow[]>(() => {
     const breakdown = moduleBreakdown(COMMAND_CATALOG_SNAPSHOT);
@@ -144,8 +147,9 @@ export default function HomePage() {
 
   const extensionQuery = () => ({ botId: extensionBotId.trim(), guildId: adminGuild.trim() });
 
-  const loadExtensions = async () => {
+  const loadExtensions = async (keepNotice = false) => {
     const ids = extensionQuery();
+    if (!keepNotice) setExtensionNotice(null);
     if (!adminKey.trim() || !ids.botId || !ids.guildId) {
       setExtensionsState({ loading: false, data: null, error: 'Renseigne la clé admin (scope extensions.manage), le botId et le guildId.' });
       return;
@@ -171,6 +175,7 @@ export default function HomePage() {
       return;
     }
     setExtensionBusy(true);
+    setExtensionNotice(null);
     try {
       const response = await fetch('/api/manager/extensions', {
         method: 'POST',
@@ -178,8 +183,19 @@ export default function HomePage() {
         body: JSON.stringify({ ...ids, extensionId, action }),
       });
       const data: unknown = await response.json().catch(() => null);
-      if (!response.ok) setExtensionsState((prev) => ({ ...prev, error: describeHttpError(response.status, data) }));
-      await loadExtensions();
+      if (!response.ok) {
+        const message = data && typeof data === 'object' && !Array.isArray(data) && typeof (data as Record<string, unknown>).error === 'string'
+          ? String((data as Record<string, unknown>).error)
+          : '';
+        setExtensionsState((prev) => ({ ...prev, error: message ? describeHttpError(response.status, data) + ' — ' + message : describeHttpError(response.status, data) }));
+        return;
+      }
+      const result = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>).result : null;
+      const message = result && typeof result === 'object' && !Array.isArray(result) && typeof (result as Record<string, unknown>).message === 'string'
+        ? String((result as Record<string, unknown>).message)
+        : 'Action appliquée.';
+      await loadExtensions(true);
+      setExtensionNotice(message);
     } catch (err) {
       setExtensionsState((prev) => ({ ...prev, error: err instanceof Error ? err.message : 'erreur réseau' }));
     } finally { setExtensionBusy(false); }
@@ -509,7 +525,7 @@ export default function HomePage() {
 
       <section className="nm-section" aria-label="Extensions par serveur">
         <h2>Extensions par serveur</h2>
-        <p className="nm-note">État persisté par bot et serveur, essai unique de 7 jours, quotas Free/Premium stricts. L’activation, l’isolement et l’essai exigent une clé admin disposant du scope extensions.manage (owner/manager).</p>
+        <p className="nm-note">État persisté par bot et serveur, essai unique de 7 jours, quotas Free/Premium stricts. L’activation, l’isolement et l’essai exigent une clé owner/manager disposant du scope extensions.manage. Une erreur fournisseur est isolée sans interrompre le bot.</p>
         <div className="nm-admin-grid" style={{ marginBottom: 12 }}>
           <label className="nm-field">Bot (botId)
             <input value={extensionBotId} onChange={(event) => setExtensionBotId(event.target.value)} placeholder="identifiant du bot" />
@@ -519,57 +535,69 @@ export default function HomePage() {
           </label>
         </div>
         <div className="nm-actions" style={{ marginBottom: 12 }}>
-          <button type="button" disabled={extensionBusy || !adminKey.trim()} onClick={() => { void loadExtensions(); }}>{extensionBusy ? 'Traitement…' : 'Charger les extensions'}</button>
+          <button type="button" disabled={extensionBusy || !adminKey.trim()} onClick={() => { setExtensionNotice(null); void loadExtensions(); }}>{extensionBusy ? 'Traitement…' : 'Charger les extensions'}</button>
         </div>
-        {extensionsState.error && <div className="nm-badge err">{extensionsState.error}</div>}
-        {(() => {
-          const root = asRecord(extensionsState.data);
-          const state = asRecord(root?.state);
-          const quota = asRecord(state?.quota);
-          const list = Array.isArray(state?.extensions) ? state.extensions.map((item) => asRecord(item)).filter((item): item is Record<string, unknown> => Boolean(item)) : [];
-          if (!state) return <p className="nm-note">Aucun état chargé. Renseigne la clé admin, le botId et le guildId puis clique sur « Charger les extensions ».</p>;
-          return (
-            <>
-              <div className="nm-actions" style={{ marginBottom: 10 }}>
-                <span className="nm-badge">Plan {textValue(state.plan)}</span>
-                <span className="nm-badge">Quota utilisé {String(quota?.used ?? 0)}</span>
-                <span className="nm-badge">{quota?.limit == null ? 'illimité' : 'limite ' + String(quota.limit)}</span>
-                <span className="nm-badge">{quota?.premium ? 'Premium' : 'Free'}</span>
-              </div>
-              <div className="nm-table-wrap">
-                <table>
-                  <thead><tr><th>Extension</th><th>Statut</th><th>Activation</th><th>Essai</th><th>Actions owner/manager</th></tr></thead>
-                  <tbody>
-                    {list.map((entry) => {
-                      const id = textValue(entry.id, '');
-                      const active = entry.active === true;
-                      const installed = entry.installed === true;
-                      const status = textValue(entry.status);
-                      const trial = asRecord(entry.trial);
-                      const canTrial = status === 'available' && trial?.used !== true;
-                      return (
-                        <tr key={id}>
-                          <td><strong>{textValue(entry.name, id)}</strong><div className="nm-note nm-mono">{id}</div></td>
-                          <td><span className={'nm-badge ' + (active ? 'ok' : status === 'invalid' ? 'err' : 'warn')}>{status}</span>{entry.quotaExempt === true && <span className="nm-badge">hors quota</span>}</td>
-                          <td>{active ? <span className="nm-badge ok">active</span> : <span className="nm-badge warn">inactive</span>}</td>
-                          <td>{trial?.used === true ? <span className="nm-badge">{trial.active === true ? 'actif jusqu’au ' + textValue(trial.expiresAt) : 'déjà utilisé'}</span> : <span className="nm-note">disponible</span>}</td>
-                          <td>
-                            <div className="nm-actions">
-                              {installed && <button className="secondary" type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(id, active ? 'disable' : 'enable'); }}>{active ? 'Désactiver' : 'Activer'}</button>}
-                              {installed && <button className="secondary" type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(id, 'isolate'); }}>Isoler</button>}
-                              {canTrial && <button type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(id, 'trial'); }}>Essayer 7 jours</button>}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {list.length === 0 && <tr><td colSpan={5}>Aucune extension exposée.</td></tr>}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          );
-        })()}
+        {extensionsState.error && <div className="nm-badge err" role="alert">{extensionsState.error}</div>}
+        {extensionNotice && <div className="nm-badge ok" role="status">{extensionNotice}</div>}
+        {!extensionView ? (
+          <p className="nm-note">Aucun état chargé. Renseigne la clé admin, le botId et le guildId puis clique sur « Charger les extensions ».</p>
+        ) : (
+          <>
+            <div className="nm-actions" style={{ marginBottom: 10 }}>
+              <span className="nm-badge">Plan {extensionView.plan}</span>
+              <span className="nm-badge">Quota utilisé {extensionView.quota.used}</span>
+              <span className="nm-badge">{extensionView.quota.limit == null ? 'illimité' : 'limite ' + extensionView.quota.limit}</span>
+              {extensionView.quota.remaining !== null && <span className="nm-badge">restant {extensionView.quota.remaining}</span>}
+              <span className="nm-badge">{extensionView.quota.premium ? 'Premium' : 'Free'}</span>
+              <span className="nm-badge">{extensionView.totals.total} extension(s)</span>
+              <span className="nm-badge ok">{extensionView.totals.active} active(s)</span>
+              {extensionView.totals.trialsActive > 0 && <span className="nm-badge warn">{extensionView.totals.trialsActive} essai(s) actif(s)</span>}
+              {extensionView.totals.providerErrors > 0 && <span className="nm-badge err">{extensionView.totals.providerErrors} erreur(s) fournisseur</span>}
+            </div>
+            <div className="nm-table-wrap">
+              <table>
+                <thead><tr><th>Extension</th><th>Statut</th><th>Activation</th><th>Essai</th><th>Santé / isolation</th><th>Actions owner/manager</th></tr></thead>
+                <tbody>
+                  {extensionView.extensions.map((entry) => (
+                    <tr key={entry.id}>
+                      <td>
+                        <strong>{entry.name}</strong>
+                        <div className="nm-note nm-mono">{entry.id}</div>
+                        {entry.description && <div className="nm-note">{entry.description}</div>}
+                        <div className="nm-actions">
+                          {entry.free && <span className="nm-badge">gratuite</span>}
+                          {entry.quotaExempt && <span className="nm-badge">hors quota</span>}
+                        </div>
+                      </td>
+                      <td><span className={'nm-badge ' + entry.tone}>{entry.statusLabel}</span></td>
+                      <td>{entry.active ? <span className="nm-badge ok">active</span> : <span className="nm-badge warn">inactive</span>}</td>
+                      <td>
+                        {entry.trial.active ? <span className="nm-badge ok">actif jusqu’au {entry.trial.expiresAt ?? '—'}</span>
+                          : entry.trial.used ? <span className="nm-badge">déjà utilisé</span>
+                          : entry.trialBlockedByQuota ? <span className="nm-badge warn">quota atteint</span>
+                          : <span className="nm-note">disponible</span>}
+                      </td>
+                      <td>
+                        <span className={'nm-badge ' + (entry.providerError ? entry.health.isolated ? 'err' : 'warn' : entry.health.status === 'healthy' ? 'ok' : '')}>{entry.health.label}</span>
+                        {entry.providerError && entry.health.isolated && <span className="nm-badge err">isolée</span>}
+                        {(entry.health.totalCalls > 0 || entry.health.failures > 0) && <div className="nm-note">appels {entry.health.totalCalls} · échecs {entry.health.failures} · cumul {entry.health.totalFailures}</div>}
+                        {entry.health.lastError && <div className="nm-note" title={entry.health.lastError}>{entry.health.lastError.slice(0, 140)}</div>}
+                      </td>
+                      <td>
+                        <div className="nm-actions">
+                          {entry.installed && <button className="secondary" type="button" disabled={extensionBusy || !entry.canToggle} onClick={() => { void runExtensionAction(entry.id, entry.active ? 'disable' : 'enable'); }}>{entry.active ? 'Désactiver' : entry.health.status === 'disabled' ? 'Réactiver' : 'Activer'}</button>}
+                          {entry.installed && <button className="secondary" type="button" disabled={extensionBusy || !entry.canIsolate} onClick={() => { void runExtensionAction(entry.id, 'isolate'); }}>{entry.providerError && entry.health.isolated ? 'Isolée' : 'Isoler'}</button>}
+                          {entry.canTrial && <button type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(entry.id, 'trial'); }}>Essayer 7 jours</button>}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {extensionView.extensions.length === 0 && <tr><td colSpan={6}>Aucune extension exposée.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
 
       <section className="nm-section" aria-label="Administration protégée">

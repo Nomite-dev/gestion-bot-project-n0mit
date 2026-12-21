@@ -79,4 +79,32 @@ describe('V2-50 — panneau web des extensions et permissions owner/manager', ()
       expect.objectContaining({ method: 'POST' }),
     );
   });
+
+  it('proxifie l’isolement, propage un refus 409 avec message et masque les secrets', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, message: 'Veille des statuts isolée sans interrompre le bot.' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, code: 'already_tried', message: 'Essai déjà utilisé — vhp_SECRETVALEURTEST' }), { status: 409, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const route = await import('./route');
+    const base = 'http://localhost:3000/api/manager/extensions';
+    const isolate = await route.POST(jsonRequest(base, 'POST', { botId: 'bot-1', guildId: '123456789012345678', extensionId: 'veille-statuts', action: 'isolate', reason: 'erreur fournisseur répétée' }, { authorization: 'Bearer ' + ADMIN_KEY }));
+    expect(isolate.status).toBe(200);
+    expect(await isolate.json()).toMatchObject({ ok: true, result: { ok: true, message: 'Veille des statuts isolée sans interrompre le bot.' }, audit: { action: 'extension.isolate' } });
+    const refused = await route.POST(jsonRequest(base, 'POST', { botId: 'bot-1', guildId: '123456789012345678', extensionId: 'veille-statuts', action: 'trial' }, { authorization: 'Bearer ' + ADMIN_KEY }));
+    expect(refused.status).toBe(409);
+    const text = await refused.text();
+    expect(text).toContain('already_tried');
+    expect(text).toContain('Essai déjà utilisé');
+    expect(text).not.toContain('vhp_SECRETVALEURTEST');
+    expect(text).toContain('vhp_••••••••');
+  });
+
+  it('répond 503 si la configuration du client manager est incomplète', async () => {
+    delete process.env.MANAGER_API_KEY;
+    vi.resetModules();
+    const route = await import('./route');
+    const response = await route.GET(new Request('http://localhost:3000/api/manager/extensions?botId=bot-1&guildId=123456789012345678', { headers: { authorization: 'Bearer ' + ADMIN_KEY } }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ ok: false, error: 'panel_non_configure' });
+  });
 });

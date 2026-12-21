@@ -12,8 +12,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function upstreamError(status: number, body: unknown): string {
-  const message = isRecord(body) && typeof body.error === 'string' && body.error.trim() ? body.error.trim() : '';
-  return message ? 'HTTP ' + status + ' — ' + message : 'HTTP ' + status;
+  const text = isRecord(body)
+    ? (typeof body.error === 'string' && body.error.trim() ? body.error.trim() : typeof body.message === 'string' && body.message.trim() ? body.message.trim() : '')
+    : '';
+  return text ? 'HTTP ' + status + ' — ' + text : 'HTTP ' + status;
 }
 
 /** Appelle l'API extensions du bot côté serveur avec le jeton manager, jamais exposé au navigateur. */

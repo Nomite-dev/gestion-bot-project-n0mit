@@ -20,3 +20,21 @@ services:
         value: ./modules
       - key: LOG_LEVEL
         value: info
+  - type: web
+    name: nomite-web
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install && npm run build --workspace @nomite/web
+    startCommand: npm run start --workspace @nomite/web
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: MANAGER_URL
+        value: https://nomite-bot-aeus.onrender.com
+      - key: MANAGER_API_KEY
+        sync: false
+      - key: MANAGER_ADMIN_KEYS_JSON
+        sync: false
