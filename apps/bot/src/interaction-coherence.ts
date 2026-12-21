@@ -88,7 +88,7 @@ export function interactionKindOfType(type: unknown): InteractionKind | null {
   return null;
 }
 
-export function auditInteractionPayload(rows: Array<ActionRowBuilder<any>>, modalIds: string[] = []): CoherenceReport {
+export function auditInteractionPayload(rows: Array<ActionRowBuilder<any>> = [], modalIds: string[] = []): CoherenceReport {
   const seen = new Set<string>();
   const duplicates = new Set<string>();
   const unhandled: CoherenceReport['unhandled'] = [];

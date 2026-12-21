@@ -95,10 +95,10 @@ describe('V2-40 — audit intégral des interactions', () => {
     payloads.push((await buildPartnersLinksPanel(runtime, GUILD)) as any);
     const ids: string[] = [];
     for (const payload of payloads) {
-      const report = auditInteractionPayload(payload.components);
+      const report = auditInteractionPayload(payload.components ?? []);
       expect(report.duplicates).toEqual([]);
       expect(report.unhandled).toEqual([]);
-      ids.push(...customIdsOf(payload.components));
+      ids.push(...customIdsOf(payload.components ?? []));
     }
     expect(ids).not.toContain('partenariat:action');
     expect(ids).not.toContain('cfg:refresh');
