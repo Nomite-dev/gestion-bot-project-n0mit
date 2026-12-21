@@ -312,8 +312,8 @@ async function sanction(ctx: Ctx, type: string, reason: string) {
   const m = await targetMember(ctx);
   const g = guild(ctx);
   if (!m || !g) return { title: 'Membre introuvable', description: 'Mentionne un membre ou colle son identifiant.' } as EmbedSpec;
-  await prisma.sanction.create({ data: { botId: ctx.botId, guildId: g.id, userId: m.id, moderatorId: ctx.member?.id ?? 'inconnu', type, reason } }).catch(() => {});
-  return { title: 'Sanction enregistree', description: type + ' pour ' + m.user.tag + (reason ? ' : ' + reason : '') } as EmbedSpec;
+  const row = await prisma.sanction.create({ data: { botId: ctx.botId, guildId: g.id, userId: m.id, moderatorId: ctx.member?.id ?? 'inconnu', type, reason } }).catch(() => null);
+  return { title: 'Sanction enregistree', description: type + ' pour ' + m.user.tag + (reason ? ' : ' + reason : '') + (row && (row as any).caseNumber ? ' · cas #' + (row as any).caseNumber : '') } as EmbedSpec;
 }
 add('avertir2', MO, 'Avertit un membre et l enregistre au dossier.', async (ctx) => {
   const m = await targetMember(ctx);
@@ -326,14 +326,14 @@ add('dossier', MO, 'Affiche le dossier de sanctions d un membre.', async (ctx) =
   const m = await targetMember(ctx); if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre.' };
   const rows = await prisma.sanction.findMany({ where: { botId: ctx.botId, guildId: guild(ctx).id, userId: m.id }, orderBy: { createdAt: 'desc' }, take: 20 }).catch(() => []);
   if (!rows.length) return { title: 'Dossier de ' + m.user.tag, description: 'Aucune sanction enregistree.' };
-  return { title: 'Dossier de ' + m.user.tag, description: rows.map((r) => new Date(r.createdAt).toLocaleDateString('fr-FR') + ' - ' + r.type + (r.reason ? ' : ' + r.reason : '')).join('\n') };
+  return { title: 'Dossier de ' + m.user.tag, description: rows.map((r) => '#' + ((r as any).caseNumber ?? '?') + ' - ' + new Date(r.createdAt).toLocaleDateString('fr-FR') + ' - ' + r.type + (r.reason ? ' : ' + r.reason : '')).join('\n') };
 });
 add('sanctions-recentes', MO, 'Dernieres sanctions du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const rows = await prisma.sanction.findMany({ where: { botId: ctx.botId, guildId: g.id }, orderBy: { createdAt: 'desc' }, take: 15 }).catch(() => []);
   const fields = [{ name: 'Total', value: String(rows.length), inline: true }];
   rows.forEach((r, i) => {
-    fields.push({ name: 'Sanction ' + (i + 1), value: r.type + ' · <@' + r.userId + '>' + (r.reason ? '\n' + r.reason : ''), inline: false });
+    fields.push({ name: 'Cas #' + ((r as any).caseNumber ?? '?'), value: r.type + ' · <@' + r.userId + '>' + (r.reason ? '\n' + r.reason : ''), inline: false });
   });
   return {
     title: 'Sanctions récentes',
@@ -1198,7 +1198,7 @@ add('partage', 'Outils', 'Partage une somme entre plusieurs personnes.', async (
 add('variation', 'Outils', 'Calcule une hausse ou une baisse en pourcentage.', async (ctx) => { const a=num(ctx,0),b=num(ctx,1); if(!isFinite(a)||!isFinite(b)||a===0) return {title:'Variation',description:'Valeur de départ puis valeur finale : variation 80 100.'}; const v=(b-a)/a*100; return {title:'Variation',description:(v>=0?'Hausse de ':'Baisse de ')+Math.abs(v).toFixed(2)+' %.'}; });
 add('echeance', 'Outils', 'Ajoute des jours à une date.', async (ctx) => { const d=new Date((ctx.args[0]||'')+'T12:00:00'),n=num(ctx,1); if(isNaN(d.getTime())||!isFinite(n)) return {title:'Échéance',description:'Une date et un nombre de jours : echeance 2026-12-19 30.'}; d.setDate(d.getDate()+n); return {title:'Échéance',description:d.toISOString().slice(0,10)}; });
 add('semaine', 'Outils', 'Donne le jour et le numéro de semaine d une date.', async (ctx) => { const d=new Date((ctx.args[0]||'')+'T12:00:00'); if(isNaN(d.getTime())) return {title:'Semaine',description:'Une date au format 2026-12-19.'}; const j=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][d.getDay()]; const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); t.setUTCDate(t.getUTCDate()+4-(t.getUTCDay()||7)); const s=Math.ceil(((t.getTime()-Date.UTC(t.getUTCFullYear(),0,1))/86400000+1)/7); return {title:'Semaine',description:j+' '+d.toLocaleDateString('fr-FR')+', semaine '+s+'.'}; });
-add('dernieres-sanctions', 'Moderation', 'Affiche les dernières sanctions du serveur.', async (ctx) => { const r=await prisma.sanction.findMany({where:{guildId:guild(ctx).id},orderBy:{createdAt:'desc'},take:8}).catch(()=>[]); return {title:'Dernières sanctions',description:r.length?r.map((s)=>'<@'+s.userId+'> · '+s.type+' · '+s.createdAt.toLocaleDateString('fr-FR')+(s.reason?' · '+s.reason:'')).join('\n'):'Aucune sanction enregistrée.'}; });
+add('dernieres-sanctions', 'Moderation', 'Affiche les dernières sanctions du serveur.', async (ctx) => { const r=await prisma.sanction.findMany({where:{guildId:guild(ctx).id},orderBy:{createdAt:'desc'},take:8}).catch(()=>[]); return {title:'Dernières sanctions',description:r.length?r.map((s)=>'#'+((s as any).caseNumber ?? '?')+' · <@'+s.userId+'> · '+s.type+' · '+s.createdAt.toLocaleDateString('fr-FR')+(s.reason?' · '+s.reason:'')).join('\n'):'Aucune sanction enregistrée.'}; });
 add('ma-fiche', 'Membres', 'Résume ton activité enregistrée sur ce serveur.', async (ctx) => { const s=await prisma.sanction.count({where:{guildId:guild(ctx).id,userId:(ctx.member as any).id}}).catch(()=>0); const t=await prisma.ticket.count({where:{guildId:guild(ctx).id,userId:(ctx.member as any).id}}).catch(()=>0); return {title:'Ta fiche',description:'Sanctions : '+s+'\nTickets ouverts : '+t+'\nCompte créé : '+((ctx.member as any).joinedAt?(ctx.member as any).joinedAt.toLocaleDateString('fr-FR'):'inconnu')}; });
 
 // Economie : solde, quotidien, transferts, boutique. Stockage en base, sans migration.

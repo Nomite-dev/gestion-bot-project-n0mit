@@ -20,9 +20,15 @@ export const sanctionDtoSchema = z.object({
   expiresAt: z.coerce.date().nullable().optional(),
   revokedAt: z.coerce.date().nullable().optional(),
   lastError: z.string().nullable().optional(),
+  caseNumber: z.number().int().positive().nullable().optional(),
   createdAt: z.coerce.date(),
 });
 export type SanctionDto = z.infer<typeof sanctionDtoSchema>;
+
+/** Référence lisible et stable d'un dossier de modération. */
+export function formatCaseNumber(caseNumber: number | null | undefined): string {
+  return typeof caseNumber === 'number' && caseNumber > 0 ? '#' + caseNumber : '#?';
+}
 
 export const sanctionNoteSchema = z.object({
   id: z.string().min(1),
@@ -140,7 +146,8 @@ export async function revokeSanction(id: string): Promise<boolean> {
 
 export async function expireDueSanctions(botId?: string, now: number = Date.now()): Promise<number> {
   try {
-    const where: Record<string, unknown> = { status: { in: ['PENDING', 'APPLIED', 'UNKNOWN'] }, expiresAt: { lt: new Date(now) } };
+    // Les bannissements temporaires sont levés Discord avant d'être marqués EXPIRED.
+    const where: Record<string, unknown> = { status: { in: ['PENDING', 'APPLIED', 'UNKNOWN'] }, expiresAt: { lt: new Date(now) }, type: { not: 'ban' } };
     if (botId) where.botId = botId;
     const r = await prisma.sanction.updateMany({ where: where as never, data: { status: 'EXPIRED' } });
     return r.count;

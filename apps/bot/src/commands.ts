@@ -284,16 +284,27 @@ export const COMMANDS: Command[] = [
     options: [
       { name: 'membre', description: 'Membre à bannir', type: 'member', required: true },
       { name: 'raison', description: 'Raison du bannissement', type: 'string' },
+      { name: 'duree', description: 'Durée en minutes pour un bannissement temporaire', type: 'integer' },
     ],
     run: async (ctx, target) => {
       if (!target?.member) return { title: 'Membre introuvable', description: 'Mentionne le membre à bannir.' };
       if (!target.member.bannable) return { title: 'Impossible', description: 'Ce membre a un rôle supérieur au mien.' };
-      const reason = target.value || 'aucune raison';
+      const rawDuration = typeof target.number === 'number' ? target.number : Number(ctx.args[1]);
+      const minutes = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.min(Math.floor(rawDuration), 525600) : 0;
+      let reason = String(target.value || '').trim();
+      if (!reason) reason = (minutes ? ctx.args.slice(2) : ctx.args.slice(1)).join(' ').trim();
+      if (minutes && reason.startsWith(String(rawDuration) + ' ')) reason = reason.slice(String(rawDuration).length).trim();
+      if (!reason) reason = 'aucune raison';
       await target.member.ban({ reason });
-      if (ctx.guild) {
-        await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, userId: target.member.id, moderatorId: ctx.member?.id ?? 'inconnu', type: 'ban', reason } }).catch(() => {});
-      }
-      return { title: 'Membre banni', description: target.member.user.tag + ' - ' + reason };
+      const expiresAt = minutes ? new Date(Date.now() + minutes * 60000) : null;
+      const row = ctx.guild
+        ? await prisma.sanction.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, userId: target.member.id, moderatorId: ctx.member?.id ?? 'inconnu', type: 'ban', reason, expiresAt } }).catch(() => null)
+        : null;
+      const fields = [
+        ...(minutes ? [{ name: 'Durée', value: minutes + ' minutes', inline: true }] : []),
+        ...(row && (row as any).caseNumber ? [{ name: 'Cas', value: '#' + (row as any).caseNumber, inline: true }] : []),
+      ];
+      return { title: minutes ? 'Membre banni temporairement' : 'Membre banni', description: target.member.user.tag + ' - ' + reason, ...(fields.length ? { fields } : {}) };
     },
   },
   {
@@ -369,7 +380,7 @@ export const COMMANDS: Command[] = [
       const fields = [{ name: 'Total', value: String(rows.length), inline: true }];
       rows.forEach((r, i) => {
         const reason = r.reason ? '\n' + r.reason : '';
-        fields.push({ name: 'Sanction ' + (i + 1), value: r.type + ' · ' + r.createdAt.toLocaleDateString('fr-FR') + reason, inline: false });
+        fields.push({ name: 'Cas #' + ((r as any).caseNumber ?? '?'), value: r.type + ' · ' + r.createdAt.toLocaleDateString('fr-FR') + reason, inline: false });
       });
       return {
         title: 'Historique de ' + target.member.user.tag,

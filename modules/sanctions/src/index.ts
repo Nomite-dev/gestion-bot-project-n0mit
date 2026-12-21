@@ -29,7 +29,9 @@ import {
   type Step,
   type StepPermission,
 } from './ladder';
-import { beginSanction, completeSanction, escalationIdempotencyKey, expireDueSanctions, failSanction, revokeSanction } from './casier';
+import { beginSanction, completeSanction, escalationIdempotencyKey, failSanction, formatCaseNumber, revokeSanction } from './casier';
+import { reconcileExpiredSanctions } from './expiry';
+import { listOpenAppeals, normalizeCaseNumber, openAppeal, reviewAppeal } from './appeals';
 
 /**
  * Sanctions automatiques par paliers : quand un membre atteint un certain nombre d'avertissements,
@@ -51,6 +53,7 @@ const settingsSchema = z.object({
 type Settings = z.infer<typeof settingsSchema>;
 
 const contexts = new Map<string, ModuleContext>();
+const expiryTimers = new Map<string, ReturnType<typeof setInterval>>();
 let listening = false;
 
 interface SanctionRow {
@@ -232,8 +235,7 @@ const permissionError = (interaction: ChatInputCommandInteraction, what: string,
 const dossiers = {
   data: new SlashCommandBuilder()
     .setName('dossiers')
-    .setDescription("Historique des sanctions d'un membre")
-    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .setDescription("Historique des sanctions d'un membre et recours")
     .setDMPermission(false)
     .addSubcommand((s) =>
       s
@@ -245,18 +247,107 @@ const dossiers = {
       s
         .setName('retirer')
         .setDescription('Supprime une sanction du dossier (erreur de modération, pardon...)')
-        .addStringOption((o) => o.setName('identifiant').setDescription("Identifiant à 6 caractères affiché dans le dossier").setRequired(true)),
+        .addStringOption((o) => o.setName('identifiant').setDescription("Numéro de cas (#12) ou identifiant à 6 caractères").setRequired(true)),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('recours')
+        .setDescription('Ouvre un recours lié à ton numéro de cas')
+        .addIntegerOption((o) => o.setName('numero').setDescription('Numéro du cas affiché dans ton dossier').setMinValue(1).setRequired(true))
+        .addStringOption((o) => o.setName('motif').setDescription('Explique pourquoi tu contestes cette sanction').setRequired(true)),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('recours-liste')
+        .setDescription('Liste les recours ouverts du serveur'),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('recours-traiter')
+        .setDescription('Accepte ou refuse le recours ouvert d’un cas')
+        .addIntegerOption((o) => o.setName('numero').setDescription('Numéro de cas').setMinValue(1).setRequired(true))
+        .addStringOption((o) => o.setName('decision').setDescription('Décision du staff').setRequired(true).addChoices({ name: 'Accepter', value: 'accepte' }, { name: 'Refuser', value: 'refuse' }))
+        .addStringOption((o) => o.setName('note').setDescription('Note interne facultative')),
     ),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
     const guild = interaction.guild;
     const locale = guild ? await guildLocale(ctx, guild.id) : 'fr';
-    if (!guild || !interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) {
-      await permissionError(interaction, PERMISSION_LABEL.ModerateMembers, locale);
+    if (!guild) {
+      await interaction.reply({ content: translate(locale, 'sanctions.permission.missing', { permission: PERMISSION_LABEL.ModerateMembers }), ephemeral: true });
       return;
     }
     const sub = interaction.options.getSubcommand();
-    await expireDueSanctions(ctx.botId).catch(() => {});
+    const isStaff = Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers));
+
+    if (sub === 'recours') {
+      const numero = normalizeCaseNumber(interaction.options.getInteger('numero', true));
+      const motif = interaction.options.getString('motif', true) ?? '';
+      const opened = await openAppeal({ botId: ctx.botId, guildId: guild.id, caseNumber: numero, userId: interaction.user.id, reason: motif });
+      if (!opened.ok) {
+        const messages: Record<string, string> = {
+          invalid_case: 'Numéro de cas ou motif invalide.',
+          not_found: 'Aucun cas ' + formatCaseNumber(numero) + ' trouvé sur ce serveur.',
+          not_owner: 'Tu ne peux ouvrir un recours que pour un cas qui te concerne.',
+          already_open: 'Un recours est déjà ouvert pour ce cas.',
+          storage_error: 'Recours momentanément impossible. Réessaie plus tard.',
+        };
+        await interaction.reply({ content: messages[opened.code] ?? 'Recours impossible.', ephemeral: true });
+        return;
+      }
+      await prisma.auditLog
+        .create({ data: { actorId: interaction.user.id, action: 'sanctions.recours.ouvrir', target: guild.id, details: { appealId: opened.appeal.id, caseNumber: opened.appeal.caseNumber, sanctionId: opened.appeal.sanctionId } as never } })
+        .catch((err) => ctx.logger.warn('Recours non inscrit au journal d’audit', { guildId: guild.id, caseNumber: opened.appeal.caseNumber, error: String(err) }));
+      await interaction.reply({ content: 'Recours ouvert pour le cas ' + formatCaseNumber(opened.appeal.caseNumber) + '. Le staff peut maintenant l’examiner.', ephemeral: true });
+      return;
+    }
+
+    if (!isStaff) {
+      await permissionError(interaction, PERMISSION_LABEL.ModerateMembers, locale);
+      return;
+    }
+    await reconcileExpiredSanctions({ prisma: prisma as any, client: ctx.client as any, botId: ctx.botId, logger: ctx.logger }).catch(() => null);
+
+    if (sub === 'recours-liste') {
+      const appeals = await listOpenAppeals({ botId: ctx.botId, guildId: guild.id, take: 20 });
+      if (!appeals.length) {
+        await interaction.reply({ content: 'Aucun recours ouvert.', ephemeral: true });
+        return;
+      }
+      const lines = appeals.map((a) => formatCaseNumber(a.caseNumber) + ' · <@' + a.userId + '> · <t:' + Math.floor(a.createdAt.getTime() / 1000) + ':d>' + (a.reason ? ' · ' + a.reason.slice(0, 120) : ''));
+      const embed = new EmbedBuilder()
+        .setColor(uxColor('info'))
+        .setTitle(uxTitle('info', 'Recours ouverts'))
+        .setDescription(lines.join('\n').slice(0, 4000))
+        .setFooter({ text: '20 recours maximum' });
+      await interaction.reply({ embeds: [embed], ephemeral: true });
+      return;
+    }
+
+    if (sub === 'recours-traiter') {
+      const numero = normalizeCaseNumber(interaction.options.getInteger('numero', true));
+      const decisionRaw = interaction.options.getString('decision', true);
+      const decision = decisionRaw === 'accepte' ? 'ACCEPTED' : 'REFUSED';
+      const reviewed = await reviewAppeal({ botId: ctx.botId, guildId: guild.id, caseNumber: numero, reviewerId: interaction.user.id, decision, note: interaction.options.getString('note') ?? '' });
+      if (!reviewed.ok) {
+        const messages: Record<string, string> = {
+          invalid_case: 'Numéro de cas invalide.',
+          not_found: 'Aucun recours ouvert pour le cas ' + formatCaseNumber(numero) + '.',
+          invalid_transition: 'Ce recours ne peut plus être traité.',
+          storage_error: 'Traitement du recours momentanément impossible.',
+        };
+        await interaction.reply({ content: messages[reviewed.code] ?? 'Traitement impossible.', ephemeral: true });
+        return;
+      }
+      if (decision === 'ACCEPTED' && reviewed.sanction.type === 'ban' && reviewed.sanction.userId) {
+        await guild.bans.remove(reviewed.sanction.userId, 'Recours accepté').catch(() => null);
+      }
+      await prisma.auditLog
+        .create({ data: { actorId: interaction.user.id, action: 'sanctions.recours.traiter', target: guild.id, details: { appealId: reviewed.appeal.id, caseNumber: reviewed.appeal.caseNumber, decision } as never } })
+        .catch((err) => ctx.logger.warn('Décision de recours non inscrite au journal d’audit', { guildId: guild.id, caseNumber: reviewed.appeal.caseNumber, error: String(err) }));
+      await interaction.reply({ content: 'Recours ' + formatCaseNumber(reviewed.appeal.caseNumber) + ' ' + (decision === 'ACCEPTED' ? 'accepté : sanction révoquée.' : 'refusé.'), ephemeral: true });
+      return;
+    }
 
     if (sub === 'voir') {
       const user = interaction.options.getUser('membre', true);
@@ -269,22 +360,24 @@ const dossiers = {
         await interaction.reply({ content: translate(locale, 'sanctions.record.empty', { user: '<@' + user.id + '>' }), ephemeral: true });
         return;
       }
-      const summary = groups.map((g) => `${g.type} : ${g._count._all}`).join(' · ');
+      const summary = groups.map((g) => g.type + ' : ' + g._count._all).join(' · ');
       const lines = rows.map(
-        (r) => `\`${shortId(r.id)}\` · ${r.type}${r.status !== 'APPLIED' ? ` (${r.status.toLowerCase()})` : ''} · <t:${Math.floor(r.createdAt.getTime() / 1000)}:d> · <@${r.moderatorId}>` + (r.reason ? ` · ${r.reason.slice(0, 80)}` : ''),
+        (r) => formatCaseNumber((r as any).caseNumber) + ' / ' + shortId(r.id) + ' · ' + r.type + (r.status !== 'APPLIED' ? ' (' + r.status.toLowerCase() + ')' : '') + ' · <t:' + Math.floor(r.createdAt.getTime() / 1000) + ':d> · <@' + r.moderatorId + '>' + (r.reason ? ' · ' + r.reason.slice(0, 80) : ''),
       );
       const embed = new EmbedBuilder()
         .setColor(uxColor('info'))
         .setTitle(uxTitle('info', translate(locale, 'sanctions.record.title', { user: user.username })))
-        .setDescription(`${summary}\n\n${lines.join('\n')}`.slice(0, 4000))
+        .setDescription((summary + '\n\n' + lines.join('\n')).slice(0, 4000))
         .setFooter({ text: rows.length === 15 ? '15 dernières sanctions affichées' : 'Dossier complet' });
       await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
     }
 
     const wanted = interaction.options.getString('identifiant', true);
-    const candidates = await prisma.sanction.findMany({ where: { botId: ctx.botId, guildId: guild.id }, orderBy: { createdAt: 'desc' }, take: 500, select: { id: true, userId: true, type: true } });
-    const hit = findByShortId(candidates, wanted);
+    const numeric = normalizeCaseNumber(wanted);
+    const hit = numeric
+      ? await prisma.sanction.findFirst({ where: { botId: ctx.botId, guildId: guild.id, caseNumber: numeric }, select: { id: true, userId: true, type: true } })
+      : findByShortId(await prisma.sanction.findMany({ where: { botId: ctx.botId, guildId: guild.id }, orderBy: { createdAt: 'desc' }, take: 500, select: { id: true, userId: true, type: true } }), wanted);
     if (!hit) {
       await interaction.reply({ content: translate(locale, 'sanctions.record.not_found'), ephemeral: true });
       return;
@@ -416,7 +509,15 @@ export default defineModule({
   setup(ctx) {
     // Un seul écouteur pour tout le processus ; chaque bot (re)dépose son contexte à son démarrage.
     contexts.set(ctx.botId, ctx);
-    void expireDueSanctions(ctx.botId).catch(() => {});
+    const runExpiry = () => reconcileExpiredSanctions({ prisma: prisma as any, client: ctx.client as any, botId: ctx.botId, logger: ctx.logger }).catch((err) => {
+      ctx.logger.warn('Rattrapage des expirations impossible', { error: String(err) });
+    });
+    void runExpiry();
+    const previousTimer = expiryTimers.get(ctx.botId);
+    if (previousTimer) clearInterval(previousTimer);
+    const timer = setInterval(() => { void runExpiry(); }, 60000);
+    if (typeof timer.unref === 'function') timer.unref();
+    expiryTimers.set(ctx.botId, timer);
     if (listening) return;
     listening = true;
     sanctionEvents.on('created', (row: SanctionRow) => {

@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.5';
+export const VERSION = '0.2.6';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.6',
+    date: '2026-12-21',
+    titre: 'Cas de modération numérotés, expirations rattrapées et socle de recours',
+    points: [
+      'Numérotation de cas par serveur (#1, #2…) avec compteur atomique, reprise des sanctions existantes et affichage dans les dossiers.',
+      'Bannissements temporaires persistés et rattrapage au démarrage des expirations de bans et de rôles temporaires, avec conservation des entrées différées.',
+      'Socle de recours rattaché au numéro de cas : ouverture par le membre, liste et décision staff avec révocation de la sanction acceptée.',
+      'Tests manquants ping et reglement avec faux contexte et faux stockage, plus non-régression UTF-8.',
+    ],
+  },
   {
     version: '0.2.5',
     date: '2026-12-21',
