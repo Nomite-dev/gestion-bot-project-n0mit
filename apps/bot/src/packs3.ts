@@ -1121,13 +1121,40 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
     }
     case 'diagnostic-serveur': {
       const cfg = await cfgOf(ctx); const me: any = g.members?.me; const checks: string[] = [];
-      checks.push((me?.permissions?.has?.(PermissionFlagsBits.ManageRoles) ? '✅' : '❌') + ' Gérer les rôles');
-      checks.push((me?.permissions?.has?.(PermissionFlagsBits.ManageMessages) ? '✅' : '❌') + ' Gérer les messages');
-      checks.push((me?.permissions?.has?.(PermissionFlagsBits.KickMembers) ? '✅' : '❌') + ' Expulser');
-      checks.push((me?.permissions?.has?.(PermissionFlagsBits.BanMembers) ? '✅' : '❌') + ' Bannir');
+      const permChecks: Array<[string, bigint]> = [
+        ['Gérer les rôles', PermissionFlagsBits.ManageRoles],
+        ['Gérer les salons', PermissionFlagsBits.ManageChannels],
+        ['Gérer les messages', PermissionFlagsBits.ManageMessages],
+        ['Expulser', PermissionFlagsBits.KickMembers],
+        ['Bannir', PermissionFlagsBits.BanMembers],
+        ['Intégrer des liens', PermissionFlagsBits.EmbedLinks],
+        ['Voir l’historique', PermissionFlagsBits.ReadMessageHistory],
+      ];
+      for (const [label, bit] of permChecks) checks.push((me?.permissions?.has?.(bit) ? '✅' : '❌') + ' Permission : ' + label);
+      const missingRefs: string[] = [];
+      if (cfg?.logChannelId && !g.channels.cache.has(cfg.logChannelId)) missingRefs.push('salon de journal supprimé (' + cfg.logChannelId + ')');
+      if (cfg?.welcomeChannelId && !g.channels.cache.has(cfg.welcomeChannelId)) missingRefs.push('salon d’accueil supprimé (' + cfg.welcomeChannelId + ')');
+      if (cfg?.autoRoleId && !g.roles.cache.has(cfg.autoRoleId)) missingRefs.push('rôle automatique supprimé (' + cfg.autoRoleId + ')');
       checks.push((cfg?.logChannelId && g.channels.cache.has(cfg.logChannelId) ? '✅' : '❌') + ' Salon de journal');
       checks.push((cfg?.welcomeChannelId && g.channels.cache.has(cfg.welcomeChannelId) ? '✅' : '❌') + ' Salon d accueil');
-      return { title: 'Diagnostic du serveur', description: checks.join('\n') };
+      checks.push((cfg?.autoRoleId ? (g.roles.cache.has(cfg.autoRoleId) ? '✅' : '❌') : '⚪') + ' Rôle automatique');
+      const botPos = Number(me?.roles?.highest?.position ?? 0);
+      const autoRole = cfg?.autoRoleId ? g.roles.cache.get(cfg.autoRoleId) : null;
+      if (autoRole) checks.push((botPos > Number(autoRole.position ?? 0) ? '✅' : '❌') + ' Hiérarchie : le rôle du bot doit être au-dessus du rôle automatique');
+      const p = ctx.partners;
+      const partnerLine = p
+        ? (p.configured ? (p.connected ? '✅ Connectée' : '⚠️ Configurée mais non connectée') + ' · clé ' + (p.keyMasked ?? 'masquée') : '⚪ Non configurée (aucune clé VH_PARTNER_KEY)') + (p.lastError ? ' · dernière erreur : ' + String(p.lastError).slice(0, 120) : '')
+        : '⚪ Runtime Partenariats indisponible dans ce contexte';
+      return {
+        title: 'Diagnostic du serveur',
+        description: checks.join('\n'),
+        fields: [
+          { name: 'Références mortes', value: missingRefs.length ? missingRefs.join('\n') : 'Aucune', inline: false },
+          { name: 'API Partenariats', value: partnerLine, inline: false },
+          { name: 'Bot', value: ctx.botName + ' · ping ' + ctx.pingMs + ' ms · ' + ctx.uptimeSec + ' s', inline: true },
+        ],
+        footer: 'Diagnostic serveur — aucune clé secrète affichée',
+      };
     }
     case 'aide-roles-temp':
       return { title: 'Rôles temporaires', description: 'Attribue un rôle pour une durée limitée avec ' + p + 'role-temporaire <membre> <rôle> <minutes>. Le retrait est automatique à l échéance.' };

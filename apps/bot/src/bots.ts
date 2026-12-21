@@ -11,6 +11,7 @@ import { buildHelp, searchHelp } from './help';
 import { ackReplyThenEdit, ackUpdateThenEdit } from './interaction-ack';
 import { CATEGORIES } from './registry';
 import { buildConfig, type ConfigState } from './config-ui';
+import { buildSetupWizard, isSetupStep, setupStepRubric } from './setup-wizard';
 import { readTempRoles, writeTempRoles } from './temproles';
 import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitingEmbed, SETUP_EXEMPT } from './onboarding';
 import { VERSION } from './changelog';
@@ -948,6 +949,11 @@ export class BotRunner {
         return;
       }
       const ctx = self.context(bot, msg.guild, msg.member, args, prefix, msg.channelId);
+      if (cmd.name === 'setup' && msg.guild) {
+        const payload = await self.setupPayload(bot, msg.guild, 'apercu').catch(() => null);
+        if (payload) await msg.reply(payload).catch(() => {});
+        return;
+      }
       if (cmd.name === 'config') {
         const payload = await self.cfgPayload(bot, msg.guild).catch(() => null);
         if (payload) await msg.reply(payload).catch(() => {});
@@ -1395,6 +1401,27 @@ export class BotRunner {
         await i.showModal(modal).catch(() => {});
         return;
       }
+      if (i.isButton() && i.customId.startsWith('setup:step:') && i.guild) {
+        const step = i.customId.slice('setup:step:'.length);
+        if (isSetupStep(step)) {
+          await i.deferUpdate().catch(() => {});
+          const payload = await self.setupPayload(bot, i.guild, step, setupStepRubric(step)).catch(() => null);
+          if (payload) await i.editReply(payload).catch(() => {});
+        }
+        return;
+      }
+      if (i.isButton() && i.customId === 'setup:refresh' && i.guild) {
+        await i.deferUpdate().catch(() => {});
+        const payload = await self.setupPayload(bot, i.guild, 'apercu').catch(() => null);
+        if (payload) await i.editReply(payload).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'setup:open:config' && i.guild) {
+        await i.deferUpdate().catch(() => {});
+        const payload = await self.cfgPayload(bot, i.guild, 'apercu').catch(() => null);
+        if (payload) await i.editReply(payload).catch(() => {});
+        return;
+      }
       if (i.isButton() && i.customId === 'cfg:btn:welcometext' && i.guild) {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } }).catch(() => null);
         const modal = new ModalBuilder().setCustomId('cfg:modal:welcome').setTitle('Texte d accueil');
@@ -1404,6 +1431,18 @@ export class BotRunner {
           ),
         );
         await i.showModal(modal).catch(() => {});
+        return;
+      }
+      if (i.isButton() && i.customId === 'cfg:btn:log-test' && i.guild) {
+        await i.deferReply({ ephemeral: true }).catch(() => {});
+        const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } }).catch(() => null);
+        const channel = cfg?.logChannelId ? i.guild.channels.cache.get(cfg.logChannelId) : null;
+        if (!channel || !('send' in channel)) {
+          await i.editReply({ content: 'Aucun salon de journal valide. Choisis-le dans le sélecteur ci-dessus.' }).catch(() => {});
+          return;
+        }
+        const sent = await (channel as { send: (o: unknown) => Promise<unknown> }).send({ embeds: [new EmbedBuilder().setColor(0x4f46e5).setTitle('Journal de test').setDescription('Ce message confirme que le salon de journal reçoit bien les événements de **' + i.guild.name + '**.')] }).then(() => true).catch(() => false);
+        await i.editReply({ content: sent ? 'Message de test envoyé dans <#' + cfg!.logChannelId + '>.' : 'Impossible d’envoyer le message de test dans ce salon.' }).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId === 'cfg:btn:welcome-test' && i.guild) {
@@ -1732,6 +1771,10 @@ export class BotRunner {
         await ackReplyThenEdit(i, { ephemeral: true }, () => self.helpPayload(bot, guild, member));
         return;
       }
+      if (cmd.name === 'setup' && i.guild) {
+        await ackReplyThenEdit(i, {}, () => self.setupPayload(bot, i.guild!, 'apercu'));
+        return;
+      }
       if (cmd.name === 'config') {
         const payload = await self.cfgPayload(bot, i.guild).catch(() => null);
         if (payload) await i.reply(payload).catch(() => {});
@@ -1818,7 +1861,7 @@ export class BotRunner {
     return buildRoleMenuPanel(roles.map((r) => ({ id: r.id, name: r.name })));
   }
 
-  private async cfgPayload(bot: RunningBot, guild: Guild, rubric?: string) {
+  private async cfgState(bot: RunningBot, guild: Guild): Promise<ConfigState> {
     const prefix = await prefixFor(bot.id, guild.id, '!');
     const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: guild.id } } }).catch(() => null);
     const state: ConfigState = {
@@ -1842,7 +1885,17 @@ export class BotRunner {
       logFlags: await journalFlags(bot.id, guild.id),
       xp: await levelsConfig(bot.id, guild.id),
     };
-    return buildConfig(state, rubric);
+    return state;
+  }
+
+  private async cfgPayload(bot: RunningBot, guild: Guild, rubric?: string) {
+    return buildConfig(await this.cfgState(bot, guild), rubric);
+  }
+
+  private async setupPayload(bot: RunningBot, guild: Guild, step = 'apercu', rubricOverride?: string) {
+    const state = await this.cfgState(bot, guild);
+    if (rubricOverride) return buildConfig(state, rubricOverride);
+    return buildSetupWizard(state, step);
   }
 
   private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string, channelId: string): Ctx {
@@ -1873,6 +1926,7 @@ export class BotRunner {
       uptimeSec,
       pingMs,
       health,
+      partners: this.partnersRuntime ? this.partnersRuntime.status() : undefined,
     };
   }
 

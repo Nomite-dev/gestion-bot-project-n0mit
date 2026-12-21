@@ -45,6 +45,8 @@ export interface Ctx {
   pingMs: number;
   /** Synthese /health calculee cote bot pour les commandes de diagnostic. */
   health?: ServerHealthSummary;
+  /** Statut masqué du runtime Partenariats, sans clé complète. */
+  partners?: { configured: boolean; running: boolean; connected: boolean; keyMasked: string | null; lastError?: string | null };
 }
 
 export interface CmdOption {

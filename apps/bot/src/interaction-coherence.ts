@@ -15,6 +15,9 @@ export interface InteractionRoute {
  * Toute nouvelle interaction doit être ajoutée ici et couverte par le test de cohérence.
  */
 export const INTERACTION_ROUTES: readonly InteractionRoute[] = [
+  { kind: 'button', pattern: 'setup:step:*', handler: 'setup:wizard-step' },
+  { kind: 'button', pattern: 'setup:refresh', handler: 'setup:wizard-refresh' },
+  { kind: 'button', pattern: 'setup:open:config', handler: 'setup:open-config' },
   { kind: 'button', pattern: 'giveaway:join:*', handler: 'giveaways:join' },
   { kind: 'button', pattern: 'giveaway:reroll:*', handler: 'giveaways:reroll' },
   { kind: 'button', pattern: 'poll:vote:*', handler: 'sondages:vote' },
