@@ -1,4 +1,4 @@
-import { defineModule, type ModuleContext } from '@nomite/sdk';
+import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/sdk';
 import { uxColor, uxTitle, type UxTone } from '@nomite/core';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder, type ChatInputCommandInteraction, type TextChannel } from 'discord.js';
 import { z } from 'zod';
@@ -227,7 +227,7 @@ const events = [{
       await interaction.editReply({ content: 'Re-tirage effectué : ' + result.winners.length + ' gagnant(s).' }).catch(() => {});
     }
   },
-}];
+}] as unknown as EventDefinition[];
 
 export default defineModule({
   id: 'giveaways',

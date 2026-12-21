@@ -1,4 +1,4 @@
-import { defineModule, type ModuleContext, uxColor } from '@nomite/core';
+import { defineModule, type EventDefinition, type ModuleContext, uxColor } from '@nomite/core';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -171,7 +171,7 @@ const events = [{
     }
     await interaction.editReply({ content: 'Vote enregistré pour « ' + (row.options[parsed.optionIndex] ?? 'option') + ' ».' }).catch(() => {});
   },
-}];
+}] as unknown as EventDefinition[];
 
 export default defineModule({
   id: 'sondages',
