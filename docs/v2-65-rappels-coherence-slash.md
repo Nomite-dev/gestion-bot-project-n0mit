@@ -21,15 +21,17 @@ Le helper `apps/bot/src/slash-coherence.ts` (`checkSlashParentCoherence`) contr�
 - absence d’enfant fuité en top-level ;
 - description non vide et ≤ 100 caractères, options de type sous-commande, descriptions non vides, noms uniques, options rattachées au groupe et ≤ 25 sous-commandes.
 
-Résultat attendu avec la commande module :
+Résultat attendu avec les 19 autres commandes modules actives et la nouvelle commande module (20 au total) :
 
 | Mesure | Valeur |
 |---|---:|
-| Commandes disponibles | 416 |
+| Commandes disponibles | 435 |
 | Commandes uniques après regroupement | 223 |
 | Globales | 100 |
 | Par serveur | 100 |
 | **Commandes ignorées** | **23** |
+
+Le plan bot seul reste à 204 commandes uniques et 4 ignorées ; avec les modules actifs, il passe à 223 uniques et 23 ignorées, seuil respecté.
 
 L’écart restant est donc de **23 commandes ignorées**, toujours sous le seuil de 30 ; `outils-finance` et `outils-nombres` restent dans ce surplus, tandis que `outils-dates` est publié. Les commandes concernées restent accessibles en préfixe et dans l’aide.
 

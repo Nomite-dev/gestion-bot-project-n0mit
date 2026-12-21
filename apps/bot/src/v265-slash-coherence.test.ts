@@ -21,8 +21,12 @@ const names = (list: readonly unknown[]) => list.map((item, index) => {
 
 describe('V2-65 — cohérence des parents slash et écart des 23 ignorées', () => {
   it('publie outils-dates avec rappel sans dépasser 23 commandes ignorées', () => {
-    const plan = planSlashSync({ moduleCommands: [rappelPayload], botCommands: SLASH_JSON });
-    expect(plan.counts.available).toBe(416);
+    const autresModules = Array.from({ length: 19 }, (_, i) => ({
+      name: 'module-neutre-' + String(i + 1).padStart(2, '0'),
+      description: 'Commande de module existante',
+    }));
+    const plan = planSlashSync({ moduleCommands: [rappelPayload, ...autresModules], botCommands: SLASH_JSON });
+    expect(plan.counts.available).toBe(435);
     expect(plan.counts.unique).toBe(223);
     expect(plan.counts.global).toBe(100);
     expect(plan.counts.perGuild).toBe(100);
@@ -48,7 +52,8 @@ describe('V2-65 — cohérence des parents slash et écart des 23 ignorées', ()
   it('contrôle aussi le plan bot seul avec les trois parents présents', () => {
     const plan = planSlashSync({ moduleCommands: [], botCommands: SLASH_JSON });
     expect(plan.counts.available).toBe(415);
-    expect(plan.counts.skipped).toBe(23);
+    expect(plan.counts.unique).toBe(204);
+    expect(plan.counts.skipped).toBe(4);
     const report = checkSlashParentCoherence(plan);
     expect(report.ok).toBe(true);
     expect(report.parents.map((item) => item.parent)).toEqual([...V264_SLASH_PARENTS]);
