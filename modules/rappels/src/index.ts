@@ -191,9 +191,7 @@ const command = {
       return;
     }
     const lines = mine.map((reminder) => '• **' + reminder.id + '** — ' + formatTimestamp(reminder.dueAt) + ' — ' + reminder.text);
-    await interaction.reply({ content: 'Tes rappels actifs :
-' + lines.join('
-'), ephemeral: true });
+    await interaction.reply({ content: 'Tes rappels actifs :\n' + lines.join('\n'), ephemeral: true });
   },
 };
 
