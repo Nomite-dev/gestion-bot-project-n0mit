@@ -1,5 +1,6 @@
-/** Règles pures de décision du journal : filtres, exclusions temporaires et audit. */
-import type { LogDecision, LogGate, LogKind } from './types';
+/** Règles pures de décision du journal : filtres, routage multi-salons, boucles et audit. */
+import { allLogChannels, resolveLogChannel } from '@nomite/core';
+import type { LogDecision, LogGate, LogKind, LogRouteOptions } from './types';
 
 export type { LogDecision, LogGate, LogKind } from './types';
 
@@ -13,18 +14,32 @@ export function isIgnoredChannel(
   return channels.some((c) => typeof c === 'string' && c.length > 0 && set.has(c));
 }
 
+function categoryOf(kind: LogKind, category: LogRouteOptions['category']): 'moderation' | 'messages' | 'members' | 'vocal' | null {
+  if (category) return category;
+  if (kind === 'moderation' || kind === 'messages' || kind === 'members') return kind;
+  return null;
+}
+
 export function decideLog(
   gate: LogGate,
   kind: LogKind,
-  options: { channels?: readonly (string | null | undefined)[]; ignoredChannels?: readonly string[] } = {},
+  options: { channels?: readonly (string | null | undefined)[]; ignoredChannels?: readonly string[]; category?: LogRouteOptions['category'] } = {},
 ): LogDecision {
   if (!gate.on) return { log: false, reason: 'module-disabled' };
   if (!gate.flags[kind]) return { log: false, reason: 'category-disabled' };
   if (isIgnoredChannel(options.channels ?? [], options.ignoredChannels ?? [])) {
     return { log: false, reason: 'ignored-channel' };
   }
-  const channelId = gate.logChannelId?.trim();
+  const routing = { routes: gate.channels, legacyChannelId: gate.logChannelId };
+  const channelId = resolveLogChannel(routing, categoryOf(kind, options.category));
   if (!channelId) return { log: false, reason: 'no-log-channel' };
+  if (kind === 'messages') {
+    const destinations = allLogChannels(routing);
+    const sources = options.channels ?? [];
+    if (sources.some((source) => typeof source === 'string' && destinations.includes(source))) {
+      return { log: false, reason: 'log-channel-loop' };
+    }
+  }
   return { log: true, channelId };
 }
 

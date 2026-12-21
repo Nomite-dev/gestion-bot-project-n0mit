@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
-import { applyConfigPreview, evaluateLicence, licenceAllows, previewConfigChange, type ConfigPreview, type LicenceSnapshot, type Logger, type ModuleManifest } from '@nomite/core';
+import { allLogChannels, applyConfigPreview, evaluateLicence, isLogLoopMessage, licenceAllows, normalizeLogRoutes, previewConfigChange, resolveLogChannel, type ConfigPreview, type LicenceSnapshot, type LogRouteCategory, type LogRoutes, type Logger, type ModuleManifest } from '@nomite/core';
 import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
@@ -110,6 +110,24 @@ async function botOwner(botId: string): Promise<string | null> {
 }
 export function clearBotOwnerCache(botId?: string) { if (botId) ownerCache.delete(botId); else ownerCache.clear(); }
 
+const logRoutesCache = new Map<string, { routes: LogRoutes; at: number }>();
+async function logRoutesFor(botId: string, guildId: string): Promise<LogRoutes> {
+  const key = botId + ':' + guildId;
+  const hit = logRoutesCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.routes;
+  try {
+    const row = await (prisma as any).moduleSettings.findUnique({ where: { guildId_moduleId: { guildId, moduleId: botId + ':logs' } } });
+    const routes = normalizeLogRoutes(((row?.settings ?? {}) as Record<string, unknown>).channels);
+    logRoutesCache.set(key, { routes, at: Date.now() });
+    return routes;
+  } catch {
+    return {};
+  }
+}
+async function logDestinationFor(botId: string, guildId: string, legacyChannelId: string | null | undefined, category: LogRouteCategory | null): Promise<string | null> {
+  return resolveLogChannel({ routes: await logRoutesFor(botId, guildId), legacyChannelId: legacyChannelId ?? null }, category);
+}
+
 const MODULES = ['accueil', 'journal', 'niveaux', 'tickets'] as const;
 type ModuleName = (typeof MODULES)[number];
 export const BUILTIN_MODULES: readonly string[] = MODULES;
@@ -120,9 +138,10 @@ export interface AutomodRules {
   mentions: number;
   words: string[];
   exemptRoles: string[];
+  dryRun: boolean;
 }
 
-const DEFAULT_AUTOMOD: AutomodRules = { invites: true, links: false, mentions: 6, words: [], exemptRoles: [] };
+const DEFAULT_AUTOMOD: AutomodRules = { invites: true, links: false, mentions: 6, words: [], exemptRoles: [], dryRun: false };
 const ruleCache = new Map<string, { rules: AutomodRules; at: number }>();
 
 function normalizeRules(raw: unknown): AutomodRules {
@@ -133,6 +152,7 @@ function normalizeRules(raw: unknown): AutomodRules {
     mentions: typeof r.mentions === 'number' ? Math.max(0, Math.min(25, r.mentions)) : DEFAULT_AUTOMOD.mentions,
     words: Array.isArray(r.words) ? r.words.filter((w) => typeof w === 'string').slice(0, 200) : [],
     exemptRoles: Array.isArray(r.exemptRoles) ? r.exemptRoles.filter((x) => typeof x === 'string').slice(0, 20) : [],
+    dryRun: r.dryRun === true,
   };
 }
 
@@ -804,8 +824,9 @@ export class BotRunner {
             })] }).catch(() => {});
           }
         }
-        if (cfg.logChannelId && (await journalOn(bot.id, member.guild.id, 'members'))) {
-          const ch = member.guild.channels.cache.get(cfg.logChannelId);
+        const memberLogChannel = await logDestinationFor(bot.id, member.guild.id, cfg.logChannelId, 'members');
+        if (memberLogChannel && (await journalOn(bot.id, member.guild.id, 'members'))) {
+          const ch = member.guild.channels.cache.get(memberLogChannel);
           if (ch && ch.isTextBased()) {
             await ch.send({ embeds: [toEmbed({ title: 'Arrivee', description: member.user.tag + ' a rejoint le serveur.', footer: 'Journal' })] }).catch(() => {});
           }
@@ -817,7 +838,9 @@ export class BotRunner {
       if (!(await moduleOn(bot.id, guild.id, 'journal'))) return;
       if (!(await journalOn(bot.id, guild.id, kind))) return;
       const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: guild.id } } }).catch(() => null);
-      const ch = cfg?.logChannelId ? guild.channels.cache.get(cfg.logChannelId) : null;
+      const category: LogRouteCategory | null = kind === 'messages' || kind === 'members' || kind === 'moderation' ? kind : null;
+      const destination = await logDestinationFor(bot.id, guild.id, cfg?.logChannelId, category);
+      const ch = destination ? guild.channels.cache.get(destination) : null;
       if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title, description })] }).catch(() => {});
     };
 
@@ -839,10 +862,11 @@ export class BotRunner {
     client.on(Events.GuildMemberRemove, async (member) => {
       try {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
-        if (!cfg || !cfg.logChannelId) return;
-      if (!(await moduleOn(bot.id, member.guild.id, 'journal'))) return;
-      if (!(await journalOn(bot.id, member.guild.id, 'members'))) return;
-        const ch = member.guild.channels.cache.get(cfg.logChannelId);
+        const destination = await logDestinationFor(bot.id, member.guild.id, cfg?.logChannelId, 'members');
+        if (!destination) return;
+        if (!(await moduleOn(bot.id, member.guild.id, 'journal'))) return;
+        if (!(await journalOn(bot.id, member.guild.id, 'members'))) return;
+        const ch = member.guild.channels.cache.get(destination);
         if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title: 'Depart', description: member.user.tag + ' a quitte le serveur.', footer: 'Journal' })] }).catch(() => {});
       } catch { /* ignore */ }
     });
@@ -874,9 +898,13 @@ export class BotRunner {
       try {
         if (!msg.guild || msg.author?.bot) return;
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } } });
-        if (!cfg || !cfg.logChannelId) return;
+        const routes = await logRoutesFor(bot.id, msg.guild.id);
+        const routing = { routes, legacyChannelId: cfg?.logChannelId ?? null };
+        if (isLogLoopMessage({ authorId: msg.author?.id, botId: client.user?.id, system: msg.system, hasContent: Boolean(msg.content), hasEmbed: Boolean(msg.embeds?.length), channelId: msg.channelId, logChannelIds: allLogChannels(routing) })) return;
+        const destination = resolveLogChannel(routing, 'messages');
+        if (!destination) return;
         if (!(await journalOn(bot.id, msg.guild.id, 'messages'))) return;
-        const ch = msg.guild.channels.cache.get(cfg.logChannelId);
+        const ch = msg.guild.channels.cache.get(destination);
         if (ch && ch.isTextBased()) {
           await ch.send({ embeds: [toEmbed({ title: 'Message supprime', description: (msg.author ? msg.author.tag : 'auteur inconnu') + ' dans <#' + msg.channelId + '> : ' + (msg.content ? msg.content.slice(0, 300) : 'contenu non disponible'), footer: 'Journal' })] }).catch(() => {});
         }
@@ -887,9 +915,13 @@ export class BotRunner {
       try {
         if (!msg.guild || msg.author?.bot || !msg.content) return;
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } } });
-        if (!cfg || !cfg.logChannelId) return;
+        const routes = await logRoutesFor(bot.id, msg.guild.id);
+        const routing = { routes, legacyChannelId: cfg?.logChannelId ?? null };
+        if (isLogLoopMessage({ authorId: msg.author?.id, botId: client.user?.id, system: msg.system, hasContent: Boolean(msg.content), hasEmbed: Boolean(msg.embeds?.length), channelId: msg.channelId, logChannelIds: allLogChannels(routing) })) return;
+        const destination = resolveLogChannel(routing, 'messages');
+        if (!destination) return;
         if (!(await journalOn(bot.id, msg.guild.id, 'messages'))) return;
-        const ch = msg.guild.channels.cache.get(cfg.logChannelId);
+        const ch = msg.guild.channels.cache.get(destination);
         if (ch && ch.isTextBased()) await ch.send({ embeds: [toEmbed({ title: 'Message modifie', description: (msg.author ? msg.author.tag : '') + ' dans <#' + msg.channelId + '> : ' + msg.content.slice(0, 300), footer: 'Journal' })] }).catch(() => {});
       } catch { /* ignore */ }
     });
@@ -924,6 +956,10 @@ export class BotRunner {
             : tooMany ? 'Trop de mentions dans un seul message.'
             : spam ? 'Merci de ralentir, tu ecris trop vite.' : '';
           if (!exempt && reason) {
+            if (rules.dryRun) {
+              void (prisma as any).botEvent.create({ data: { botId: bot.id, kind: 'automod-simulation', message: '[SIMULATION] ' + reason + ' (' + msg.author.tag + ')' } }).catch(() => {});
+              return;
+            }
             await msg.delete().catch(() => {});
             const warn = await (msg.channel as any).send({ embeds: [toEmbed({ title: 'Message supprime', description: reason })] }).catch(() => null);
             if (warn) setTimeout(() => { void warn.delete().catch(() => {}); }, 4000);

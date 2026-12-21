@@ -1,5 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/core';
-import { uxColor, uxTitle } from '@nomite/core';
+import { normalizeLogRoutes, resolveLogChannel, uxColor, uxTitle } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import {
   AuditLogEvent,
@@ -11,6 +11,7 @@ import {
 } from 'discord.js';
 import { z } from 'zod';
 import { ACTION_LABELS, RaidState, SlidingCounter, assess, effectiveAction, isExempt } from './detector';
+import { antiRaidAlertTitle, planAntiRaidAction } from './guard';
 import {
   beginAntiRaidAction,
   completeAntiRaidAction,
@@ -38,12 +39,14 @@ const settingsSchema = z.object({
   ruleRoles: z.boolean().default(true),
   ruleWebhooks: z.boolean().default(true),
   whitelist: z.array(z.string()).default([]),
+  dryRun: z.boolean().default(false),
 });
 type Settings = z.infer<typeof settingsSchema>;
 
 const joins = new SlidingCounter(60_000);
 const nukes = new SlidingCounter(60_000);
 const raids = new RaidState();
+const simulatedRaids = new RaidState();
 /** Incident persistant en cours par serveur (clé bot:guild). */
 const activeIncidents = new Map<string, string>();
 /** Derniers arrivants (60 s), pour appliquer l'action aussi à ceux qui ont précédé le déclenchement. */
@@ -63,17 +66,23 @@ setInterval(() => {
 /** Clé isolée par bot ET par serveur : aucun compteur partagé entre deux guildes. */
 const key = (ctx: ModuleContext, guildId: string) => `${ctx.botId}:${guildId}`;
 
-async function alert(ctx: ModuleContext, guild: Guild, title: string, description: string) {
+async function alert(ctx: ModuleContext, guild: Guild, title: string, description: string, simulated = false) {
   const cfg = await prisma.guildConfig
     .findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: guild.id } } })
     .catch(() => null);
-  const ch = cfg?.logChannelId ? guild.channels.cache.get(cfg.logChannelId) : null;
+  const logsRow = await prisma.moduleSettings
+    .findUnique({ where: { guildId_moduleId: { guildId: guild.id, moduleId: ctx.botId + ':logs' } } })
+    .catch(() => null);
+  const routes = normalizeLogRoutes(((logsRow?.settings ?? {}) as Record<string, unknown>).channels);
+  const destination = resolveLogChannel({ routes, legacyChannelId: cfg?.logChannelId ?? null }, 'moderation');
+  const ch = destination ? guild.channels.cache.get(destination) : null;
+  const shownTitle = antiRaidAlertTitle(title, simulated);
   if (ch && ch.isTextBased() && 'send' in ch) {
-    const embed = new EmbedBuilder().setColor(uxColor('error')).setTitle(uxTitle('error', title)).setDescription(description).setFooter({ text: 'AntiRaid' }).setTimestamp();
+    const embed = new EmbedBuilder().setColor(simulated ? 0x7a8aa0 : uxColor('error')).setTitle(simulated ? shownTitle : uxTitle('error', shownTitle)).setDescription((simulated ? '[SIMULATION] ' : '') + description).setFooter({ text: simulated ? 'AntiRaid — simulation' : 'AntiRaid' }).setTimestamp();
     await ch.send({ embeds: [embed] }).catch(() => {});
   }
   await prisma.botEvent
-    .create({ data: { botId: ctx.botId, kind: 'antiraid', message: `${title} (${guild.name})` } })
+    .create({ data: { botId: ctx.botId, kind: simulated ? 'antiraid-simulation' : 'antiraid', message: shownTitle + ' (' + guild.name + ')' } })
     .catch(() => {});
 }
 
@@ -86,7 +95,12 @@ async function applyAction(ctx: ModuleContext, member: GuildMember, s: Settings,
   if (isExempt({ id: member.id, isBot: member.user.bot }, { ownerId: member.guild.ownerId, botId: ctx.client.user?.id, whitelist: s.whitelist })) {
     return 'membre protégé';
   }
-  const act = effectiveAction(s.action, urgency, { hasQuarantineRole: Boolean(s.quarantineRoleId) });
+  const plan = planAntiRaidAction({ dryRun: s.dryRun, action: s.action, urgency, hasQuarantineRole: Boolean(s.quarantineRoleId) });
+  const act = plan.action;
+  if (plan.simulated) {
+    ctx.logger.info('Action AntiRaid simulée', { member: member.id, action: act, urgency });
+    return plan.label;
+  }
   if (act === 'alert') return ACTION_LABELS.alert;
   let ledgerKey: string | null = null;
   if (incidentId) {
@@ -128,28 +142,30 @@ const onJoin: EventDefinition<'guildMemberAdd'> = {
 
     const count = joins.hit(k);
     const verdict = assess(count, s.joinsPerMinute);
-    if (!raids.active(k) && verdict.hit) {
-      raids.start(k, s.raidMinutes * 60_000);
+    const state = s.dryRun ? simulatedRaids : raids;
+    if (!state.active(k) && verdict.hit) {
+      state.start(k, s.raidMinutes * 60_000);
       joins.reset(k);
-      const incident = await openAntiRaidIncident(ctx.botId, member.guild.id, 'raid', verdict.urgency).catch(() => null);
+      const incident = s.dryRun ? null : await openAntiRaidIncident(ctx.botId, member.guild.id, 'raid', verdict.urgency).catch(() => null);
       if (incident) activeIncidents.set(k, incident.id);
-      const label = ACTION_LABELS[effectiveAction(s.action, verdict.urgency, { hasQuarantineRole: Boolean(s.quarantineRoleId) })];
+      const planned = planAntiRaidAction({ dryRun: s.dryRun, action: s.action, urgency: verdict.urgency, hasQuarantineRole: Boolean(s.quarantineRoleId) });
       await alert(
         ctx,
         member.guild,
         verdict.urgency === 'critique' ? 'Raid critique détecté' : 'Raid détecté',
-        `${count} arrivées en moins d'une minute (seuil ${s.joinsPerMinute}, urgence : ${verdict.urgency}). Mode raid actif ${s.raidMinutes} min, réaction : ${label}.` +
+        `${count} arrivées en moins d'une minute (seuil ${s.joinsPerMinute}, urgence : ${verdict.urgency}). Mode raid actif ${s.raidMinutes} min, réaction : ${planned.label}.` +
           '\nUtilise `/antiraid lever` pour le terminer, et pense à monter le niveau de vérification du serveur.',
+        s.dryRun,
       );
       const results = new Map<string, number>();
       for (const x of recent.get(k) ?? []) {
         const done = await applyAction(ctx, x.member, s, verdict.urgency, incident?.id ?? null);
         results.set(done, (results.get(done) ?? 0) + 1);
       }
-      ctx.logger.info('Raid traité', { guild: member.guild.id, count, urgency: verdict.urgency, actions: Object.fromEntries(results) });
+      ctx.logger.info(s.dryRun ? 'Raid simulé' : 'Raid traité', { guild: member.guild.id, count, urgency: verdict.urgency, actions: Object.fromEntries(results) });
       return;
     }
-    if (raids.active(k)) await applyAction(ctx, member, s, 'alerte', activeIncidents.get(k) ?? null);
+    if (state.active(k)) await applyAction(ctx, member, s, 'alerte', activeIncidents.get(k) ?? null);
   },
 };
 
@@ -169,6 +185,21 @@ async function handleDestructor(ctx: ModuleContext, guild: Guild, who: string, k
   const verdict = assess(count, limit);
   if (!verdict.hit) return;
   nukes.reset(k);
+
+  if (s.dryRun) {
+    const planned = verdict.urgency === 'critique'
+      ? 'tous ses rôles auraient été retirés et une exclusion temporaire de ' + s.raidMinutes + ' min aurait été appliquée'
+      : 'tous ses rôles auraient été retirés';
+    await alert(
+      ctx,
+      guild,
+      verdict.urgency === 'critique' ? 'Saccage critique détecté' : 'Saccage détecté',
+      '<@' + who + '> a supprimé ' + count + ' ' + what + ' en moins d\'une minute (seuil ' + limit + ', urgence : ' + verdict.urgency + ') : [SIMULATION] ' + planned + '.',
+      true,
+    );
+    ctx.logger.info('Saccage simulé', { guild: guild.id, who, kind, count, urgency: verdict.urgency });
+    return;
+  }
 
   let result = 'membre introuvable ou non sanctionnable (hiérarchie ou permissions)';
   const member = await guild.members.fetch(who).catch(() => null);
@@ -302,6 +333,12 @@ const command = {
     )
     .addSubcommand((s) =>
       s
+        .setName('simulation')
+        .setDescription('Mode dry-run : détecte et journalise sans quarantaine, exclusion ni expulsion')
+        .addBooleanOption((o) => o.setName('actif').setDescription('Oui pour activer la simulation').setRequired(true)),
+    )
+    .addSubcommand((s) =>
+      s
         .setName('confiance')
         .setDescription('Ajoute ou retire un membre de la liste de confiance')
         .addUserOption((o) => o.setName('membre').setDescription('Le membre').setRequired(true))
@@ -329,7 +366,8 @@ const command = {
         .addFields(
           { name: 'Détection de raid', value: s.enabled ? `activée, seuil ${s.joinsPerMinute} arrivées/min` : 'désactivée', inline: true },
           { name: 'Réaction', value: ACTION_LABELS[s.action] + (s.action === 'quarantine' ? (s.quarantineRoleId ? ` (<@&${s.quarantineRoleId}>)` : ' (rôle manquant : alerte seule)') : ''), inline: true },
-          { name: 'Mode raid', value: raids.active(k) ? `en cours (${rest} min restantes)` : 'inactif', inline: true },
+          { name: 'Mode raid', value: raids.active(k) ? `en cours (${rest} min restantes)` : simulatedRaids.active(k) ? '[SIMULATION] en cours' : 'inactif', inline: true },
+          { name: 'Simulation', value: s.dryRun ? 'oui (dry-run, aucune sanction réelle)' : 'non', inline: true },
           { name: 'Anti-saccage', value: s.nukeEnabled ? `activé, seuil ${s.nukeLimit}/min — salons ${s.ruleChannels ? 'oui' : 'non'}, rôles ${s.ruleRoles ? 'oui' : 'non'}, webhooks ${s.ruleWebhooks ? `oui (${s.webhookLimit}/min)` : 'non'}` : 'désactivé', inline: false },
           { name: 'Membres de confiance', value: s.whitelist.length ? s.whitelist.map((id) => `<@${id}>`).join(', ') : 'aucun' },
         );
@@ -338,6 +376,7 @@ const command = {
     }
     if (sub === 'lever') {
       raids.end(k);
+      simulatedRaids.end(k);
       const incidentId = activeIncidents.get(k);
       activeIncidents.delete(k);
       await resolveAntiRaidIncident(incidentId);
@@ -365,6 +404,10 @@ const command = {
       const webhooks = interaction.options.getBoolean('webhooks');
       patch = { nukeEnabled: actif, ...(limite ? { nukeLimit: limite } : {}), ...(webhooks !== null ? { ruleWebhooks: webhooks } : {}) };
       message = actif ? 'Protection anti-saccage activée. Le bot a besoin de « Voir les logs du serveur » et de « Gérer les rôles ».' : 'Protection anti-saccage désactivée.';
+    } else if (sub === 'simulation') {
+      const actif = interaction.options.getBoolean('actif', true);
+      patch = { dryRun: actif };
+      message = actif ? 'Mode simulation AntiRaid activé : détections et actions journalisées sans effet Discord réel.' : 'Mode simulation AntiRaid désactivé : actions réelles rétablies.';
     } else if (sub === 'confiance') {
       const user = interaction.options.getUser('membre', true);
       const ajouter = interaction.options.getBoolean('ajouter', true);
@@ -388,7 +431,7 @@ const command = {
 export default defineModule({
   id: 'antiraid',
   name: 'Antiraid',
-  version: '1.1.0',
+  version: '1.2.0',
   settingsSchema,
   permissions: ['antiraid.manage'],
   commands: [command],

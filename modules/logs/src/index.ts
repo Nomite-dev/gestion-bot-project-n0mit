@@ -1,5 +1,5 @@
 import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/core';
-import { normalizeLocale, translate, uxColor, uxTitle, type UxTone } from '@nomite/core';
+import { allLogChannels, LOG_ROUTE_CATEGORIES, normalizeLocale, normalizeLogRoutes, translate, uxColor, uxTitle, type LogRouteCategory, type UxTone } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import {
   AuditLogEvent,
@@ -13,6 +13,8 @@ import { z } from 'zod';
 import { change, clip, diffFields, diffSets, isEmptyDiff, voiceMove } from './diff';
 import { decideLog, pickAuditEntry, timeoutChange } from './policy';
 import { diagnoseLogs } from './health';
+import { LogLoopGuard } from './guard';
+import { clampLogRetentionDays, LOG_PURGE_INTERVAL_MS, purgeOldLogMessages, type PurgeLogChannelLike } from './retention';
 import type { LogGate, LogKind } from './types';
 
 /**
@@ -23,9 +25,17 @@ import type { LogGate, LogKind } from './types';
  * Il respecte les réglages existants : le salon de journal du serveur, le module « journal »
  * et les quatre interrupteurs (messages, membres, salons, modération) du panneau.
  */
+const channelRoutesSchema = z.object({
+  moderation: z.string().nullable().optional(),
+  messages: z.string().nullable().optional(),
+  members: z.string().nullable().optional(),
+  vocal: z.string().nullable().optional(),
+}).default({});
 const settingsSchema = z.object({
   voice: z.boolean().default(true),
   ignoredChannels: z.array(z.string()).default([]),
+  channels: channelRoutesSchema,
+  retentionDays: z.number().int().min(7).max(365).default(90),
 });
 type Settings = z.infer<typeof settingsSchema>;
 
@@ -36,6 +46,8 @@ interface Gate extends LogGate {
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const gates = new Map<string, Gate>();
+const loopGuard = new LogLoopGuard();
+const retentionTimers = new Map<string, ReturnType<typeof setInterval>>();
 const GATE_TTL_MS = 60_000;
 
 type Read<T> = { ok: true; value: T } | { ok: false; error: unknown };
@@ -58,16 +70,19 @@ async function gate(ctx: ModuleContext, guildId: string): Promise<Gate | null> {
   if (hit && Date.now() - hit.at < GATE_TTL_MS) return hit;
 
   const id = (suffix: string) => ({ guildId_moduleId: { guildId, moduleId: `${ctx.botId}:${suffix}` } });
-  const [moduleRes, flagsRes, cfgRes] = await Promise.all([
+  const [moduleRes, flagsRes, cfgRes, logsRes] = await Promise.all([
     read(prisma.moduleSettings.findUnique({ where: id('journal') })),
     read(prisma.moduleSettings.findUnique({ where: id('journalfl') })),
     read(prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } } })),
+    read(prisma.moduleSettings.findUnique({ where: id('logs') })),
   ]);
   if (!moduleRes.ok) return settingsUnavailable(ctx, guildId, moduleRes.error);
   if (!flagsRes.ok) return settingsUnavailable(ctx, guildId, flagsRes.error);
   if (!cfgRes.ok) return settingsUnavailable(ctx, guildId, cfgRes.error);
+  if (!logsRes.ok) return settingsUnavailable(ctx, guildId, logsRes.error);
 
   const raw = (flagsRes.value?.settings ?? {}) as Record<string, unknown>;
+  const rawLogs = (logsRes.value?.settings ?? {}) as Record<string, unknown>;
   const g: Gate = {
     on: moduleRes.value ? moduleRes.value.enabled : true,
     flags: {
@@ -77,6 +92,7 @@ async function gate(ctx: ModuleContext, guildId: string): Promise<Gate | null> {
       moderation: raw.moderation !== false,
     },
     logChannelId: cfgRes.value?.logChannelId ?? null,
+    channels: normalizeLogRoutes(rawLogs.channels),
     locale: normalizeLocale(cfgRes.value?.locale),
     at: Date.now(),
   };
@@ -112,7 +128,7 @@ async function channelAccess(guild: Guild, id: string): Promise<ChannelAccess> {
   return { found: true, text: true, missing };
 }
 
-type Filter = { channels?: readonly (string | null | undefined)[]; ignoredChannels?: readonly string[] };
+type Filter = { channels?: readonly (string | null | undefined)[]; ignoredChannels?: readonly string[]; category?: LogRouteCategory };
 type SendResult = 'sent' | 'skipped' | 'failed';
 
 /** Envoie un embed dans le salon de journal si la décision de filtrage l'autorise. */
@@ -143,7 +159,8 @@ async function log(
   }
 
   try {
-    await channel.send({ embeds: [embed.setFooter({ text: translate(g.locale, 'logs.footer') }).setTimestamp()] });
+    const sent = await channel.send({ embeds: [embed.setFooter({ text: translate(g.locale, 'logs.footer') }).setTimestamp()] });
+    if (sent && typeof sent === 'object' && 'id' in sent) loopGuard.record(guild.id, String((sent as { id: string }).id), decision.channelId);
     return 'sent';
   } catch (err) {
     ctx.logger.error('Journal : échec de l’envoi du message', {
@@ -162,6 +179,30 @@ async function settingsOf(ctx: ModuleContext, guildId: string): Promise<Settings
   } catch (err) {
     ctx.logger.error('Journal : lecture des réglages impossible', { guildId, error: errorText(err) });
     return null;
+  }
+}
+
+/** Purge bornée des salons de journal d'un bot, au plus 100 suppressions par salon et par passage. */
+async function runLogRetention(ctx: ModuleContext): Promise<void> {
+  for (const guild of ctx.client.guilds.cache.values()) {
+    const [cfg, row] = await Promise.all([
+      prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: guild.id } } }).catch(() => null),
+      prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: guild.id, moduleId: ctx.botId + ':logs' } } }).catch(() => null),
+    ]);
+    const rawSettings = (row?.settings ?? {}) as Record<string, unknown>;
+    const routes = normalizeLogRoutes(Object.prototype.hasOwnProperty.call(rawSettings, 'channels') ? rawSettings.channels : {});
+    const ids = allLogChannels({ routes, legacyChannelId: cfg?.logChannelId ?? null });
+    for (const id of ids) {
+      const channel = guild.channels.cache.get(id) as unknown as (PurgeLogChannelLike & { isTextBased?: () => boolean }) | undefined;
+      const textBased = channel && typeof channel.isTextBased === 'function' ? channel.isTextBased() : true;
+      if (!channel || !textBased || !channel.messages) continue;
+      try {
+        const result = await purgeOldLogMessages({ channel, channelId: id, retentionDays: rawSettings.retentionDays ?? 90 });
+        if (result.deleted || result.failed) ctx.logger.info('Journal : purge de rétention', { guildId: guild.id, ...result });
+      } catch (err) {
+        ctx.logger.warn('Journal : purge de rétention impossible', { guildId: guild.id, channelId: id, error: errorText(err) });
+      }
+    }
   }
 }
 
@@ -233,6 +274,8 @@ const onBulkDelete: EventDefinition<'messageDeleteBulk'> = {
   async execute(ctx, messages, channel) {
     const s = await settingsOf(ctx, channel.guild.id);
     if (!s) return;
+    const keys = [...messages.keys()];
+    if (keys.length && keys.every((id) => loopGuard.isJournalMessage(channel.guild.id, id))) return;
     const locale = (await gate(ctx, channel.guild.id))?.locale ?? 'fr';
     await log(ctx, channel.guild, 'messages', box(translate(locale, 'logs.bulk_deleted'), translate(locale, 'logs.bulk_deleted_desc', { count: messages.size, channel: '<#' + channel.id + '>' }), 0xe0a800), {
       channels: [channel.id],
@@ -304,6 +347,7 @@ const onVoice: EventDefinition<'voiceStateUpdate'> = {
     await log(ctx, after.guild, 'members', box('Vocal', text, 0x7a8aa0), {
       channels: watched,
       ignoredChannels: s.ignoredChannels,
+      category: 'vocal',
     });
   },
 };
@@ -333,10 +377,18 @@ const command = {
     .addSubcommand((s) =>
       s
         .setName('configurer')
-        .setDescription('Choisit le salon qui reçoit les journaux')
+        .setDescription('Choisit le salon général ou un salon dédié par catégorie')
         .addChannelOption((o) => o.setName('salon').setDescription('Salon textuel du journal'))
-        .addBooleanOption((o) => o.setName('desactiver').setDescription('Retire le salon de journal configuré')),
+        .addStringOption((o) => o.setName('categorie').setDescription('Catégorie dédiée (sinon salon général)').addChoices({ name: 'Modération', value: 'moderation' }, { name: 'Messages', value: 'messages' }, { name: 'Membres', value: 'members' }, { name: 'Vocal', value: 'vocal' }))
+        .addBooleanOption((o) => o.setName('desactiver').setDescription('Retire le salon général ou le salon de la catégorie')),
     )
+    .addSubcommand((s) =>
+      s
+        .setName('retention')
+        .setDescription('Durée de conservation des messages de journal (7 à 365 jours)')
+        .addIntegerOption((o) => o.setName('jours').setDescription('Entre 7 et 365 jours').setMinValue(7).setMaxValue(365).setRequired(true)),
+    )
+    .addSubcommand((s) => s.setName('purger').setDescription('Purge bornée des anciens messages de journal'))
     .addSubcommand((s) => s.setName('diagnostic').setDescription('Vérifie le salon, les permissions et les catégories actives')),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
@@ -359,7 +411,12 @@ const command = {
         .setColor(uxColor(g.logChannelId && g.on ? 'info' : 'warn'))
         .setTitle(uxTitle(g.logChannelId && g.on ? 'info' : 'warn', 'Journal avancé'))
         .addFields(
-          { name: 'Salon de journal', value: g.logChannelId ? `<#${g.logChannelId}>` : '**non défini** (réglé dans /config)', inline: true },
+          { name: 'Salon général', value: g.logChannelId ? `<#${g.logChannelId}>` : '**non défini** (réglé dans /config)', inline: true },
+          { name: 'Modération', value: g.channels?.moderation ? `<#${g.channels.moderation}>` : 'salon général', inline: true },
+          { name: 'Messages', value: g.channels?.messages ? `<#${g.channels.messages}>` : 'salon général', inline: true },
+          { name: 'Membres', value: g.channels?.members ? `<#${g.channels.members}>` : 'salon général', inline: true },
+          { name: 'Vocal', value: g.channels?.vocal ? `<#${g.channels.vocal}>` : 'salon général', inline: true },
+          { name: 'Rétention', value: s.retentionDays + ' jours', inline: true },
           { name: 'Journal actif', value: yn(g.on), inline: true },
           { name: 'Membres (rôles, pseudo, exclusions, vocal)', value: yn(g.flags.members), inline: true },
           { name: 'Modération (bans)', value: yn(g.flags.moderation), inline: true },
@@ -375,6 +432,36 @@ const command = {
     if (sub === 'configurer') {
       const selected = interaction.options.getChannel('salon');
       const desactiver = interaction.options.getBoolean('desactiver') ?? false;
+      const category = interaction.options.getString('categorie') as LogRouteCategory | null;
+      if (category) {
+        if (!LOG_ROUTE_CATEGORIES.includes(category)) {
+          await interaction.reply({ content: 'Catégorie de journal invalide.', ephemeral: true });
+          return;
+        }
+        if (desactiver && selected) {
+          await interaction.reply({ content: 'Choisis soit un salon, soit l’option désactiver, pas les deux.', ephemeral: true });
+          return;
+        }
+        if (!desactiver && !selected) {
+          await interaction.reply({ content: 'Choisis un salon pour cette catégorie ou active « desactiver ».', ephemeral: true });
+          return;
+        }
+        const selectedIsText = Boolean(selected && 'isTextBased' in selected && (selected as { isTextBased(): boolean }).isTextBased());
+        if (selected && !selectedIsText) {
+          await interaction.reply({ content: 'Choisis un salon textuel pour cette catégorie.', ephemeral: true });
+          return;
+        }
+        const routes = normalizeLogRoutes(s.channels);
+        if (desactiver) delete routes[category];
+        else routes[category] = selected!.id;
+        await ctx.setSettings(guild.id, { channels: routes });
+        gates.delete(ctx.botId + ':' + guild.id);
+        await prisma.auditLog
+          .create({ data: { actorId: interaction.user.id, action: 'logs.configurer.categorie', target: guild.id, details: { category, channelId: desactiver ? null : selected!.id } as never } })
+          .catch(() => {});
+        await interaction.reply({ content: desactiver ? 'Salon dédié retiré pour la catégorie ' + category + '.' : 'Les journaux ' + category + ' seront envoyés dans <#' + selected!.id + '>.', ephemeral: true });
+        return;
+      }
       if (desactiver && selected) {
         await interaction.reply({ content: 'Choisis soit un salon, soit l’option désactiver, pas les deux.', ephemeral: true });
         return;
@@ -415,16 +502,55 @@ const command = {
       return;
     }
 
+    if (sub === 'retention') {
+      const days = clampLogRetentionDays(interaction.options.getInteger('jours', true));
+      await ctx.setSettings(guild.id, { retentionDays: days });
+      await prisma.auditLog
+        .create({ data: { actorId: interaction.user.id, action: 'logs.retention', target: guild.id, details: { retentionDays: days } as never } })
+        .catch(() => {});
+      await interaction.reply({ content: 'Rétention des journaux réglée sur ' + days + ' jours.' });
+      return;
+    }
+
+    if (sub === 'purger') {
+      const g = await gate(ctx, guild.id);
+      if (!g) {
+        await interaction.reply({ content: 'Réglages du journal momentanément indisponibles. Réessaie dans un instant.', ephemeral: true });
+        return;
+      }
+      await interaction.deferReply({ ephemeral: true });
+      const ids = allLogChannels({ routes: g.channels, legacyChannelId: g.logChannelId });
+      let deleted = 0;
+      let failed = 0;
+      let scanned = 0;
+      for (const id of ids) {
+        const channel = guild.channels.cache.get(id) as unknown as (PurgeLogChannelLike & { isTextBased?: () => boolean }) | undefined;
+        const textBased = channel && typeof channel.isTextBased === 'function' ? channel.isTextBased() : true;
+        if (!channel || !textBased || !channel.messages) continue;
+        try {
+          const result = await purgeOldLogMessages({ channel, channelId: id, retentionDays: s.retentionDays });
+          deleted += result.deleted;
+          failed += result.failed;
+          scanned += result.scanned;
+        } catch {
+          failed += 1;
+        }
+      }
+      await interaction.editReply({ content: 'Purge bornée terminée : ' + deleted + ' message(s) supprimé(s), ' + failed + ' échec(s), ' + scanned + ' analysé(s), rétention ' + clampLogRetentionDays(s.retentionDays) + ' jours.' });
+      return;
+    }
+
     if (sub === 'diagnostic') {
       const g = await gate(ctx, guild.id);
       if (!g) {
         await interaction.reply({ content: 'Réglages du journal momentanément indisponibles. Réessaie dans un instant.', ephemeral: true });
         return;
       }
-      const access: ChannelAccess = g.logChannelId ? await channelAccess(guild, g.logChannelId) : { found: false, text: false, missing: [] };
+      const primary = g.logChannelId ?? Object.values(normalizeLogRoutes(g.channels))[0] ?? null;
+      const access: ChannelAccess = primary ? await channelAccess(guild, primary) : { found: false, text: false, missing: [] };
       const health = diagnoseLogs({
         moduleEnabled: g.on,
-        channelId: g.logChannelId,
+        channelId: primary,
         channelFound: access.found,
         channelText: access.text,
         missingPermissions: access.missing,
@@ -472,7 +598,7 @@ const command = {
 export default defineModule({
   id: 'logs',
   name: 'Journal avancé',
-  version: '1.2.0',
+  version: '1.3.0',
   settingsSchema,
   permissions: ['logs.manage'],
   commands: [command],
@@ -485,4 +611,12 @@ export default defineModule({
     onRoleUpdate as EventDefinition,
     onVoice as EventDefinition,
   ],
+  setup(ctx) {
+    if (retentionTimers.has(ctx.botId)) return;
+    const timer = setInterval(() => {
+      void runLogRetention(ctx).catch((err) => ctx.logger.warn('Journal : balayage de rétention impossible', { error: errorText(err) }));
+    }, LOG_PURGE_INTERVAL_MS);
+    timer.unref?.();
+    retentionTimers.set(ctx.botId, timer);
+  },
 });

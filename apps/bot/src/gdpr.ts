@@ -113,11 +113,12 @@ export async function exportMemberData(store: GdprStore, scope: GdprScope, now: 
     where: { botId: scope.botId, guildId: scope.guildId, createdBy: scope.userId },
   });
   const auditLogs = await rows(store, 'auditLog', { where: { actorId: scope.userId }, take: 1000 });
+  const arrivalVerifications = await rows(store, 'arrivalVerification', { where });
 
   const data = {
     sanctions, sanctionNotes, tickets, ticketEvents, antiRaidActions,
     xpGrants, levelRewards, levels, inventory, accounts, ledgerEntries, transactions,
-    giveaways, polls, suggestions, tags, automationDefinitions, auditLogs,
+    giveaways, polls, suggestions, tags, automationDefinitions, auditLogs, arrivalVerifications,
   };
   const counts = Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value.length]));
   return { generatedAt: new Date(now).toISOString(), scope, counts, data };
@@ -226,6 +227,7 @@ export async function deleteMemberData(store: GdprStore, scope: GdprScope, now: 
   counts.auditLogsAnonymized = await updateRows(store, 'auditLog', {
     where: { actorId: scope.userId }, data: { actorId: ANON },
   });
+  counts.arrivalVerificationsDeleted = await deleteRows(store, 'arrivalVerification', { where });
 
   return { completedAt: new Date(now).toISOString(), scope, anonymizedLabel: ANON, counts };
 }
@@ -251,6 +253,7 @@ export async function purgeGuildData(store: GdprStore, scope: GuildScope, now: n
     economyShopItemsDeleted: await deleteRows(store, 'economyShopItem', { where }),
     economyInventoryItemsDeleted: await deleteRows(store, 'economyInventoryItem', { where }),
     automationDefinitionsDeleted: await deleteRows(store, 'automationDefinitionRecord', { where }),
+    arrivalVerificationsDeleted: await deleteRows(store, 'arrivalVerification', { where }),
     guildExtensionStatesDeleted: await deleteRows(store, 'guildExtensionState', { where }),
     guildConfigsDeleted: await deleteRows(store, 'guildConfig', { where }),
     guildSettingsDeleted: await deleteRows(store, 'guildSettings', { where: { guildId: scope.guildId } }),
@@ -274,6 +277,7 @@ export async function runRetentionSweep(store: GdprStore, now: number = Date.now
     ticketEvents: await deleteRows(store, 'ticketEvent', { where: { createdAt: { lt: cut(RETENTION_POLICY_DAYS.ticketEvents) } } }),
     economyTransactions: await deleteRows(store, 'economyTransaction', { where: { createdAt: { lt: cut(RETENTION_POLICY_DAYS.economyTransactions) } } }),
     sanctions: await deleteRows(store, 'sanction', { where: { createdAt: { lt: cut(RETENTION_POLICY_DAYS.sanctions) } } }),
+    arrivalVerifications: await deleteRows(store, 'arrivalVerification', { where: { status: { in: ['VERIFIED', 'EXPIRED', 'KICKED'] }, updatedAt: { lt: cut(RETENTION_POLICY_DAYS.arrivalVerifications) } } }),
   };
   return { ranAt: new Date(now).toISOString(), counts };
 }

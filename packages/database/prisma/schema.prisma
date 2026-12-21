@@ -559,3 +559,27 @@ model GuildExtensionState {
   @@index([botId, guildId])
   @@map("guild_extension_states")
 }
+
+/// Vérification à l'arrivée : bouton persistant et rôle temporaire rattachés au membre.
+model ArrivalVerification {
+  id             String    @id @default(cuid())
+  botId          String
+  guildId        String
+  userId         String
+  mode           String    @default("button")
+  status         String    @default("PENDING")
+  channelId      String?
+  messageId      String?
+  tempRoleId     String?
+  verifiedRoleId String?
+  kickOnTimeout  Boolean   @default(false)
+  expiresAt      DateTime
+  verifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([botId, guildId, userId])
+  @@index([botId, status, expiresAt])
+  @@index([guildId, userId])
+  @@map("arrival_verifications")
+}

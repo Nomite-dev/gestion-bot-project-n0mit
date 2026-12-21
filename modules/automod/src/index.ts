@@ -1,4 +1,4 @@
-import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/core';
+import { defineModule, normalizeLogRoutes, resolveLogChannel, type EventDefinition, type ModuleContext } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import {
   EmbedBuilder,
@@ -9,6 +9,7 @@ import {
 } from 'discord.js';
 import { z } from 'zod';
 import { checkMessage, RepeatTracker, type AutomodRules, type Violation } from './engine';
+import { formatAutomodEvent, formatAutomodReport, planAutomodAction } from './guard';
 
 /**
  * Réglages du module, par serveur et par bot (le gestionnaire les range sous <botId>:automod).
@@ -27,6 +28,7 @@ const settingsSchema = z.object({
   timeoutMinutes: z.number().min(1).max(10080).default(10),
   exemptRoles: z.array(z.string()).default([]),
   exemptChannels: z.array(z.string()).default([]),
+  dryRun: z.boolean().default(false),
 });
 type Settings = z.infer<typeof settingsSchema>;
 
@@ -45,26 +47,34 @@ setInterval(() => repeats.prune(), 120_000).unref();
 const ACTION_LABEL: Record<Settings['action'], string> = { delete: 'suppression du message', timeout: 'suppression et exclusion temporaire' };
 
 /** Journalise l'infraction : salon de journal du serveur (s'il est réglé) et événement du bot. */
-async function report(ctx: ModuleContext, guild: Guild, userId: string, channelId: string, v: Violation, s: Settings) {
-  await prisma.sanction
-    .create({ data: { botId: ctx.botId, guildId: guild.id, userId, moderatorId: ctx.client.user?.id ?? ctx.botId, type: 'automod', reason: v.reason } })
-    .catch(() => {});
+async function report(ctx: ModuleContext, guild: Guild, userId: string, channelId: string, v: Violation, s: Settings, simulated: boolean) {
+  if (!simulated) {
+    await prisma.sanction
+      .create({ data: { botId: ctx.botId, guildId: guild.id, userId, moderatorId: ctx.client.user?.id ?? ctx.botId, type: 'automod', reason: v.reason } })
+      .catch(() => {});
+  }
   await prisma.botEvent
-    .create({ data: { botId: ctx.botId, kind: 'automod', message: 'Automod (' + v.rule + ') sur ' + guild.name + ' : ' + v.reason } })
+    .create({ data: { botId: ctx.botId, kind: simulated ? 'automod-simulation' : 'automod', message: formatAutomodEvent({ rule: v.rule, reason: v.reason, guildName: guild.name, simulated }) } })
     .catch(() => {});
 
   const cfg = await prisma.guildConfig
     .findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: guild.id } } })
     .catch(() => null);
-  const ch = cfg?.logChannelId ? guild.channels.cache.get(cfg.logChannelId) : null;
+  const logsRow = await prisma.moduleSettings
+    .findUnique({ where: { guildId_moduleId: { guildId: guild.id, moduleId: ctx.botId + ':logs' } } })
+    .catch(() => null);
+  const routes = normalizeLogRoutes(((logsRow?.settings ?? {}) as Record<string, unknown>).channels);
+  const destination = resolveLogChannel({ routes, legacyChannelId: cfg?.logChannelId ?? null }, 'moderation');
+  const ch = destination ? guild.channels.cache.get(destination) : null;
   if (!ch || !ch.isTextBased() || !('send' in ch)) return;
 
+  const text = formatAutomodReport({ userId, channelId, reason: v.reason, actionLabel: ACTION_LABEL[s.action], simulated });
   const embed = new EmbedBuilder()
-    .setColor(0xe0a800)
-    .setTitle('Automod')
-    .setDescription('Message de <@' + userId + '> retiré dans <#' + channelId + '> : ' + v.reason + '.')
-    .addFields({ name: 'Réaction', value: ACTION_LABEL[s.action], inline: true })
-    .setFooter({ text: 'Automod' });
+    .setColor(simulated ? 0x7a8aa0 : 0xe0a800)
+    .setTitle(text.title)
+    .setDescription(text.description)
+    .addFields({ name: 'Réaction', value: text.reaction, inline: true })
+    .setFooter({ text: simulated ? 'Automod — simulation' : 'Automod' });
   await ch.send({ embeds: [embed] }).catch(() => {});
 }
 
@@ -92,11 +102,12 @@ const onMessage: EventDefinition<'messageCreate'> = {
     }
     if (!violation) return;
 
-    await message.delete().catch(() => {});
-    if (s.action === 'timeout' && member?.moderatable) {
-      await member.timeout(s.timeoutMinutes * 60_000, 'Automod : ' + violation.reason).catch(() => {});
+    const plan = planAutomodAction(s);
+    if (plan.deleteMessage) await message.delete().catch(() => {});
+    if (plan.timeoutMinutes !== null && member?.moderatable) {
+      await member.timeout(plan.timeoutMinutes * 60_000, 'Automod : ' + violation.reason).catch(() => {});
     }
-    await report(ctx, message.guild, message.author.id, message.channelId, violation, s);
+    await report(ctx, message.guild, message.author.id, message.channelId, violation, s, plan.simulated);
   },
 };
 
@@ -165,6 +176,12 @@ const command = {
     )
     .addSubcommand((s) =>
       s
+        .setName('simulation')
+        .setDescription('Mode dry-run : détecte et journalise sans supprimer ni sanctionner')
+        .addBooleanOption((o) => o.setName('actif').setDescription('Oui pour activer la simulation').setRequired(true)),
+    )
+    .addSubcommand((s) =>
+      s
         .setName('ignorer')
         .setDescription('Exempte un salon ou un rôle du filtrage')
         .addStringOption((o) =>
@@ -195,6 +212,7 @@ const command = {
         .addFields(
           { name: 'Filtrage', value: s.enabled ? 'activé' : 'désactivé', inline: true },
           { name: 'Réaction', value: ACTION_LABEL[s.action] + (s.action === 'timeout' ? ' (' + s.timeoutMinutes + ' min)' : ''), inline: true },
+          { name: 'Simulation', value: s.dryRun ? 'oui (dry-run, aucune sanction réelle)' : 'non', inline: true },
           { name: 'Invitations', value: s.blockInvites ? 'bloquées' : 'tolérées', inline: true },
           { name: 'Liens', value: s.blockLinks ? 'bloqués' : 'tolérés', inline: true },
           { name: 'Majuscules', value: s.maxCapsPercent >= 100 ? 'non filtrées' : s.maxCapsPercent + ' % max dès ' + s.capsMinLength + ' lettres', inline: true },
@@ -244,6 +262,10 @@ const command = {
       const minutes = interaction.options.getInteger('minutes');
       patch = { action: type, ...(minutes ? { timeoutMinutes: minutes } : {}) };
       message = 'Réaction réglée sur : ' + ACTION_LABEL[type] + (type === 'timeout' ? ' (' + (minutes ?? s.timeoutMinutes) + ' min)' : '') + '.';
+    } else if (sub === 'simulation') {
+      const actif = interaction.options.getBoolean('actif', true);
+      patch = { dryRun: actif };
+      message = actif ? 'Mode simulation Automod activé : détections journalisées sans suppression ni exclusion.' : 'Mode simulation Automod désactivé : actions réelles rétablies.';
     } else if (sub === 'ignorer') {
       const cible = interaction.options.getString('cible', true);
       const id = interaction.options.getString('identifiant', true).trim().replace(/[<#@&!>]/g, '');
@@ -269,7 +291,7 @@ const command = {
 export default defineModule({
   id: 'automod',
   name: 'Automod',
-  version: '1.0.0',
+  version: '1.1.0',
   settingsSchema,
   permissions: ['automod.manage'],
   commands: [command],
