@@ -129,6 +129,7 @@ export function buildConfig(state: ConfigState, rubric = 'apercu') {
       { id: 'cfg:lg:messages', label: 'Messages', style: lf.messages ? 'primary' : 'secondary' },
       { id: 'cfg:lg:salons', label: 'Salons', style: lf.salons ? 'primary' : 'secondary' },
       { id: 'cfg:lg:moderation', label: 'Modération', style: lf.moderation ? 'primary' : 'secondary' },
+      { id: 'cfg:btn:log-test', label: 'Tester le journal', style: 'secondary' },
     ]));
   } else if (chosen.id === 'automod') {
     const r = state.automodRules;
