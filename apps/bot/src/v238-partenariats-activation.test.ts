@@ -64,7 +64,7 @@ describe('V2-38 — Partenariats : 404 → création, code permanent, pubs multi
     const input = 'Salut @everyone et @here ! @user contact@everyone.fr @everyone2 https://discord.gg/x';
     const out = neutralizeMassMentions(input);
     expect(out).toBe('Salut @\u200beveryone et @\u200bhere ! @user contact@\u200beveryone.fr @everyone2 https://discord.gg/x');
-    expect(out).not.toContain('@everyone');
+    expect(out).not.toMatch(/@everyone(?!2)/);
     expect(out).not.toContain('@here');
     expect(out).toContain('@user');
     expect(out).toContain('https://discord.gg/x');
