@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SLASH_JSON } from './commands';
 import { DISCORD_SLASH_GLOBAL_LIMIT, DISCORD_SLASH_GUILD_LIMIT, planSlashSync } from './slash-sync';
+import { SLASH_COMMAND_GROUPS } from './slash-groups';
 
 const payload = (name: string) => ({ name, description: 'x' });
 const names = (list: readonly unknown[]) => list.map((item, index) => {
