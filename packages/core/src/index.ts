@@ -12,3 +12,4 @@ export * from './licence-policy';
 export * from './lifecycle';
 export * from './config-preview';
 export * from './observability';
+export * from './log-routing';

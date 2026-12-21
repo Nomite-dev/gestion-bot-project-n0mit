@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.6';
+export const VERSION = '0.2.7';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.7',
+    date: '2026-12-21',
+    titre: 'Journaux multi-salons, modes simulation et vérification à l’arrivée',
+    points: [
+      'Journaux routés par catégorie (modération, messages, membres, vocal) avec salon dédié ou repli sur le salon général, garde anti-boucle et purge bornée configurable de 7 à 365 jours.',
+      'Mode simulation (dry-run) sur Automod et AntiRaid : détections et actions journalisées [SIMULATION] sans suppression, rôle, exclusion ni incident réel.',
+      'Socle persistant de vérification à l’arrivée : bouton ou rôle temporaire, validation par le membre, expiration rattrapée au redémarrage et expulsion optionnelle.',
+      'Tests Vitest dédiés routage journaux, anti-boucle, purge bornée, dry-run et vérification persistante.',
+    ],
+  },
   {
     version: '0.2.6',
     date: '2026-12-21',

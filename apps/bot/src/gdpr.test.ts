@@ -110,7 +110,7 @@ describe('RGPD V2-56', () => {
   });
 
   it('purge toutes les tables rattachees au serveur sur guildDelete', async () => {
-    const tables = ['ticket','ticketForm','sanction','antiRaidIncident','xpGrant','levelReward','level','giveaway','pollRecord','reactionRole','suggestion','tag','economyTransaction','economyAccount','economyShopItem','economyInventoryItem','automationDefinitionRecord','guildExtensionState','guildConfig','guildSettings','moduleSettings','onboardingNotice'];
+    const tables = ['ticket','ticketForm','sanction','antiRaidIncident','xpGrant','levelReward','level','giveaway','pollRecord','reactionRole','suggestion','tag','economyTransaction','economyAccount','economyShopItem','economyInventoryItem','automationDefinitionRecord','arrivalVerification','guildExtensionState','guildConfig','guildSettings','moduleSettings','onboardingNotice'];
     const calls: Record<string, any> = {};
     const store: Record<string, any> = {};
     for (const table of tables) {
@@ -126,7 +126,7 @@ describe('RGPD V2-56', () => {
   });
 
   it('applique les coupures de retention planifiees', async () => {
-    const tables = ['botEvent','automationActionReceipt','xpGrant','antiRaidIncident','auditLog','giveaway','pollRecord','ticketEvent','economyTransaction','sanction'];
+    const tables = ['botEvent','automationActionReceipt','xpGrant','antiRaidIncident','auditLog','giveaway','pollRecord','ticketEvent','economyTransaction','sanction','arrivalVerification'];
     const calls: Record<string, any> = {};
     const store: Record<string, any> = {};
     tables.forEach((table, i) => {
@@ -135,7 +135,7 @@ describe('RGPD V2-56', () => {
     const now = Date.UTC(2026, 11, 21);
     const out = await runRetentionSweep(store as unknown as GdprStore, now);
     expect(out.ranAt).toBe('2026-12-21T00:00:00.000Z');
-    expect(Object.values(out.counts).reduce((a, b) => a + b, 0)).toBe(55);
+    expect(Object.values(out.counts).reduce((a, b) => a + b, 0)).toBe(66);
     const day = 86400000;
     expect(calls.botEvent.where.createdAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.botEvents * day);
     expect(calls.auditLog.where.createdAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.auditLogs * day);

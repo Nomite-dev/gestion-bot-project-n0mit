@@ -10,6 +10,7 @@ export const RETENTION_POLICY_DAYS = {
   ticketEvents: 365,
   economyTransactions: 365,
   sanctions: 365,
+  arrivalVerifications: 90,
 } as const;
 
 export type RetentionKey = keyof typeof RETENTION_POLICY_DAYS;
@@ -32,4 +33,5 @@ export const RETENTION_LABELS: Record<RetentionKey, string> = {
   ticketEvents: 'Evenements de tickets',
   economyTransactions: 'Transactions economiques',
   sanctions: 'Sanctions archivees',
+  arrivalVerifications: 'Verifications a l arrivee terminees',
 };
