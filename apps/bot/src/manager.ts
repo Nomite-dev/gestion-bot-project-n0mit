@@ -55,7 +55,10 @@ export class ModuleManager {
       for (const command of m.commands) {
         const name = command.data.name;
         if (this.options.reserved?.(name)) {
-          this.logger.warn('Commande de module ignorée (nom déjà utilisé par le bot)', { module: m.id, command: name });
+          // Doublon connu ping/ping : le bot fournit déjà la commande et ses alias (latence).
+          if (!(m.id === 'ping' && name === 'ping')) {
+            this.logger.warn('Commande de module ignorée (nom déjà utilisé par le bot)', { module: m.id, command: name });
+          }
           continue;
         }
         if (this.commands.has(name)) {

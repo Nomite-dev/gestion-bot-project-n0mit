@@ -357,17 +357,35 @@ export interface PersistedExtensionState {
   extensionId: string;
   installed: boolean;
   enabled: boolean;
+  /** Essai unique par extension et serveur (7 jours par défaut). */
+  trialUsed?: boolean;
+  trialStartedAt?: string | null;
+  trialExpiresAt?: string | null;
 }
+
+export interface PersistedExtensionSave {
+  installed: boolean;
+  enabled: boolean;
+  trialUsed?: boolean;
+  trialStartedAt?: string | null;
+  trialExpiresAt?: string | null;
+}
+
+export const EXTENSION_TRIAL_DAYS = 7;
+export const EXTENSION_TRIAL_MS = EXTENSION_TRIAL_DAYS * 24 * 60 * 60 * 1000;
 
 /** Magasin injectable : Prisma en production, mémoire/Fake dans les tests. */
 export interface ExtensionStateStore {
   load(botId: string, guildId: string): Promise<PersistedExtensionState[]>;
-  save(botId: string, guildId: string, extensionId: string, state: { installed: boolean; enabled: boolean }): Promise<void>;
+  save(botId: string, guildId: string, extensionId: string, state: PersistedExtensionSave): Promise<void>;
 }
 
 interface GuildExtensionState {
   installed: Record<string, boolean>;
   enabled: Record<string, boolean>;
+  trialUsed: Record<string, boolean>;
+  trialStartedAt: Record<string, number | null>;
+  trialExpiresAt: Record<string, number | null>;
 }
 
 /**
@@ -384,12 +402,14 @@ export class ExtensionRuntime {
   private readonly guildStates = new Map<string, GuildExtensionState>();
   private readonly guildLoadedAt = new Map<string, number>();
   private readonly pendingPersists = new Set<Promise<void>>();
+  private readonly now: () => number;
 
-  constructor(options: { registry?: ExtensionRegistryLike; guard?: ExtensionProviderGuard; logger?: { warn: (msg: string, meta?: unknown) => void }; providers?: Record<string, ExtensionProviderHandler>; stateStore?: ExtensionStateStore } = {}) {
+  constructor(options: { registry?: ExtensionRegistryLike; guard?: ExtensionProviderGuard; logger?: { warn: (msg: string, meta?: unknown) => void }; providers?: Record<string, ExtensionProviderHandler>; stateStore?: ExtensionStateStore; now?: () => number } = {}) {
     this.registry = options.registry ?? new ExtensionRegistry();
     this.guard = options.guard ?? new ExtensionProviderGuard();
     this.logger = options.logger;
     this.stateStore = options.stateStore;
+    this.now = options.now ?? (() => Date.now());
     for (const [id, handler] of Object.entries(INTERNAL_EXTENSION_PROVIDERS)) this.providers.set(id, handler);
     if (options.providers) {
       for (const [id, handler] of Object.entries(options.providers)) this.providers.set(id, handler);
@@ -419,6 +439,8 @@ export class ExtensionRuntime {
     const state = this.guildStates.get(this.scopeKey(scope));
     if (!state) return entry;
     if (entry.status === 'available' && state.installed[id] === true) {
+      const trialExpiresAt = state.trialExpiresAt[id];
+      if (typeof trialExpiresAt === 'number' && trialExpiresAt <= this.now()) return entry;
       return { ...entry, installed: true, status: 'installed_default', installable: false };
     }
     // Une extension installée par défaut reste toujours installée pour chaque serveur.
@@ -435,7 +457,7 @@ export class ExtensionRuntime {
     const key = this.scopeKey(scope);
     let state = this.guildStates.get(key);
     if (!state) {
-      state = { installed: {}, enabled: {} };
+      state = { installed: {}, enabled: {}, trialUsed: {}, trialStartedAt: {}, trialExpiresAt: {} };
       this.guildStates.set(key, state);
     }
     return state;
@@ -448,9 +470,17 @@ export class ExtensionRuntime {
     const state = this.guildStates.get(this.scopeKey(scope));
     if (!entry || !state) return;
     const enabled = state.enabled[id] ?? (this.providerHealth(id, scope).status !== 'disabled');
+    const startedAt = state.trialStartedAt[id];
+    const expiresAt = state.trialExpiresAt[id];
     let task: Promise<void>;
     task = store
-      .save(scope.botId, scope.guildId, id, { installed: Boolean(entry.installed), enabled })
+      .save(scope.botId, scope.guildId, id, {
+        installed: Boolean(entry.installed),
+        enabled,
+        trialUsed: Boolean(state.trialUsed[id]),
+        trialStartedAt: typeof startedAt === 'number' ? new Date(startedAt).toISOString() : null,
+        trialExpiresAt: typeof expiresAt === 'number' ? new Date(expiresAt).toISOString() : null,
+      })
       .catch((error) => {
         this.logger?.warn('Persistance extension en échec', { extension: id, error: maskProviderSecrets(error) });
       })
@@ -472,10 +502,15 @@ export class ExtensionRuntime {
     }
     try {
       const rows = await this.stateStore.load(botId, guildId);
-      const state: GuildExtensionState = { installed: {}, enabled: {} };
+      const state: GuildExtensionState = { installed: {}, enabled: {}, trialUsed: {}, trialStartedAt: {}, trialExpiresAt: {} };
       for (const row of rows) {
         state.installed[row.extensionId] = row.installed;
         state.enabled[row.extensionId] = row.enabled;
+        state.trialUsed[row.extensionId] = row.trialUsed === true;
+        const started = row.trialStartedAt ? Date.parse(row.trialStartedAt) : NaN;
+        const expires = row.trialExpiresAt ? Date.parse(row.trialExpiresAt) : NaN;
+        state.trialStartedAt[row.extensionId] = Number.isFinite(started) ? started : null;
+        state.trialExpiresAt[row.extensionId] = Number.isFinite(expires) ? expires : null;
         const gkey = this.guardKey(row.extensionId, scope);
         const health = this.guard.health(gkey);
         if (!row.enabled && health.status !== 'disabled') this.guard.disable(gkey, 'désactivée depuis le panneau manager');
@@ -566,7 +601,9 @@ export class ExtensionRuntime {
       return { ok: false, ...(decision.code ? { code: decision.code } : {}), message: messages[decision.code ?? 'unknown'] ?? decision.reason ?? 'Installation refusée.' };
     }
     if (scope) {
-      this.ensureGuildState(scope).installed[id] = true;
+      const state = this.ensureGuildState(scope);
+      state.installed[id] = true;
+      state.trialExpiresAt[id] = null;
       this.enqueuePersist(scope, id);
       const health = this.health(id, scope);
       const refreshed = this.snapshot(scope).find((item) => item.id === id);
@@ -581,6 +618,48 @@ export class ExtensionRuntime {
     const refreshed = this.snapshot().find((item) => item.id === id);
     this.logger?.warn('Extension installée', { extension: id, health: health.status });
     return { ok: true, message: entry.name + ' installée.', ...(refreshed ? { entry: refreshed } : {}) };
+  }
+
+  /** Essai temporaire : 7 jours, un seul essai par extension et par serveur, quota respecté. */
+  startTrial(plan: string | null | undefined, id: string, scope?: ExtensionScope): { ok: boolean; code?: string; message: string; expiresAt?: string; entry?: ExtensionRuntimeEntry } {
+    if (!scope) return { ok: false, code: 'scope_required', message: 'Essai indisponible hors serveur.' };
+    const base = this.registry.get(id);
+    if (!base) return { ok: false, code: 'unknown', message: 'Extension inconnue : ' + id };
+    const state = this.ensureGuildState(scope);
+    const effective = this.effectiveEntry(id, scope);
+    if (effective?.installed) {
+      return { ok: false, code: state.trialUsed[id] ? 'already_tried' : 'already_installed', message: state.trialUsed[id] ? 'Essai déjà utilisé pour cette extension sur ce serveur.' : base.name + ' est déjà installée.' };
+    }
+    if (base.status === 'coming_soon' || base.status === 'invalid' || !base.hasRealHandler) {
+      return { ok: false, code: base.status === 'invalid' ? 'invalid' : 'unavailable', message: 'Extension indisponible pour un essai.' };
+    }
+    if (state.trialUsed[id]) return { ok: false, code: 'already_tried', message: 'Un seul essai est autorisé par extension et par serveur.' };
+    const decision = this.canInstall(plan, id, scope);
+    if (!decision.allowed) {
+      if (decision.code === 'quota') return { ok: false, code: 'quota', message: 'Quota d’extensions gratuit atteint : passe en Premium pour essayer davantage d’extensions.' };
+      if (decision.code === 'already_installed') return { ok: false, code: 'already_installed', message: base.name + ' est déjà installée.' };
+      return { ok: false, ...(decision.code ? { code: decision.code } : {}), message: 'Essai refusé pour cette extension.' };
+    }
+    const startedAt = this.now();
+    const expiresAt = startedAt + EXTENSION_TRIAL_MS;
+    state.installed[id] = true;
+    state.enabled[id] = true;
+    state.trialUsed[id] = true;
+    state.trialStartedAt[id] = startedAt;
+    state.trialExpiresAt[id] = expiresAt;
+    this.guard.enable(this.guardKey(id, scope));
+    this.enqueuePersist(scope, id);
+    const refreshed = this.snapshot(scope).find((item) => item.id === id);
+    this.logger?.warn('Essai d’extension démarré', { extension: id, guildId: scope.guildId, expiresAt: new Date(expiresAt).toISOString() });
+    return { ok: true, message: base.name + ' : essai de ' + EXTENSION_TRIAL_DAYS + ' jours démarré.', expiresAt: new Date(expiresAt).toISOString(), ...(refreshed ? { entry: refreshed } : {}) };
+  }
+
+  trialInfo(id: string, scope?: ExtensionScope): { used: boolean; active: boolean; expiresAt: string | null } {
+    const key = scope ? this.scopeKey(scope) : undefined;
+    const state = key ? this.guildStates.get(key) : undefined;
+    const expires = state?.trialExpiresAt[id];
+    const active = Boolean(state?.installed[id] && typeof expires === 'number' && expires > this.now() && this.effectiveEntry(id, scope)?.installed);
+    return { used: Boolean(state?.trialUsed[id]), active, expiresAt: typeof expires === 'number' ? new Date(expires).toISOString() : null };
   }
 
   uninstall(id: string, scope?: ExtensionScope): { ok: boolean; message: string } {
@@ -699,8 +778,8 @@ export class ExtensionRuntime {
   }
 }
 
-export function createExtensionRuntime(loaded?: ExtensionLoadResult, logger?: { warn: (msg: string, meta?: unknown) => void }, stateStore?: ExtensionStateStore): ExtensionRuntime {
-  return new ExtensionRuntime({ registry: new ExtensionRegistry(loaded), ...(logger ? { logger } : {}), ...(stateStore ? { stateStore } : {}) });
+export function createExtensionRuntime(loaded?: ExtensionLoadResult, logger?: { warn: (msg: string, meta?: unknown) => void }, stateStore?: ExtensionStateStore, now?: () => number): ExtensionRuntime {
+  return new ExtensionRuntime({ registry: new ExtensionRegistry(loaded), ...(logger ? { logger } : {}), ...(stateStore ? { stateStore } : {}), ...(now ? { now } : {}) });
 }
 
 export function describeExtensionStatus(entry: Pick<ExtensionRegistryEntry, 'status' | 'free' | 'quotaExempt'>): string {
