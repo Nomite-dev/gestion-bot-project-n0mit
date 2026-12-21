@@ -186,8 +186,11 @@ model TicketForm {
   name        String
   description String   @default("")
   fields      Json
-  enabled     Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  enabled        Boolean   @default(true)
+  trialUsed      Boolean   @default(false)
+  trialStartedAt DateTime?
+  trialExpiresAt DateTime?
+  createdAt      DateTime  @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
   tickets     Ticket[]
 
@@ -509,6 +512,9 @@ model GuildExtensionState {
   extensionId String
   installed   Boolean  @default(false)
   enabled     Boolean  @default(true)
+  trialUsed      Boolean  @default(false)
+  trialStartedAt DateTime?
+  trialExpiresAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

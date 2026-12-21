@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { prisma } from '@nomite/database';
 import { decryptSecret, encryptSecret, evaluateLicence, redactSecrets, sanitizeErrorText } from '@nomite/core';
 import type { BotRunner } from './bots';
-import { COMMANDS } from './commands';
+import { COMMANDS, EXTENSION_RUNTIME } from './commands';
 import { diagnostics, journalTest } from './diagnostics';
 import { CATEGORY_ALIAS, CATEGORY_OF, categoryLabel, categoryOrder } from './registry';
 import { canActivateRpExtension, computePlanUpdate, isPremiumPlan, isRpExtension, maskLicenceKey, normaliseLicenceKey, planLabel, rpQuota } from './licence-admin';
@@ -543,6 +543,62 @@ export function startServer(opts: ServerOptions) {
           },
           guilds, modules, events: history,
         });
+      }
+
+      const rx = path.match(/^\/api\/bots\/([^/]+)\/guilds\/([^/]+)\/extensions$/);
+      if (rx && req.method === 'GET') {
+        const botId = rx[1]!;
+        const guildId = rx[2]!;
+        const row = await prisma.bot.findUnique({ where: { id: botId }, select: { plan: true } }).catch(() => null);
+        const plan = row?.plan ?? 'free';
+        await EXTENSION_RUNTIME.loadGuild(botId, guildId, true);
+        const scope = { botId, guildId };
+        return send(res, 200, redactSecrets({
+          ok: true,
+          botId,
+          guildId,
+          plan,
+          quota: EXTENSION_RUNTIME.quota(plan, scope),
+          extensions: EXTENSION_RUNTIME.snapshot(scope).map((entry) => ({
+            id: entry.id,
+            name: entry.name,
+            description: entry.description,
+            status: entry.status,
+            installed: entry.installed,
+            active: entry.active,
+            free: entry.free,
+            quotaExempt: entry.quotaExempt,
+            trial: EXTENSION_RUNTIME.trialInfo(entry.id, scope),
+            health: entry.health,
+          })),
+        }));
+      }
+      if (rx && req.method === 'POST') {
+        const botId = rx[1]!;
+        const guildId = rx[2]!;
+        const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
+        const extensionId = typeof body.extensionId === 'string' ? body.extensionId.trim() : '';
+        const action = typeof body.action === 'string' ? body.action.trim() : '';
+        if (!extensionId || !action) return send(res, 400, { ok: false, error: 'extensionId et action obligatoires' });
+        const row = await prisma.bot.findUnique({ where: { id: botId }, select: { plan: true } }).catch(() => null);
+        const plan = row?.plan ?? 'free';
+        await EXTENSION_RUNTIME.loadGuild(botId, guildId, true);
+        const scope = { botId, guildId };
+        let outcome: { ok: boolean; message?: string; code?: string } = { ok: false, message: 'Action inconnue.' };
+        if (action === 'enable' || action === 'disable') {
+          outcome = EXTENSION_RUNTIME.setEnabled(extensionId, action === 'enable', scope);
+        } else if (action === 'isolate') {
+          outcome = EXTENSION_RUNTIME.isolate(extensionId, typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 200) : 'isolement depuis le panneau web', scope);
+        } else if (action === 'trial') {
+          outcome = EXTENSION_RUNTIME.startTrial(plan, extensionId, scope);
+        }
+        if (outcome.ok) await EXTENSION_RUNTIME.flush();
+        log('info', 'extension ' + extensionId + ' action ' + action + ' ' + (outcome.ok ? 'ok' : 'refusee') + ' sur ' + guildId);
+        return send(res, outcome.ok ? 200 : outcome.code === 'quota' ? 403 : 409, redactSecrets({
+          ok: outcome.ok,
+          ...(outcome.code ? { code: outcome.code } : {}),
+          message: outcome.message ?? '',
+        }));
       }
 
       const rm = path.match(/^\/api\/bots\/([^/]+)\/modules\/([^/]+)$/);

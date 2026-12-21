@@ -21,7 +21,11 @@ export type ManagerAction =
   | 'licence.suspend'
   | 'licence.resume'
   | 'key.revoke'
-  | 'audit.read';
+  | 'audit.read'
+  | 'extensions.read'
+  | 'extension.toggle'
+  | 'extension.isolate'
+  | 'extension.trial';
 
 export const MANAGER_ACTION_SCOPES: Record<ManagerAction, string> = {
   'bot.restart': 'bots.manage',
@@ -32,6 +36,10 @@ export const MANAGER_ACTION_SCOPES: Record<ManagerAction, string> = {
   'licence.resume': 'licences.manage',
   'key.revoke': 'keys.revoke',
   'audit.read': 'audit.read',
+  'extensions.read': 'extensions.manage',
+  'extension.toggle': 'extensions.manage',
+  'extension.isolate': 'extensions.manage',
+  'extension.trial': 'extensions.manage',
 };
 
 export interface ManagerAdminStore {
@@ -188,6 +196,20 @@ export function performManagerAdminAction(store: ManagerAdminStore, input: Manag
   }, now);
   store.events.push(event);
   return { ok: true, entry, line: formatAuditLine(entry), result, event };
+}
+
+export type ManagerScopeAuthResult =
+  | { ok: true; keyId: string }
+  | { ok: false; status: number; error: string; reason?: string; missing?: string[] };
+
+/** Contrôle owner/manager par scope, sans écrire d'audit (lecture ou pré-contrôle). */
+export function authorizeManagerScope(store: ManagerAdminStore, rawKey: string, scope: string, now: number = Date.now()): ManagerScopeAuthResult {
+  const cleaned = rawKey.trim();
+  if (!cleaned) return { ok: false, status: 401, error: 'clé manager absente' };
+  const record = store.keys.get(fingerprintAccessKey(cleaned));
+  const verification = verifyAccessKey(record, cleaned, [scope], now);
+  if (!verification.ok) return { ok: false, status: verification.reason === 'permission manquante' ? 403 : 401, error: 'permission extensions requise', reason: verification.reason, ...(verification.missing ? { missing: verification.missing } : {}) };
+  return { ok: true, keyId: verification.keyId };
 }
 
 export type ManagerAuditListResult =

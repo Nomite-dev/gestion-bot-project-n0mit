@@ -68,6 +68,9 @@ export default function HomePage() {
   const [auditEntries, setAuditEntries] = useState<unknown[]>([]);
   const [platformEvents, setPlatformEvents] = useState<Array<Record<string, unknown>>>([]);
   const [adminBusy, setAdminBusy] = useState(false);
+  const [extensionBotId, setExtensionBotId] = useState('');
+  const [extensionsState, setExtensionsState] = useState<FetchState>({ loading: false, data: null, error: null });
+  const [extensionBusy, setExtensionBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -137,6 +140,49 @@ export default function HomePage() {
     } catch (err) {
       setAdminResult({ ok: false, text: err instanceof Error ? err.message : 'erreur réseau' });
     } finally { setAdminBusy(false); }
+  };
+
+  const extensionQuery = () => ({ botId: extensionBotId.trim(), guildId: adminGuild.trim() });
+
+  const loadExtensions = async () => {
+    const ids = extensionQuery();
+    if (!adminKey.trim() || !ids.botId || !ids.guildId) {
+      setExtensionsState({ loading: false, data: null, error: 'Renseigne la clé admin (scope extensions.manage), le botId et le guildId.' });
+      return;
+    }
+    setExtensionBusy(true);
+    setExtensionsState((prev) => ({ ...prev, loading: true, error: null }));
+    try {
+      const response = await fetch('/api/manager/extensions?botId=' + encodeURIComponent(ids.botId) + '&guildId=' + encodeURIComponent(ids.guildId), {
+        headers: { authorization: 'Bearer ' + adminKey.trim() },
+        cache: 'no-store',
+      });
+      const data: unknown = await response.json().catch(() => null);
+      setExtensionsState({ loading: false, data: response.ok ? data : null, error: response.ok ? null : describeHttpError(response.status, data) });
+    } catch (err) {
+      setExtensionsState({ loading: false, data: null, error: err instanceof Error ? err.message : 'erreur réseau' });
+    } finally { setExtensionBusy(false); }
+  };
+
+  const runExtensionAction = async (extensionId: string, action: 'enable' | 'disable' | 'isolate' | 'trial') => {
+    const ids = extensionQuery();
+    if (!adminKey.trim() || !ids.botId || !ids.guildId) {
+      setExtensionsState({ loading: false, data: null, error: 'Clé admin, botId et guildId obligatoires.' });
+      return;
+    }
+    setExtensionBusy(true);
+    try {
+      const response = await fetch('/api/manager/extensions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + adminKey.trim() },
+        body: JSON.stringify({ ...ids, extensionId, action }),
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) setExtensionsState((prev) => ({ ...prev, error: describeHttpError(response.status, data) }));
+      await loadExtensions();
+    } catch (err) {
+      setExtensionsState((prev) => ({ ...prev, error: err instanceof Error ? err.message : 'erreur réseau' }));
+    } finally { setExtensionBusy(false); }
   };
 
   const loadAudit = async () => {
@@ -461,6 +507,71 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="nm-section" aria-label="Extensions par serveur">
+        <h2>Extensions par serveur</h2>
+        <p className="nm-note">État persisté par bot et serveur, essai unique de 7 jours, quotas Free/Premium stricts. L’activation, l’isolement et l’essai exigent une clé admin disposant du scope extensions.manage (owner/manager).</p>
+        <div className="nm-admin-grid" style={{ marginBottom: 12 }}>
+          <label className="nm-field">Bot (botId)
+            <input value={extensionBotId} onChange={(event) => setExtensionBotId(event.target.value)} placeholder="identifiant du bot" />
+          </label>
+          <label className="nm-field">Serveur (guildId)
+            <input value={adminGuild} onChange={(event) => setAdminGuild(event.target.value)} placeholder="identifiant du serveur" />
+          </label>
+        </div>
+        <div className="nm-actions" style={{ marginBottom: 12 }}>
+          <button type="button" disabled={extensionBusy || !adminKey.trim()} onClick={() => { void loadExtensions(); }}>{extensionBusy ? 'Traitement…' : 'Charger les extensions'}</button>
+        </div>
+        {extensionsState.error && <div className="nm-badge err">{extensionsState.error}</div>}
+        {(() => {
+          const root = asRecord(extensionsState.data);
+          const state = asRecord(root?.state);
+          const quota = asRecord(state?.quota);
+          const list = Array.isArray(state?.extensions) ? state.extensions.map((item) => asRecord(item)).filter((item): item is Record<string, unknown> => Boolean(item)) : [];
+          if (!state) return <p className="nm-note">Aucun état chargé. Renseigne la clé admin, le botId et le guildId puis clique sur « Charger les extensions ».</p>;
+          return (
+            <>
+              <div className="nm-actions" style={{ marginBottom: 10 }}>
+                <span className="nm-badge">Plan {textValue(state.plan)}</span>
+                <span className="nm-badge">Quota utilisé {String(quota?.used ?? 0)}</span>
+                <span className="nm-badge">{quota?.limit == null ? 'illimité' : 'limite ' + String(quota.limit)}</span>
+                <span className="nm-badge">{quota?.premium ? 'Premium' : 'Free'}</span>
+              </div>
+              <div className="nm-table-wrap">
+                <table>
+                  <thead><tr><th>Extension</th><th>Statut</th><th>Activation</th><th>Essai</th><th>Actions owner/manager</th></tr></thead>
+                  <tbody>
+                    {list.map((entry) => {
+                      const id = textValue(entry.id, '');
+                      const active = entry.active === true;
+                      const installed = entry.installed === true;
+                      const status = textValue(entry.status);
+                      const trial = asRecord(entry.trial);
+                      const canTrial = status === 'available' && trial?.used !== true;
+                      return (
+                        <tr key={id}>
+                          <td><strong>{textValue(entry.name, id)}</strong><div className="nm-note nm-mono">{id}</div></td>
+                          <td><span className={'nm-badge ' + (active ? 'ok' : status === 'invalid' ? 'err' : 'warn')}>{status}</span>{entry.quotaExempt === true && <span className="nm-badge">hors quota</span>}</td>
+                          <td>{active ? <span className="nm-badge ok">active</span> : <span className="nm-badge warn">inactive</span>}</td>
+                          <td>{trial?.used === true ? <span className="nm-badge">{trial.active === true ? 'actif jusqu’au ' + textValue(trial.expiresAt) : 'déjà utilisé'}</span> : <span className="nm-note">disponible</span>}</td>
+                          <td>
+                            <div className="nm-actions">
+                              {installed && <button className="secondary" type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(id, active ? 'disable' : 'enable'); }}>{active ? 'Désactiver' : 'Activer'}</button>}
+                              {installed && <button className="secondary" type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(id, 'isolate'); }}>Isoler</button>}
+                              {canTrial && <button type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(id, 'trial'); }}>Essayer 7 jours</button>}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {list.length === 0 && <tr><td colSpan={5}>Aucune extension exposée.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          );
+        })()}
+      </section>
+
       <section className="nm-section" aria-label="Administration protégée">
         <h2>Administration protégée</h2>
         <p className="nm-note">La clé admin n’est jamais stockée ni affichée : elle est envoyée uniquement dans l’en-tête Authorization de cette requête. Les sorties sont masquées avant affichage.</p>
@@ -507,7 +618,7 @@ export default function HomePage() {
       </section>
 
       <footer className="nm-footer">
-        APIs : <code>/api/health</code> · <code>/api/manager/health</code> · <code>/api/manager/state</code> · <code>/api/manager/actions</code> · <code>/api/manager/live</code> · <code>/api/automations</code> · <code>/api/oauth/start</code> · <code>/api/oauth/callback</code>
+        APIs : <code>/api/health</code> · <code>/api/manager/health</code> · <code>/api/manager/state</code> · <code>/api/manager/actions</code> · <code>/api/manager/extensions</code> · <code>/api/manager/live</code> · <code>/api/automations</code> · <code>/api/oauth/start</code> · <code>/api/oauth/callback</code>
       </footer>
     </main>
   );
