@@ -325,6 +325,10 @@ export interface ExtensionHealthView {
 export interface ExtensionRuntimeEntry extends ExtensionRegistryEntry {
   active: boolean;
   quotaExempt: boolean;
+  /** Déclarée au manager mais pas encore autorisée : aucune exécution possible. */
+  declared: boolean;
+  /** Autorisation manager explicite : requise pour activer ou exécuter une extension installée à la demande. */
+  authorized: boolean;
   health: ExtensionHealthView;
 }
 
@@ -383,6 +387,8 @@ export interface ExtensionStateStore {
 interface GuildExtensionState {
   installed: Record<string, boolean>;
   enabled: Record<string, boolean>;
+  declared: Record<string, boolean>;
+  authorized: Record<string, boolean>;
   trialUsed: Record<string, boolean>;
   trialStartedAt: Record<string, number | null>;
   trialExpiresAt: Record<string, number | null>;
@@ -457,7 +463,7 @@ export class ExtensionRuntime {
     const key = this.scopeKey(scope);
     let state = this.guildStates.get(key);
     if (!state) {
-      state = { installed: {}, enabled: {}, trialUsed: {}, trialStartedAt: {}, trialExpiresAt: {} };
+      state = { installed: {}, enabled: {}, declared: {}, authorized: {}, trialUsed: {}, trialStartedAt: {}, trialExpiresAt: {} };
       this.guildStates.set(key, state);
     }
     return state;
@@ -502,10 +508,11 @@ export class ExtensionRuntime {
     }
     try {
       const rows = await this.stateStore.load(botId, guildId);
-      const state: GuildExtensionState = { installed: {}, enabled: {}, trialUsed: {}, trialStartedAt: {}, trialExpiresAt: {} };
+      const state: GuildExtensionState = { installed: {}, enabled: {}, declared: {}, authorized: {}, trialUsed: {}, trialStartedAt: {}, trialExpiresAt: {} };
       for (const row of rows) {
         state.installed[row.extensionId] = row.installed;
         state.enabled[row.extensionId] = row.enabled;
+        state.authorized[row.extensionId] = row.installed;
         state.trialUsed[row.extensionId] = row.trialUsed === true;
         const started = row.trialStartedAt ? Date.parse(row.trialStartedAt) : NaN;
         const expires = row.trialExpiresAt ? Date.parse(row.trialExpiresAt) : NaN;
@@ -566,9 +573,14 @@ export class ExtensionRuntime {
   }
 
   snapshot(scope?: ExtensionScope): ExtensionRuntimeEntry[] {
+    const key = scope ? this.scopeKey(scope) : undefined;
+    const state = key ? this.guildStates.get(key) : undefined;
     return this.effectiveList(scope).map((entry) => {
-      const health = this.health(entry.id, scope);
-      return { ...entry, active: health.active, quotaExempt: entry.quotaExempt, health };
+      const declared = Boolean(state?.declared[entry.id]);
+      const authorized = entry.status === 'installed_default' ? entry.installed : state ? state.authorized[entry.id] === true : entry.installed;
+      let health = this.health(entry.id, scope);
+      if (declared && !authorized) health = { status: 'disabled', label: 'À autoriser', active: false, isolated: true, failures: 0, totalCalls: 0, totalFailures: 0 };
+      return { ...entry, installed: authorized || entry.installed, declared, authorized, active: authorized && health.active, quotaExempt: entry.quotaExempt, health };
     });
   }
 
@@ -603,6 +615,10 @@ export class ExtensionRuntime {
     if (scope) {
       const state = this.ensureGuildState(scope);
       state.installed[id] = true;
+      state.authorized[id] = true;
+      state.declared[id] = true;
+      state.enabled[id] = true;
+      this.guard.enable(this.guardKey(id, scope));
       state.trialExpiresAt[id] = null;
       this.enqueuePersist(scope, id);
       const health = this.health(id, scope);
@@ -644,6 +660,7 @@ export class ExtensionRuntime {
     const expiresAt = startedAt + EXTENSION_TRIAL_MS;
     state.installed[id] = true;
     state.enabled[id] = true;
+    state.authorized[id] = true;
     state.trialUsed[id] = true;
     state.trialStartedAt[id] = startedAt;
     state.trialExpiresAt[id] = expiresAt;
@@ -662,6 +679,61 @@ export class ExtensionRuntime {
     return { used: Boolean(state?.trialUsed[id]), active, expiresAt: typeof expires === 'number' ? new Date(expires).toISOString() : null };
   }
 
+  isAuthorized(id: string, scope?: ExtensionScope): boolean {
+    const entry = this.registry.get(id);
+    if (!entry) return false;
+    if (entry.status === 'installed_default') return true;
+    if (!scope) return Boolean(this.effectiveEntry(id, scope)?.installed);
+    const state = this.guildStates.get(this.scopeKey(scope));
+    return Boolean(state && state.authorized[id] === true && state.installed[id] === true);
+  }
+
+  /** Déclare une extension manifeste/catalogue au manager, sans l’autoriser ni l’exécuter. */
+  declare(plan: string | null | undefined, id: string, scope?: ExtensionScope): { ok: boolean; code?: string; message: string; entry?: ExtensionRuntimeEntry } {
+    const base = this.registry.get(id);
+    if (!base) return { ok: false, code: 'unknown', message: 'Extension inconnue : ' + id };
+    if (!scope) return { ok: false, code: 'scope_required', message: 'Déclaration indisponible hors serveur.' };
+    if (base.status === 'invalid') return { ok: false, code: 'invalid', message: 'Extension invalide : manifeste en erreur.' };
+    if (base.status === 'coming_soon' || !base.hasRealHandler) return { ok: false, code: 'unavailable', message: 'Extension indisponible : aucun handler réel.' };
+    if (this.effectiveEntry(id, scope)?.installed) return { ok: false, code: 'already_installed', message: base.name + ' est déjà installée.' };
+    const decision = this.canInstall(plan, id, scope);
+    if (!decision.allowed) return { ok: false, ...(decision.code ? { code: decision.code } : {}), message: decision.code === 'quota' ? 'Quota d’extensions gratuit atteint : passe en Premium.' : decision.reason ?? 'Déclaration refusée.' };
+    const state = this.ensureGuildState(scope);
+    state.declared[id] = true;
+    state.authorized[id] = false;
+    state.installed[id] = false;
+    this.logger?.warn('Extension déclarée', { extension: id, guildId: scope.guildId });
+    const refreshed = this.snapshot(scope).find((item) => item.id === id);
+    return { ok: true, message: base.name + ' déclarée : en attente d’autorisation manager.', ...(refreshed ? { entry: refreshed } : {}) };
+  }
+
+  /** Autorise une extension déclarée (ou disponible) puis l’active réellement pour ce serveur. */
+  authorize(plan: string | null | undefined, id: string, scope?: ExtensionScope): { ok: boolean; code?: string; message: string; entry?: ExtensionRuntimeEntry } {
+    const base = this.registry.get(id);
+    if (!base) return { ok: false, code: 'unknown', message: 'Extension inconnue : ' + id };
+    if (!scope) return { ok: false, code: 'scope_required', message: 'Autorisation indisponible hors serveur.' };
+    if (base.status === 'invalid') return { ok: false, code: 'invalid', message: 'Extension invalide : manifeste en erreur.' };
+    if (base.status === 'coming_soon' || !base.hasRealHandler) return { ok: false, code: 'unavailable', message: 'Extension indisponible : aucun handler réel.' };
+    const state = this.ensureGuildState(scope);
+    if (!state.declared[id] && !this.effectiveEntry(id, scope)?.installed) {
+      return { ok: false, code: 'not_declared', message: base.name + ' doit d’abord être déclarée.' };
+    }
+    if (state.installed[id] !== true) {
+      const decision = this.canInstall(plan, id, scope);
+      if (!decision.allowed) return { ok: false, ...(decision.code ? { code: decision.code } : {}), message: decision.code === 'quota' ? 'Quota d’extensions gratuit atteint : passe en Premium.' : decision.reason ?? 'Autorisation refusée.' };
+    }
+    state.installed[id] = true;
+    state.authorized[id] = true;
+    state.declared[id] = true;
+    state.enabled[id] = true;
+    state.trialExpiresAt[id] = null;
+    this.guard.enable(this.guardKey(id, scope));
+    this.enqueuePersist(scope, id);
+    this.logger?.warn('Extension autorisée', { extension: id, guildId: scope.guildId });
+    const refreshed = this.snapshot(scope).find((item) => item.id === id);
+    return { ok: true, message: base.name + ' autorisée et activée.', ...(refreshed ? { entry: refreshed } : {}) };
+  }
+
   uninstall(id: string, scope?: ExtensionScope): { ok: boolean; message: string } {
     const entry = this.registry.get(id);
     if (!entry) return { ok: false, message: 'Extension inconnue : ' + id };
@@ -671,6 +743,10 @@ export class ExtensionRuntime {
         return { ok: false, message: 'Extension non désinstallable ou introuvable.' };
       }
       state.installed[id] = false;
+      state.authorized[id] = false;
+      state.declared[id] = false;
+      state.enabled[id] = false;
+      this.guard.disable(this.guardKey(id, scope), 'extension retirée depuis le panneau manager');
       this.enqueuePersist(scope, id);
       return { ok: true, message: entry.name + ' désinstallée.' };
     }
@@ -685,8 +761,16 @@ export class ExtensionRuntime {
     const entry = this.effectiveEntry(id, scope);
     if (!entry) return { ok: false, message: 'Extension inconnue : ' + id };
     if (entry.status === 'invalid') return { ok: false, message: 'Extension invalide : ' + (entry.error || 'manifeste en erreur') };
+    if (scope && entry.status !== 'installed_default') {
+      const state = this.guildStates.get(this.scopeKey(scope));
+      if (state?.declared[id] && state.authorized[id] !== true) return { ok: false, code: 'not_authorized', message: entry.name + ' doit d’abord être autorisée par le manager.' } as { ok: boolean; message: string; entry?: ExtensionRuntimeEntry };
+    }
     if (entry.status === 'coming_soon' || !entry.installed || !entry.hasRealHandler) {
       return { ok: false, message: 'Bientôt disponible : cette extension n’est pas installable tant qu’elle n’a pas de handler réel.' };
+    }
+    if (scope && entry.status !== 'installed_default') {
+      const state = this.guildStates.get(this.scopeKey(scope));
+      if (state && state.authorized[id] !== true) return { ok: false, code: 'not_authorized', message: entry.name + ' doit d’abord être autorisée par le manager.' } as { ok: boolean; message: string; entry?: ExtensionRuntimeEntry };
     }
     const gkey = this.guardKey(id, scope);
     if (enabled) this.guard.enable(gkey);

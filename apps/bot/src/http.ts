@@ -179,7 +179,7 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   catch { throw new Error('JSON invalide'); }
 }
 
-function send(res: ServerResponse, code: number, body: unknown, type = 'application/json', extra: Record<string, string | string[]> = {}) {
+function send(res: ServerResponse, code: number, body: unknown, type = 'application/json; charset=utf-8', extra: Record<string, string | string[]> = {}) {
   res.writeHead(code, {
     'Content-Type': type,
     'Cache-Control': 'no-store',
@@ -644,6 +644,8 @@ export function startServer(opts: ServerOptions) {
             description: entry.description,
             status: entry.status,
             installed: entry.installed,
+            declared: entry.declared,
+            authorized: entry.authorized,
             active: entry.active,
             free: entry.free,
             quotaExempt: entry.quotaExempt,
@@ -664,15 +666,25 @@ export function startServer(opts: ServerOptions) {
         await EXTENSION_RUNTIME.loadGuild(botId, guildId, true);
         const scope = { botId, guildId };
         let outcome: { ok: boolean; message?: string; code?: string } = { ok: false, message: 'Action inconnue.' };
-        if (action === 'enable' || action === 'disable') {
-          outcome = EXTENSION_RUNTIME.setEnabled(extensionId, action === 'enable', scope);
-        } else if (action === 'isolate') {
+        const normalized = ({ declarer: 'declare', valider: 'validate', valider_autoriser: 'validate', autoriser: 'validate', authorize: 'validate', validate: 'validate', ajouter: 'install', ajouter_declarer: 'install', activer: 'enable', desactiver: 'disable', retirer: 'uninstall', supprimer: 'uninstall', remove: 'uninstall' } as Record<string, string>)[action] ?? action;
+        if (normalized === 'enable' || normalized === 'disable') {
+          outcome = EXTENSION_RUNTIME.setEnabled(extensionId, normalized === 'enable', scope);
+        } else if (normalized === 'declare') {
+          outcome = EXTENSION_RUNTIME.declare(plan, extensionId, scope);
+        } else if (normalized === 'validate') {
+          outcome = EXTENSION_RUNTIME.authorize(plan, extensionId, scope);
+        } else if (normalized === 'install') {
+          const declared = EXTENSION_RUNTIME.declare(plan, extensionId, scope);
+          outcome = declared.ok ? EXTENSION_RUNTIME.authorize(plan, extensionId, scope) : declared;
+        } else if (normalized === 'uninstall') {
+          outcome = EXTENSION_RUNTIME.uninstall(extensionId, scope);
+        } else if (normalized === 'isolate') {
           outcome = EXTENSION_RUNTIME.isolate(extensionId, typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim().slice(0, 200) : 'isolement depuis le panneau web', scope);
-        } else if (action === 'trial') {
+        } else if (normalized === 'trial') {
           outcome = EXTENSION_RUNTIME.startTrial(plan, extensionId, scope);
         }
         if (outcome.ok) await EXTENSION_RUNTIME.flush();
-        log('info', 'extension ' + extensionId + ' action ' + action + ' ' + (outcome.ok ? 'ok' : 'refusee') + ' sur ' + guildId);
+        log('info', 'extension ' + extensionId + ' action ' + normalized + ' ' + (outcome.ok ? 'ok' : 'refusee') + ' sur ' + guildId);
         return send(res, outcome.ok ? 200 : outcome.code === 'quota' ? 403 : 409, redactSecrets({
           ok: outcome.ok,
           ...(outcome.code ? { code: outcome.code } : {}),
