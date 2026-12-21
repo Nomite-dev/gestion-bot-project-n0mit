@@ -117,3 +117,59 @@ export function formatModerationStatsLine(summary: ModeratorModerationSummary): 
   const total = summary.total + ' sanction' + (summary.total > 1 ? 's' : '');
   return detail ? total + ' · ' + detail : total;
 }
+
+
+export const MODERATION_REPORT_MAX_CHARS = 1800;
+
+function compactReportText(value: string, max = 180): string {
+  const oneLine = value.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (oneLine.length <= max) return oneLine;
+  return oneLine.slice(0, Math.max(1, max - 1)).trimEnd() + '…';
+}
+
+/**
+ * Construit un rapport texte copiable et borné (1 800 caractères maximum).
+ * Le détail par type couvre tous les modérateurs ; la liste nominative est plafonnée.
+ */
+export function buildModerationReport(
+  summary: ModerationStatsSummary,
+  options: { periodLabel: string; moderatorId?: string | null; topLimit?: number } = { periodLabel: 'période inconnue' },
+): string {
+  const periodLabel = compactReportText(options.periodLabel || 'période inconnue', 80);
+  const filterId = typeof options.moderatorId === 'string' ? options.moderatorId.trim() : '';
+  const header = 'Rapport de modération — ' + periodLabel + (filterId ? ' · Filtre : <@' + compactReportText(filterId, 32) + '>' : '');
+  if (!summary.total) {
+    return compactReportText(header + '\nAucune sanction enregistrée sur la période.', MODERATION_REPORT_MAX_CHARS);
+  }
+
+  const byType = new Map<string, number>();
+  for (const moderator of summary.moderators) {
+    for (const [type, count] of Object.entries(moderator.byType)) {
+      const safeCount = Number.isFinite(Number(count)) ? Math.max(0, Math.floor(Number(count))) : 0;
+      if (safeCount > 0) byType.set(type, (byType.get(type) ?? 0) + safeCount);
+    }
+  }
+  const typeLine = [...byType.entries()]
+    .sort(([nameA, countA], [nameB, countB]) => countB - countA || (nameA < nameB ? -1 : nameA > nameB ? 1 : 0))
+    .map(([type, count]) => compactReportText(type, 32) + ' ' + count)
+    .join(' · ');
+
+  const requestedLimit = Math.floor(Number(options.topLimit ?? MODERATION_STATS_TOP_LIMIT));
+  const limit = Number.isFinite(requestedLimit) ? Math.min(MODERATION_STATS_TOP_LIMIT, Math.max(1, requestedLimit)) : MODERATION_STATS_TOP_LIMIT;
+  const lines: string[] = [
+    header,
+    'Total : **' + summary.total + '** sanction' + (summary.total > 1 ? 's' : '') + ' · Modérateurs actifs : **' + summary.moderatorCount + '**',
+  ];
+  if (typeLine) lines.push('Répartition : ' + compactReportText(typeLine, 300));
+  lines.push('', 'Top modérateurs :');
+  const shown = summary.moderators.slice(0, limit);
+  shown.forEach((moderator, index) => {
+    lines.push((index + 1) + '. <@' + compactReportText(moderator.moderatorId, 32) + '> — ' + compactReportText(formatModerationStatsLine(moderator), 180));
+  });
+  if (summary.moderatorCount > shown.length) {
+    lines.push('… ' + (summary.moderatorCount - shown.length) + ' autre' + (summary.moderatorCount - shown.length > 1 ? 's' : '') + ' modérateur' + (summary.moderatorCount - shown.length > 1 ? 's' : '') + ' non affiché' + (summary.moderatorCount - shown.length > 1 ? 's' : '') + '.');
+  }
+  const text = lines.join('\n');
+  if (text.length <= MODERATION_REPORT_MAX_CHARS) return text;
+  return text.slice(0, MODERATION_REPORT_MAX_CHARS - 1).trimEnd() + '…';
+}

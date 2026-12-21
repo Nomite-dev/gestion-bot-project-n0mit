@@ -35,6 +35,7 @@ import { listOpenAppeals, normalizeCaseNumber, openAppeal, reviewAppeal } from '
 import {
   DEFAULT_MODERATION_STATS_PERIOD,
   MODERATION_STATS_PERIOD_CHOICES,
+  buildModerationReport,
   formatModerationStatsLine,
   resolveModerationPeriod,
   summarizeModerationByModerator,
@@ -287,6 +288,18 @@ const dossiers = {
             .addChoices(...MODERATION_STATS_PERIOD_CHOICES.map((choice) => ({ name: choice.name, value: choice.value }))),
         )
         .addUserOption((o) => o.setName('moderateur').setDescription('Filtrer sur un modérateur précis')),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('rapport')
+        .setDescription('Rapport texte réutilisable des sanctions par période')
+        .addStringOption((o) =>
+          o
+            .setName('periode')
+            .setDescription('Période analysée (30 jours par défaut)')
+            .addChoices(...MODERATION_STATS_PERIOD_CHOICES.map((choice) => ({ name: choice.name, value: choice.value }))),
+        )
+        .addUserOption((o) => o.setName('moderateur').setDescription('Filtrer sur un modérateur précis')),
     ),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
@@ -365,6 +378,37 @@ const dossiers = {
         .addFields(...summary.top.map((item) => ({ name: '<@' + item.moderatorId + '>', value: formatModerationStatsLine(item), inline: false })))
         .setFooter({ text: summary.moderatorCount > summary.top.length ? summary.top.length + ' premiers modérateurs sur ' + summary.moderatorCount : 'Calcul à la demande, sans minuterie' });
       await interaction.reply({ embeds: [embed], ephemeral: true });
+      return;
+    }
+
+    if (sub === 'rapport') {
+      const range = resolveModerationPeriod(interaction.options.getString('periode') ?? DEFAULT_MODERATION_STATS_PERIOD);
+      const moderator = interaction.options.getUser('moderateur');
+      const where: Record<string, unknown> = { botId: ctx.botId, guildId: guild.id };
+      if (range.since) where.createdAt = { gte: range.since };
+      if (moderator) where.moderatorId = moderator.id;
+      let rows: unknown[] | null = null;
+      try {
+        rows = await prisma.sanction.groupBy({
+          by: ['moderatorId', 'type'],
+          where: where as never,
+          _count: { _all: true },
+        });
+      } catch (err) {
+        ctx.logger.warn('Rapport de modération indisponible', { guildId: guild.id, error: String(err) });
+      }
+      if (rows === null) {
+        await interaction.reply({ content: 'Rapport de modération momentanément indisponible.', ephemeral: true });
+        return;
+      }
+      const summary = summarizeModerationByModerator(
+        rows.map((raw) => {
+          const row = raw as { moderatorId?: string; type?: string; _count?: { _all?: number; type?: number } };
+          return { moderatorId: row.moderatorId ?? '', type: row.type ?? 'autre', count: row._count?._all ?? row._count?.type ?? 0 };
+        }),
+        { moderatorId: moderator?.id },
+      );
+      await interaction.reply({ content: buildModerationReport(summary, { periodLabel: range.label, moderatorId: moderator?.id }), ephemeral: true });
       return;
     }
 
@@ -562,7 +606,7 @@ const escalade = {
 export default defineModule({
   id: 'sanctions',
   name: 'Sanctions et dossiers',
-  version: '1.2.0',
+  version: '1.3.0',
   settingsSchema,
   permissions: ['sanctions.manage'],
   commands: [dossiers, escalade],
