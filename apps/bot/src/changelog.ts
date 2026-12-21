@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.1.1';
+export const VERSION = '0.2.0';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,18 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.0',
+    date: '2026-12-21',
+    titre: 'Panel web, connecteurs externes et version enrichie',
+    points: [
+      'Panel manager web enrichi : extensions par serveur, quotas, essais et erreurs lisibles.',
+      'Connecteurs externes SDK branches au runtime : HMAC, timeout 5 s, reponse bornee 64 Kio, disjoncteur et statut approved.',
+      'Drapeau EXTERNAL_CONNECTORS_ENABLED_BY_DEFAULT desactive par defaut en production.',
+      'Commande version enrichie : revision de deploiement et nouveautes recentes, avec repli sur le changelog embarque.',
+      'Correction du mapping de la table XP levels et garde-fou si la migration n est pas appliquee.',
+    ],
+  },
   {
     version: '0.1.1',
     date: '2026-12-19',

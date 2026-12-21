@@ -117,6 +117,42 @@ runtime.setStatus('vps-bridge', 'approved', 'revue sécurité validée');
 const result = await runtime.execute('vps-bridge', { event: 'server_check' });
 ```
 
+## Architecture VPS sans second bot Discord
+Un connecteur externe **n’est pas un second bot Discord** : le bot Nomite reste le seul processus connecté à la passerelle Discord, avec un seul token. Le VPS (ou l’API tierce) n’héberge qu’un récepteur HTTPS sans token Discord : il reçoit les appels sortants signés du bot, exécute sa logique métier et répond. Aucun événement Discord n’est envoyé directement au VPS par Discord.
+
+```
+Discord Gateway ──► Bot Nomite (processus unique, token Discord unique)
+                         │  POST HTTPS JSON signé HMAC
+                         ▼
+                   VPS / API tierce (récepteur HTTP sans bot Discord)
+                         │  réponse JSON signée HMAC
+                         ▼
+                   ConnectorRuntime (timeout, taille, disjoncteur)
+```
+
+### Exemple de payload
+Requête sortante (en-têtes et corps) :
+```http
+POST /webhooks/nomite HTTP/1.1
+Host: vps.example.test
+content-type: application/json
+x-nomite-extension: vps-bridge
+x-nomite-timestamp: 1797867400
+x-nomite-signature: sha256=<HMAC-SHA256(secret, "1797867400." + body)>
+
+{"event":"server_check","extensionId":"vps-bridge","guildId":"123456789012345678","data":{"requestedBy":"ops","checks":["health"]}}
+```
+Réponse attendue (le corps exact affiché doit correspondre à la signature) :
+```http
+HTTP/1.1 200 OK
+content-type: application/json
+x-nomite-timestamp: 1797867400
+x-nomite-signature: sha256=<HMAC-SHA256(secret, "1797867400." + body)>
+
+{"ok":true,"result":{"status":"healthy","latencyMs":42}}
+```
+Le VPS vérifie `timestamp + "." + body` avec le secret partagé avant de traiter ; le bot vérifie de la même façon la réponse, rejette toute signature absente/expirée (tolérance 5 min), tout corps de plus de 64 Kio et tout dépassement de 5 s. Après 3 échecs consécutifs, le disjoncteur s’ouvre 30 s sans arrêter le bot. Le statut doit être `approved` après revue (jamais activé par défaut : `EXTERNAL_CONNECTORS_ENABLED_BY_DEFAULT=false` en production).
+
 ## Tests
 - `packages/sdk/src/external-connector.test.ts` : blocage des statuts non approuvés, signature HMAC invalide rejetée, timeout → `provider_error`, réponse trop volumineuse, disjoncteur et masquage des secrets.
 - `apps/bot/src/connector-runtime.test.ts` (V2-53) : drapeau désactivé par défaut et rétrogradation `approved` → `pending_review`, blocage sans appel réseau, entrées invalides, exécution approuvée avec en-têtes HMAC, signature invalide, taille bornée, timeout, disjoncteur + masquage `vhp_••••••••` + rétablissement.

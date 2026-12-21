@@ -7,6 +7,7 @@ import { processMessageXp } from './ledger';
 import { createPrismaEconomyStore } from '@nomite/economy';
 import { createPrismaLevelLedgerStore } from './prisma-store';
 import { syncLevelEconomyRewards } from './economy-bridge';
+import { isMissingXpTableError } from './xp-table';
 
 const settingsSchema = z.object({
   xpPerMessage: z.number().int().min(1).max(100).default(15),
@@ -18,6 +19,9 @@ const settingsSchema = z.object({
 });
 
 type NiveauSettings = z.infer<typeof settingsSchema>;
+
+/** Garde-fou : si la table XP n est pas activée, un seul avertissement explicite au lieu d une tempête de logs. */
+let xpTableWarned = false;
 
 const messageXpEvent: EventDefinition<'messageCreate'> = {
   event: 'messageCreate',
@@ -82,6 +86,16 @@ const messageXpEvent: EventDefinition<'messageCreate'> = {
         }
       }
     } catch (err) {
+      if (isMissingXpTableError(err)) {
+        if (!xpTableWarned) {
+          xpTableWarned = true;
+          ctx.logger.warn('Table XP absente : appliquer prisma migrate deploy (table levels)', {
+            guildId: message.guild.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+        return;
+      }
       ctx.logger.warn('Attribution XP ignorée', {
         guildId: message.guild.id,
         error: err instanceof Error ? err.message : String(err),
