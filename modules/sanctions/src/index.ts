@@ -34,10 +34,12 @@ import { reconcileExpiredSanctions } from './expiry';
 import { listOpenAppeals, normalizeCaseNumber, openAppeal, reviewAppeal } from './appeals';
 import {
   DEFAULT_MODERATION_STATS_PERIOD,
+  MODERATION_REPORT_FORMATS,
   MODERATION_STATS_PERIOD_CHOICES,
   buildModerationReport,
   formatModerationStatsLine,
   resolveModerationPeriod,
+  resolveModerationReportFormat,
   summarizeModerationByModerator,
 } from './stats';
 
@@ -299,7 +301,13 @@ const dossiers = {
             .setDescription('Période analysée (30 jours par défaut)')
             .addChoices(...MODERATION_STATS_PERIOD_CHOICES.map((choice) => ({ name: choice.name, value: choice.value }))),
         )
-        .addUserOption((o) => o.setName('moderateur').setDescription('Filtrer sur un modérateur précis')),
+        .addUserOption((o) => o.setName('moderateur').setDescription('Filtrer sur un modérateur précis'))
+        .addStringOption((o) =>
+          o
+            .setName('format')
+            .setDescription('Format de sortie borné (texte par défaut, compact ou CSV)')
+            .addChoices(...MODERATION_REPORT_FORMATS.map((choice) => ({ name: choice.name, value: choice.value }))),
+        ),
     ),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
@@ -408,7 +416,8 @@ const dossiers = {
         }),
         { moderatorId: moderator?.id },
       );
-      await interaction.reply({ content: buildModerationReport(summary, { periodLabel: range.label, moderatorId: moderator?.id }), ephemeral: true });
+      const format = resolveModerationReportFormat(interaction.options.getString('format'));
+      await interaction.reply({ content: buildModerationReport(summary, { periodLabel: range.label, moderatorId: moderator?.id, format }), ephemeral: true });
       return;
     }
 
@@ -606,7 +615,7 @@ const escalade = {
 export default defineModule({
   id: 'sanctions',
   name: 'Sanctions et dossiers',
-  version: '1.3.0',
+  version: '1.4.0',
   settingsSchema,
   permissions: ['sanctions.manage'],
   commands: [dossiers, escalade],

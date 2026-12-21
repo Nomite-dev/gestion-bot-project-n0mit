@@ -121,53 +121,131 @@ export function formatModerationStatsLine(summary: ModeratorModerationSummary): 
 
 export const MODERATION_REPORT_MAX_CHARS = 1800;
 
+export const MODERATION_REPORT_FORMATS = [
+  { name: 'Texte lisible', value: 'texte' },
+  { name: 'Compact', value: 'compact' },
+  { name: 'CSV', value: 'csv' },
+] as const;
+
+export type ModerationReportFormat = (typeof MODERATION_REPORT_FORMATS)[number]['value'];
+export const DEFAULT_MODERATION_REPORT_FORMAT: ModerationReportFormat = 'texte';
+
+function isReportFormat(value: string): value is ModerationReportFormat {
+  return MODERATION_REPORT_FORMATS.some((choice) => choice.value === value);
+}
+
+export function resolveModerationReportFormat(value: string | null | undefined): ModerationReportFormat {
+  const candidate = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return isReportFormat(candidate) ? candidate : DEFAULT_MODERATION_REPORT_FORMAT;
+}
+
 function compactReportText(value: string, max = 180): string {
   const oneLine = value.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (oneLine.length <= max) return oneLine;
   return oneLine.slice(0, Math.max(1, max - 1)).trimEnd() + '…';
 }
 
+function csvCell(value: string): string {
+  const oneLine = value.replace(/[\r\n]+/g, ' ').trim();
+  const guarded = /^[=+\-@]/.test(oneLine) ? "'" + oneLine : oneLine;
+  return /[",]/.test(guarded) ? '"' + guarded.replace(/"/g, '""') + '"' : guarded;
+}
+
+function sortedTypeEntries(byType: Record<string, number>): Array<[string, number]> {
+  return Object.entries(byType)
+    .map(([type, count]) => [type, Number.isFinite(Number(count)) ? Math.max(0, Math.floor(Number(count))) : 0] as [string, number])
+    .filter(([, count]) => count > 0)
+    .sort(([nameA, countA], [nameB, countB]) => countB - countA || (nameA < nameB ? -1 : nameA > nameB ? 1 : 0));
+}
+
+function buildModerationCsv(summary: ModerationStatsSummary, limit: number): string {
+  const lines = ['moderateur,type,sanctions'];
+  const shown = summary.moderators.slice(0, limit);
+  let length = lines[0]!.length;
+  let includedModerators = 0;
+
+  outer: for (const moderator of shown) {
+    const rows = sortedTypeEntries(moderator.byType)
+      .slice(0, 20)
+      .map(([type, count]) => [csvCell(moderator.moderatorId), csvCell(type), String(count)].join(','));
+    for (const row of rows) {
+      if (length + 1 + row.length > MODERATION_REPORT_MAX_CHARS - 64) break outer;
+      lines.push(row);
+      length += 1 + row.length;
+    }
+    includedModerators += 1;
+  }
+
+  if (summary.moderatorCount > includedModerators) {
+    const omitted = summary.moderatorCount - includedModerators;
+    const note = '# ' + omitted + ' moderateur(s) non affiche(s)';
+    if (length + 1 + note.length <= MODERATION_REPORT_MAX_CHARS) lines.push(note);
+  }
+  return lines.join('\n');
+}
+
 /**
- * Construit un rapport texte copiable et borné (1 800 caractères maximum).
- * Le détail par type couvre tous les modérateurs ; la liste nominative est plafonnée.
+ * Construit un rapport texte, compact ou CSV, copiable et borné (1 800 caractères maximum).
+ * Le détail par type couvre tous les modérateurs du résumé ; la liste nominative est plafonnée.
  */
 export function buildModerationReport(
   summary: ModerationStatsSummary,
-  options: { periodLabel: string; moderatorId?: string | null; topLimit?: number } = { periodLabel: 'période inconnue' },
+  options: { periodLabel: string; moderatorId?: string | null; topLimit?: number; format?: string | null } = { periodLabel: 'période inconnue' },
 ): string {
+  const format = resolveModerationReportFormat(options.format);
   const periodLabel = compactReportText(options.periodLabel || 'période inconnue', 80);
   const filterId = typeof options.moderatorId === 'string' ? options.moderatorId.trim() : '';
   const header = 'Rapport de modération — ' + periodLabel + (filterId ? ' · Filtre : <@' + compactReportText(filterId, 32) + '>' : '');
+
   if (!summary.total) {
+    if (format === 'csv') return 'moderateur,type,sanctions';
+    if (format === 'compact') return compactReportText('Rapport modération | ' + periodLabel + (filterId ? ' | filtre=' + compactReportText(filterId, 32) : '') + ' | aucune sanction', MODERATION_REPORT_MAX_CHARS);
     return compactReportText(header + '\nAucune sanction enregistrée sur la période.', MODERATION_REPORT_MAX_CHARS);
   }
 
   const byType = new Map<string, number>();
   for (const moderator of summary.moderators) {
-    for (const [type, count] of Object.entries(moderator.byType)) {
-      const safeCount = Number.isFinite(Number(count)) ? Math.max(0, Math.floor(Number(count))) : 0;
-      if (safeCount > 0) byType.set(type, (byType.get(type) ?? 0) + safeCount);
+    for (const [type, count] of sortedTypeEntries(moderator.byType)) {
+      byType.set(type, (byType.get(type) ?? 0) + count);
     }
   }
-  const typeLine = [...byType.entries()]
-    .sort(([nameA, countA], [nameB, countB]) => countB - countA || (nameA < nameB ? -1 : nameA > nameB ? 1 : 0))
-    .map(([type, count]) => compactReportText(type, 32) + ' ' + count)
-    .join(' · ');
+  const types = [...byType.entries()].sort(
+    ([nameA, countA], [nameB, countB]) => countB - countA || (nameA < nameB ? -1 : nameA > nameB ? 1 : 0),
+  );
+  const typeLine = types.map(([type, count]) => compactReportText(type, 32) + ' ' + count).join(' · ');
 
   const requestedLimit = Math.floor(Number(options.topLimit ?? MODERATION_STATS_TOP_LIMIT));
   const limit = Number.isFinite(requestedLimit) ? Math.min(MODERATION_STATS_TOP_LIMIT, Math.max(1, requestedLimit)) : MODERATION_STATS_TOP_LIMIT;
+  const shown = summary.moderators.slice(0, limit);
+
+  if (format === 'csv') return buildModerationCsv(summary, limit);
+
+  if (format === 'compact') {
+    const parts = [
+      'Rapport modération',
+      periodLabel,
+      ...(filterId ? ['filtre=' + compactReportText(filterId, 32)] : []),
+      'total=' + summary.total,
+      'modérateurs=' + summary.moderatorCount,
+      ...(types.length ? ['types=' + types.map(([type, count]) => compactReportText(type, 24) + ':' + count).join(',')] : []),
+      'top=' + shown.map((moderator) => compactReportText(moderator.moderatorId, 24) + ':' + moderator.total).join(','),
+      ...(summary.moderatorCount > shown.length ? ['non_affiches=' + (summary.moderatorCount - shown.length)] : []),
+    ];
+    return compactReportText(parts.join(' | '), MODERATION_REPORT_MAX_CHARS);
+  }
+
   const lines: string[] = [
     header,
     'Total : **' + summary.total + '** sanction' + (summary.total > 1 ? 's' : '') + ' · Modérateurs actifs : **' + summary.moderatorCount + '**',
   ];
   if (typeLine) lines.push('Répartition : ' + compactReportText(typeLine, 300));
   lines.push('', 'Top modérateurs :');
-  const shown = summary.moderators.slice(0, limit);
   shown.forEach((moderator, index) => {
     lines.push((index + 1) + '. <@' + compactReportText(moderator.moderatorId, 32) + '> — ' + compactReportText(formatModerationStatsLine(moderator), 180));
   });
   if (summary.moderatorCount > shown.length) {
-    lines.push('… ' + (summary.moderatorCount - shown.length) + ' autre' + (summary.moderatorCount - shown.length > 1 ? 's' : '') + ' modérateur' + (summary.moderatorCount - shown.length > 1 ? 's' : '') + ' non affiché' + (summary.moderatorCount - shown.length > 1 ? 's' : '') + '.');
+    const omitted = summary.moderatorCount - shown.length;
+    lines.push('… ' + omitted + ' autre' + (omitted > 1 ? 's' : '') + ' modérateur' + (omitted > 1 ? 's' : '') + ' non affiché' + (omitted > 1 ? 's' : '') + '.');
   }
   const text = lines.join('\n');
   if (text.length <= MODERATION_REPORT_MAX_CHARS) return text;
