@@ -734,7 +734,7 @@ for (const [category, groups] of Object.entries(SUBGROUPS)) {
     if (names.length) kept.push({ ...group, names });
   }
   if (guideNames.length) {
-    kept.push({ id: 'guides', label: 'Guides et procédures', emoji: '📘', names: [...new Set(guideNames)] });
+    kept.push({ id: 'guides', label: 'Guides & aides', emoji: '📘', names: [...new Set(guideNames)] });
   }
   SUBGROUPS[category] = kept;
 }
