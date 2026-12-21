@@ -8,3 +8,4 @@ export * from './permissions';
 export * from './sandbox';
 export * from './extension-lifecycle';
 export * from './outbound-webhooks';
+export * from './extension-provider';

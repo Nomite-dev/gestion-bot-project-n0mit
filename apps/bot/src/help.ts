@@ -1,5 +1,5 @@
 import type { GuildMember } from 'discord.js';
-import { REGISTRY, type Command } from './commands';
+import { EXTENSION_RUNTIME, REGISTRY, type Command } from './commands';
 import { buttonRow, createPanelCard, paginate, paginationRow, panelPayload, selectRow, whitelabelText, type PanelButtonInput } from './panel-kit';
 import { CATEGORIES } from './registry';
 import { commandVisibility } from '@nomite/core';
@@ -710,6 +710,7 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       "emoji": "🛠️",
       "names": [
         "maintenance",
+        "extensions",
         "setup",
         "sauvegarde",
         "restaurer",
@@ -743,6 +744,8 @@ function visible(ctx: HelpContext): Command[] {
   return REGISTRY.all().filter((c) => {
     if (!ctx.enabledCategories.has(c.category)) return false;
     if (c.permission && !(ctx.member?.permissions.has(c.permission) ?? false)) return false;
+    // ?aide ne montre que les extensions installées et actives.
+    if (!EXTENSION_RUNTIME.isCommandActive(c.name)) return false;
     return true;
   });
 }
@@ -869,7 +872,34 @@ function entriesFor(allowed: Command[], cats: string[], secondaryCount = 0) {
   if (secondaryCount > 0 && entries.length < 25) {
     entries.push({ value: 'secondaire', label: 'Autres · ' + secondaryCount, description: 'Convertisseurs, texte, calculs et jeux (repliés)', emoji: '🧰' });
   }
+  // Onglet discret Extensions : badges Bientôt disponible / Invalide dans la vue dédiée.
+  if (entries.length < 25) {
+    const ext = EXTENSION_RUNTIME.helpItems();
+    entries.push({ value: 'extensions', label: 'Extensions · ' + ext.length, description: 'Ext. installées, bientôt disponible, invalide', emoji: '🧩' });
+  }
   return entries.slice(0, 25);
+}
+
+/** Vue discrète des extensions : statuts et badges lisibles, sans exposer de secret. */
+function extensionsHelpPayload() {
+  const items = EXTENSION_RUNTIME.helpItems();
+  const lines = items.map((item) => {
+    const icon = item.status === 'coming_soon' ? '⏳' : item.status === 'invalid' ? '⚠️' : item.status === 'installed_default' ? (item.active ? '✅' : '⏸️') : '🔹';
+    let line = icon + ' **' + item.name + '** · ' + item.badge;
+    if (item.status === 'installed_default') line += ' · ' + item.healthLabel;
+    if (item.error) line += ' — ' + item.error.slice(0, 160);
+    return line;
+  });
+  const comingSoon = items.filter((item) => item.status === 'coming_soon').length;
+  const invalid = items.filter((item) => item.status === 'invalid').length;
+  const badges = '⏳ Bientôt disponible : ' + comingSoon + ' · ⚠️ Invalide : ' + invalid;
+  const card = createPanelCard({
+    title: '🧩 Extensions',
+    domain: 'owner',
+    description: 'Seules les extensions installées et actives sont visibles dans les commandes d’aide.\n' + badges + '\n\n' + (lines.join('\n') || 'Aucune extension enregistrée.'),
+    footer: 'Extensions installées par défaut, à venir ou invalides',
+  });
+  return panelPayload(card);
 }
 
 function homePayload(ctx: HelpContext) {
@@ -902,6 +932,7 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   const allCats = categoriesOf(allowed);
   const raw = (category ?? '').trim();
   if (!raw) return homePayload(ctx);
+  if (raw === 'extensions') return extensionsHelpPayload();
 
   const [rawCat, rawSub] = raw.split('~');
   const isSecondaryView = rawCat === 'secondaire';

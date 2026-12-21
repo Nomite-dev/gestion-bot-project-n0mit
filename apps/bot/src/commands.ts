@@ -11,6 +11,7 @@ import { prisma } from '@nomite/database';
 import { PACKS } from './packs';
 import { CommandRegistry } from './registry';
 import { loadExtensions } from './extensions';
+import { createExtensionRuntime } from './extension-registry';
 import { embedCharterColor, embedCharterTitle, resolveEmbedDomain } from './embed-charter';
 import { EXTRA_PACKS } from './packs3';
 import { addTempRole } from './temproles';
@@ -76,7 +77,20 @@ export const CAT = {
 };
 
 export const EXTENSIONS = loadExtensions();
+export const EXTENSION_RUNTIME = createExtensionRuntime(EXTENSIONS);
 console.log(JSON.stringify({ scope: 'bot', msg: 'Extensions chargées', dir: EXTENSIONS.dir, count: EXTENSIONS.extensions.length, commandes: EXTENSIONS.commands.length, details: EXTENSIONS.extensions.map((e) => ({ id: e.id, commands: e.commands, probleme: e.error ?? null })) }));
+
+const EXTENSION_COMMANDS: Command[] = EXTENSIONS.commands.map((command) => ({
+  ...command,
+  run: async (ctx, target) => {
+    const result = await EXTENSION_RUNTIME.runCommand(command.name, () => command.run(ctx, target));
+    if (result.ok) return result.value;
+    if (result.status === 'disabled') {
+      return { title: 'Extension désactivée', description: 'Cette extension est désactivée par le manager.' };
+    }
+    return { title: 'Extension momentanément indisponible', description: 'Cette extension a rencontré une erreur isolée. Le bot continue de fonctionner.' };
+  },
+}));
 
 export const COMMANDS: Command[] = [
   {
@@ -975,8 +989,28 @@ export const COMMANDS: Command[] = [
       };
     },
   },
+  {
+    name: 'extensions',
+    category: CAT.owner,
+    description: 'Panneau manager : état, activation et isolement des extensions.',
+    permission: PermissionFlagsBits.ManageGuild,
+    run: async () => {
+      const entries = EXTENSION_RUNTIME.snapshot();
+      const installed = entries.filter((entry) => entry.status === 'installed_default');
+      const active = installed.filter((entry) => entry.active);
+      return {
+        title: 'Extensions',
+        description: 'Le panneau manager détaille la santé et permet d’activer, désactiver ou isoler une extension sans interrompre le bot.',
+        fields: [
+          { name: 'Installées', value: active.length + ' active(s) sur ' + installed.length, inline: true },
+          { name: 'Bientôt disponible', value: String(entries.filter((entry) => entry.status === 'coming_soon').length), inline: true },
+          { name: 'Invalide', value: String(entries.filter((entry) => entry.status === 'invalid').length), inline: true },
+        ],
+      };
+    },
+  },
   ...PACKS,
-  ...EXTENSIONS.commands,
+  ...EXTENSION_COMMANDS,
 
   {
     name: 'config',

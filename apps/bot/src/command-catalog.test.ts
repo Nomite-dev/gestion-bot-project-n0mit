@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { REGISTRY, SLASH_JSON } from './commands';
 import { auditHelpCoverage, botCommandAudit, botCommandCatalog, botCommandSummary, COMMAND_STATUS_OVERRIDES, LEGACY_MODULE_ALIASES } from './command-catalog';
 
-describe('audit réel des 412 commandes', () => {
+describe('audit réel des 413 commandes', () => {
   const catalog = botCommandCatalog();
   const audit = botCommandAudit();
   const summary = botCommandSummary();
 
-  it('expose exactement 412 commandes uniques et 412 payloads slash', () => {
-    expect(REGISTRY.all()).toHaveLength(412);
-    expect(catalog).toHaveLength(412);
-    expect(SLASH_JSON).toHaveLength(412);
+  it('expose exactement 413 commandes uniques et 413 payloads slash', () => {
+    expect(REGISTRY.all()).toHaveLength(413);
+    expect(catalog).toHaveLength(413);
+    expect(SLASH_JSON).toHaveLength(413);
   });
 
   it('ne contient aucun doublon, alias mort, alias en double ou permission inconnue', () => {
@@ -22,7 +22,7 @@ describe('audit réel des 412 commandes', () => {
     expect(audit.deadAliases).toEqual([]);
     expect(audit.unknownPermission).toEqual([]);
     expect(audit.missingFields).toEqual([]);
-    expect(audit.total).toBe(412);
+    expect(audit.total).toBe(413);
   });
 
   it('nettoie les deux alias morts sans changer les noms techniques', () => {
@@ -41,19 +41,19 @@ describe('audit réel des 412 commandes', () => {
       Moderation: 29,
       Serveur: 13,
       Automod: 14,
-      Owner: 13,
+      Owner: 14,
       Tickets: 12,
       Membres: 9,
       Accueil: 6,
       Activite: 5,
       Tirages: 1,
     });
-    expect(summary.byCategory.reduce((sum, c) => sum + c.count, 0)).toBe(412);
+    expect(summary.byCategory.reduce((sum, c) => sum + c.count, 0)).toBe(413);
   });
 
   it('classe les niveaux de permission et les statuts', () => {
-    expect(summary.byPermission).toEqual({ member: 345, moderator: 22, admin: 42, owner: 3, custom: 0 });
-    expect(summary.byStatus).toEqual({ implemented: 412, preview: 0, planned: 0 });
+    expect(summary.byPermission).toEqual({ member: 345, moderator: 22, admin: 43, owner: 3, custom: 0 });
+    expect(summary.byStatus).toEqual({ implemented: 413, preview: 0, planned: 0 });
     expect(Object.keys(COMMAND_STATUS_OVERRIDES)).toEqual([]);
     expect(catalog.find((c) => c.name === 'rolemenu')).toMatchObject({ status: 'implemented', category: 'Administration' });
     expect(REGISTRY.get('rolemenu')?.name).toBe('rolemenu');

@@ -15,6 +15,8 @@ export interface LoadedExtension {
   id: string;
   manifest: ExtensionManifest;
   commands: number;
+  /** Noms des commandes réellement chargées, pour le registre et l'aide. */
+  commandNames?: string[];
   error?: string;
 }
 
@@ -172,11 +174,11 @@ export function loadExtensions(logger?: WarningLogger): ExtensionLoadResult {
             },
           });
         }
-        result.extensions.push({ id: name, manifest, commands: commands.length });
+        result.extensions.push({ id: name, manifest, commands: commands.length, commandNames: commands.map((command) => command.name) });
         result.commands.push(...commands);
       } catch (err) {
         const message = errorText(err);
-        result.extensions.push({ id: name, manifest: { name }, commands: 0, error: message });
+        result.extensions.push({ id: name, manifest: { name }, commands: 0, commandNames: [], error: message });
         warn('Extension en erreur', { extension: name, error: message });
       }
     }

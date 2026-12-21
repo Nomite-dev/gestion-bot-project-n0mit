@@ -2,7 +2,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Eve
 import { applyConfigPreview, evaluateLicence, licenceAllows, previewConfigChange, type ConfigPreview, type LicenceSnapshot, type Logger, type ModuleManifest } from '@nomite/core';
 import { z } from 'zod';
 import { prisma } from '@nomite/database';
-import { COMMANDS, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
+import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { commandCardPayload } from './command-cards';
 import { discoverModules } from './discover';
 import { ModuleManager } from './manager';
@@ -52,6 +52,7 @@ import {
 import { createPartnerInviteProvider, type PartnerInviteGuildLike } from './partners-invite';
 import { ackPartnerPanelUpdate, isPartnerChannelSelectInteraction, isPartnerStringSelectInteraction } from './partners-interactions';
 import { routeHelpInteraction } from './help-router';
+import { EXTENSIONS_REFRESH_ID, buildExtensionsPanel, canManageExtensions, parseExtensionToggleId } from './extensions-panel';
 import {
   createDiscordPartnerTransport,
   defaultPartnerChannelSettings,
@@ -954,7 +955,20 @@ export class BotRunner {
         await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Tu n as pas la permission pour ' + cmd.name + '.' })] }).catch(() => {});
         return;
       }
+      const extOwner = EXTENSION_RUNTIME.ownerOf(cmd.name);
+      if (extOwner && !EXTENSION_RUNTIME.isActive(extOwner)) {
+        await msg.reply({ embeds: [toEmbed({ title: 'Extension désactivée', description: 'Cette extension est désactivée ou momentanément isolée par le manager.' })] }).catch(() => {});
+        return;
+      }
       const ctx = self.context(bot, msg.guild, msg.member, args, prefix, msg.channelId);
+      if (cmd.name === 'extensions') {
+        if (!canManageExtensions(msg.member?.permissions ?? null, msg.author.id, msg.guild.ownerId, authorOwner)) {
+          await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Réservé au propriétaire du bot, au propriétaire du serveur ou à un manager (Gérer le serveur).' })] }).catch(() => {});
+          return;
+        }
+        await msg.reply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix })).catch(() => {});
+        return;
+      }
       if (cmd.name === 'setup' && msg.guild) {
         const payload = await self.setupPayload(bot, msg.guild, 'apercu').catch(() => null);
         if (payload) await msg.reply(payload).catch(() => {});
@@ -1037,6 +1051,28 @@ export class BotRunner {
         onError: (step: string, error: unknown) => self.logger.warn('Interaction aide en echec', { step, error: String(error) }),
       };
       if (await routeHelpInteraction(helpRouter, i)) return;
+      if (i.isButton() && (i.customId === EXTENSIONS_REFRESH_ID || i.customId.startsWith('ext:toggle:')) && i.guild) {
+        const extensionOwnerId = await botOwner(bot.id);
+        if (!canManageExtensions(i.memberPermissions ?? null, i.user.id, i.guild.ownerId, extensionOwnerId)) {
+          await i.reply({ content: 'Réservé au propriétaire ou à un manager (Gérer le serveur).', ephemeral: true }).catch(() => {});
+          return;
+        }
+        await i.deferUpdate().catch(() => {});
+        let extensionNotice = 'Panneau des extensions actualisé.';
+        const extensionId = parseExtensionToggleId(i.customId);
+        if (extensionId) {
+          const current = EXTENSION_RUNTIME.snapshot().find((entry) => entry.id === extensionId);
+          if (!current) extensionNotice = 'Extension introuvable.';
+          else {
+            const toggled = EXTENSION_RUNTIME.setEnabled(extensionId, !current.active);
+            extensionNotice = toggled.message;
+          }
+        }
+        const extensionPrefix = await prefixFor(bot.id, i.guild.id, '!');
+        await i.editReply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix: extensionPrefix })).catch(() => {});
+        await i.followUp({ content: extensionNotice, ephemeral: true }).catch(() => {});
+        return;
+      }
       if (isPartnerChannelSelectInteraction(i) && i.guild) {
         const guild = i.guild;
         const member = (i.member as GuildMember | null) ?? null;
@@ -1827,6 +1863,19 @@ export class BotRunner {
         return;
       }
       const prefix = await prefixFor(bot.id, i.guild.id, '!');
+      const slashExtOwner = EXTENSION_RUNTIME.ownerOf(cmd.name);
+      if (slashExtOwner && !EXTENSION_RUNTIME.isActive(slashExtOwner)) {
+        await i.reply({ content: 'Cette extension est désactivée ou momentanément isolée par le manager.', ephemeral: true }).catch(() => {});
+        return;
+      }
+      if (cmd.name === 'extensions') {
+        if (!canManageExtensions(i.memberPermissions ?? null, i.user.id, i.guild.ownerId, userOwner)) {
+          await i.reply({ content: 'Réservé au propriétaire du bot, au propriétaire du serveur ou à un manager (Gérer le serveur).', ephemeral: true }).catch(() => {});
+          return;
+        }
+        await i.reply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix })).catch(() => {});
+        return;
+      }
       if (cmd.name === 'aide') {
         const guild = i.guild;
         const member = (i.member as GuildMember | null) ?? null;
