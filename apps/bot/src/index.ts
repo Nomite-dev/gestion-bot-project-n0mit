@@ -14,6 +14,7 @@ import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
 import { createDiscordAutomationGateway } from './automation-discord';
 import { createVictorHugoPartnersRuntime } from './partners-vh-runtime';
+import { bootFailureLog } from './boot-errors';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
@@ -51,8 +52,10 @@ async function resumeBots() {
       await prisma.bot.update({ where: { id: b.id }, data: { status: 'online' } });
       logger.info('Bot repris', { name: b.name });
     } catch (err) {
-      await prisma.bot.update({ where: { id: b.id }, data: { status: 'error' } }).catch(() => {});
-      logger.error('Reprise impossible', { name: b.name, error: String(err) });
+      const failure = bootFailureLog(err);
+      await prisma.bot.update({ where: { id: b.id }, data: { status: failure.invalidToken ? 'invalid_token' : 'error' } }).catch(() => {});
+      if (failure.invalidToken) logger.warn(failure.message, { name: b.name });
+      else logger.error(failure.message, { name: b.name, error: String(err) });
     }
   }
 }
@@ -95,6 +98,21 @@ async function main() {
         startedAt: new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString(),
         uptimeSec: Math.round(process.uptime()),
         automations: automationCenter.snapshot(5),
+        partners: (() => {
+          const p = partnersRuntime.status();
+          return {
+            configured: p.configured,
+            running: p.running,
+            connected: p.connected,
+            keyMasked: p.keyMasked,
+            lastId: p.lastId,
+            lastSuccessAt: p.lastSuccessAt,
+            lastError: p.lastError,
+            lastResponseShape: p.lastResponseShape,
+            lastResponseAt: p.lastResponseAt,
+            eventsProcessed: p.eventsProcessed,
+          };
+        })(),
       };
     },
   });

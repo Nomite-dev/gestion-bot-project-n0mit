@@ -24,6 +24,8 @@ export interface HealthPayload {
   uptimeSec?: number;
   /** État et audit du centre admin des automatisations. */
   automations?: unknown;
+  /** Télémétrie sûre de l'intégration Partenariats (clé toujours masquée). */
+  partners?: unknown;
   /** Synthèse lisible et sure de l'état serveur, partagée avec les commandes et le panel. */
   summary?: ServerHealthSummary;
 }

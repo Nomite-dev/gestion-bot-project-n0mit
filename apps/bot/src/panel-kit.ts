@@ -109,8 +109,52 @@ export function renderPanelCard(card: PanelCard): EmbedBuilder {
   return embed;
 }
 
+/** Identifiants de composants présents dans des lignes déjà construites. */
+export function customIdsOf(components: Array<ActionRowBuilder<any>>): string[] {
+  const ids: string[] = [];
+  for (const row of components) {
+    const json = row.toJSON() as { components?: Array<{ custom_id?: string }> };
+    for (const component of json.components ?? []) {
+      if (component.custom_id) ids.push(component.custom_id);
+    }
+  }
+  return ids;
+}
+
+/** Détecte toute collision de custom_id dans un même message (Discord 50035). */
+export function duplicateCustomIds(components: Array<ActionRowBuilder<any>>): string[] {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const id of customIdsOf(components)) {
+    if (seen.has(id)) duplicates.add(id);
+    seen.add(id);
+  }
+  return [...duplicates];
+}
+
+/** Filet de sécurité central : retire les doublons de custom_id avant envoi Discord. */
+export function dedupeComponentRows<T extends ActionRowBuilder<any>>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const row of rows) {
+    const live = row as unknown as { components?: Array<{ toJSON?: () => { custom_id?: string }; custom_id?: string }> };
+    const list = Array.isArray(live.components) ? live.components : [];
+    const kept = list.filter((component) => {
+      const id = component?.toJSON?.().custom_id ?? component?.custom_id;
+      if (!id) return true;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    if (!kept.length) continue;
+    if (kept.length !== list.length) live.components = kept;
+    out.push(row);
+  }
+  return out;
+}
+
 export function panelPayload(card: PanelCard, components: Array<ActionRowBuilder<any>> = []): PanelPayload {
-  return { embeds: [renderPanelCard(card)], components };
+  return { embeds: [renderPanelCard(card)], components: dedupeComponentRows(components) };
 }
 
 export interface PanelSelectOptionInput {
