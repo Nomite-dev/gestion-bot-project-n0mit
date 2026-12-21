@@ -174,7 +174,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "pgcd",
         "signe",
         "table",
-        "calc",
         "somme",
         "tva",
         "imc",
@@ -283,11 +282,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "rolecolor",
         "rolehoist",
         "rolemention",
-        "creer-role",
-        "supprimer-role",
-        "couleur-role",
-        "renommer-role",
-        "role-temporaire",
         "temprole",
         "rolemenu",
         "roles-reaction",
@@ -307,14 +301,9 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "settopic",
         "cacher",
         "montrer",
-        "creer-salon",
-        "supprimer-salon",
-        "renommer-salon",
-        "sujet",
         "salon-temporaire",
         "guide-salons",
         "epingler",
-        "pseudo"
       ]
     },
     {
@@ -382,7 +371,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "carte-noire",
         "carte-rouge",
         "piece",
-        "pile-face",
         "pileouface",
         "pfc",
         "chifoumi"
@@ -476,7 +464,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "unban",
         "softban",
         "avertir",
-        "avertir2",
         "exclusion-temp",
         "fin-exclusion",
         "clearwarns",
@@ -492,17 +479,10 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       "label": "Messages et salons",
       "emoji": "🧹",
       "names": [
-        "clean",
         "purge",
-        "nettoyer",
         "slowmode",
-        "mode-lent",
         "lock",
         "unlock",
-        "verrouiller",
-        "deverrouiller",
-        "masquer",
-        "afficher"
       ]
     },
     {
@@ -520,14 +500,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "procedure-unban",
         "procedure-signalement"
       ]
-    },
-    {
-      "emoji": "📜",
-      "id": "sanctions-recentes",
-      "label": "Dernières sanctions",
-      "names": [
-        "dernieres-sanctions"
-      ]
     }
   ],
   "Tickets": [
@@ -542,7 +514,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
         "ticket-renommer",
         "tickets-ouverts",
         "close",
-        "ticket-fermer2"
       ]
     },
     {
@@ -578,7 +549,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       "names": [
         "avatar",
         "banniere",
-        "monavatar"
       ]
     },
     {
@@ -587,7 +557,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       "emoji": "🆔",
       "names": [
         "id",
-        "monid",
         "joinedat",
         "userage"
       ]
@@ -626,7 +595,6 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       "names": [
         "roles",
         "roleinfo",
-        "liste-roles",
         "emojis"
       ]
     }
@@ -751,6 +719,25 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
     }
   ]
 };
+
+/** Regroupe les commandes d'aide, guides, procédures et commentaires dans une seule sous-famille par catégorie. */
+const GUIDE_COMMAND_RE = /^(?:aide-|guide-|procedure-|comment-)/;
+for (const [category, groups] of Object.entries(SUBGROUPS)) {
+  const guideNames: string[] = [];
+  const kept: SubGroup[] = [];
+  for (const group of groups) {
+    const names = group.names.filter((name) => {
+      if (!GUIDE_COMMAND_RE.test(name)) return true;
+      guideNames.push(name);
+      return false;
+    });
+    if (names.length) kept.push({ ...group, names });
+  }
+  if (guideNames.length) {
+    kept.push({ id: 'guides', label: 'Guides et procédures', emoji: '📘', names: [...new Set(guideNames)] });
+  }
+  SUBGROUPS[category] = kept;
+}
 
 function visible(ctx: HelpContext): Command[] {
   return REGISTRY.all().filter((c) => {

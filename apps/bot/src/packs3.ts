@@ -351,7 +351,7 @@ add('sanctions-recentes', MO, 'Dernieres sanctions du serveur.', async (ctx) => 
     fields,
     footer: '15 dernières sanctions maximum',
   };
-});
+}, { alias: ['dernieres-sanctions'] });
 add('renvoyer', MO, 'Expulse un membre.', async (ctx) => {
   const m = await targetMember(ctx); if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre.' };
   await m.kick(ctx.args.slice(1).join(' ') || 'Expulsion').catch(() => {});

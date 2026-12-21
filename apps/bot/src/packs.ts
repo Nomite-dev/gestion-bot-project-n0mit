@@ -186,6 +186,7 @@ for (const i of INFOS) {
 PACKS.push(
   {
     name: 'createrole',
+    alias: ['creer-role'],
     category: A,
     description: 'Crée un rôle sur le serveur.',
     permission: PermissionFlagsBits.ManageRoles,
@@ -199,6 +200,7 @@ PACKS.push(
   },
   {
     name: 'delrole',
+    alias: ['supprimer-role'],
     category: A,
     description: 'Supprime un rôle du serveur.',
     permission: PermissionFlagsBits.ManageRoles,
@@ -213,6 +215,7 @@ PACKS.push(
   },
   {
     name: 'renamerole',
+    alias: ['renommer-role'],
     category: A,
     description: 'Renomme un rôle.',
     permission: PermissionFlagsBits.ManageRoles,
@@ -228,6 +231,7 @@ PACKS.push(
   },
   {
     name: 'rolecolor',
+    alias: ['couleur-role'],
     category: A,
     description: 'Change la couleur d un rôle.',
     permission: PermissionFlagsBits.ManageRoles,
@@ -271,6 +275,7 @@ PACKS.push(
   },
   {
     name: 'createchannel',
+    alias: ['creer-salon'],
     category: A,
     description: 'Crée un salon textuel.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -284,6 +289,7 @@ PACKS.push(
   },
   {
     name: 'delchannel',
+    alias: ['supprimer-salon'],
     category: A,
     description: 'Supprime le salon courant.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -297,6 +303,7 @@ PACKS.push(
   },
   {
     name: 'renamechannel',
+    alias: ['renommer-salon'],
     category: A,
     description: 'Renomme le salon courant.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -312,6 +319,7 @@ PACKS.push(
   },
   {
     name: 'settopic',
+    alias: ['sujet'],
     category: A,
     description: 'Definit la description du salon courant.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -326,6 +334,7 @@ PACKS.push(
   },
   {
     name: 'cacher',
+    alias: ['masquer'],
     category: A,
     description: 'Cache le salon courant pour les membres.',
     permission: PermissionFlagsBits.ManageChannels,
@@ -339,6 +348,7 @@ PACKS.push(
   },
   {
     name: 'montrer',
+    alias: ['afficher'],
     category: A,
     description: 'Rend le salon courant visible pour les membres.',
     permission: PermissionFlagsBits.ManageChannels,

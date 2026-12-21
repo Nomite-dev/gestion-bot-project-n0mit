@@ -5,17 +5,17 @@ import { isSecretKey, maskSecrets, prettySafe } from './dashboard-format';
 import { normalizeManagerModules } from './module-health';
 
 describe('panel — exploration du référentiel', () => {
-  it('aligne les compteurs sur le référentiel de 437 commandes', () => {
+  it('aligne les compteurs sur le référentiel de 412 commandes', () => {
     const alignment = checkCounterAlignment(COMMAND_CATALOG_SNAPSHOT);
     expect(alignment.aligned).toBe(true);
-    expect(alignment.total).toBe(437);
-    expect(alignment.slash).toBe(437);
-    expect(alignment.labels).toContain('436 implémentées');
+    expect(alignment.total).toBe(412);
+    expect(alignment.slash).toBe(412);
+    expect(alignment.labels).toContain('411 implémentées');
   });
   it('filtre par texte accentué, catégorie, permission, module et statut', () => {
     expect(filterCommands(COMMAND_CATALOG_SNAPSHOT, { text: 'bannir' }).some((c) => c.name === 'ban' || c.description.toLowerCase().includes('bannir'))).toBe(true);
     const admins = filterCommands(COMMAND_CATALOG_SNAPSHOT, { permission: 'admin' });
-    expect(admins.length).toBe(58);
+    expect(admins.length).toBe(42);
     expect(admins.every((c) => c.permissionLevel === 'admin')).toBe(true);
     expect(filterCommands(COMMAND_CATALOG_SNAPSHOT, { module: 'bot:niveaux' }).every((c) => c.module === 'bot:niveaux')).toBe(true);
     expect(filterCommands(COMMAND_CATALOG_SNAPSHOT, { status: 'preview' }).map((c) => c.name)).toEqual(['rolemenu']);
@@ -24,13 +24,13 @@ describe('panel — exploration du référentiel', () => {
   it('expose catégories et ventilation par module', () => {
     expect(listCategories(COMMAND_CATALOG_SNAPSHOT)).toContain('Outils');
     const mods = moduleBreakdown(COMMAND_CATALOG_SNAPSHOT);
-    expect(mods.reduce((sum, item) => sum + item.commands, 0)).toBe(437);
+    expect(mods.reduce((sum, item) => sum + item.commands, 0)).toBe(412);
     expect(mods.find((item) => item.id === 'bot')?.commands).toBeGreaterThan(0);
     expect(mods.find((item) => item.id === 'bot:niveaux')?.commands).toBe(4);
   });
   it('replie les gadgets en secondaire sans les retirer du catalogue', () => {
     const counts = countByVisibility(COMMAND_CATALOG_SNAPSHOT);
-    expect(counts.primary + counts.secondary).toBe(437);
+    expect(counts.primary + counts.secondary).toBe(412);
     expect(counts.secondary).toBeGreaterThan(200);
     const primary = filterCommands(COMMAND_CATALOG_SNAPSHOT, { visibility: 'primary' }).map((c) => c.name);
     const secondary = filterCommands(COMMAND_CATALOG_SNAPSHOT, { visibility: 'secondary' }).map((c) => c.name);
