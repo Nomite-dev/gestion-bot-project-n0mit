@@ -39,7 +39,7 @@ const ACTION_TO_MANAGER: Record<string, ManagerAction> = {
 };
 
 /** Alias acceptés côté API : une seule sémantique auditée par famille d’action. */
-export const MANAGER_EXTENSION_ACTION_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+const MANAGER_EXTENSION_ACTION_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   declare: 'declare', declarer: 'declare',
   validate: 'validate', authorize: 'validate', autoriser: 'validate', valider: 'validate',
   install: 'install', ajouter: 'install',
