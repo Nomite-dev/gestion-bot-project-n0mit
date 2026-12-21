@@ -7,9 +7,12 @@
  *   1. dédoublonnage par nom, le premier gagne (modules puis commandes du bot) ;
  *   2. les 100 premières commandes uniques partent en global ;
  *   3. les 100 suivantes partent en commandes de serveur, sur chaque serveur ;
- *   4. le reste est listé dans `skipped` : la commande reste disponible en préfixe
+ *   4. regroupe le premier lot de commandes proches en parents a sous-commandes ;
+ *   5. le reste est liste dans `skipped` : la commande reste disponible en prefixe
  *      et dans l'aide, et l'appelant journalise le surplus au lieu de le perdre.
  */
+
+import { applySlashGroups } from './slash-groups';
 
 export const DISCORD_SLASH_GLOBAL_LIMIT = 100;
 export const DISCORD_SLASH_GUILD_LIMIT = 100;
@@ -32,6 +35,7 @@ export interface SlashSyncCounts {
   available: number;
   unique: number;
   duplicates: number;
+  groupedSubcommands: number;
   global: number;
   perGuild: number;
   skipped: number;
@@ -75,9 +79,11 @@ export function planSlashSync(input: SlashSyncInput = {}): SlashSyncPlan {
     unique.push({ name, payload });
   });
 
-  const global = unique.slice(0, globalLimit);
-  const perGuild = unique.slice(globalLimit, globalLimit + guildLimit);
-  const overflow = unique.slice(globalLimit + guildLimit);
+  const grouped = applySlashGroups(unique);
+  const finalEntries = grouped.entries;
+  const global = finalEntries.slice(0, globalLimit);
+  const perGuild = finalEntries.slice(globalLimit, globalLimit + guildLimit);
+  const overflow = finalEntries.slice(globalLimit + guildLimit);
   const reason = 'au-delà de la limite Discord (' + globalLimit + ' commandes globales + ' + guildLimit + ' par serveur) : Disponible en préfixe et dans l aide';
 
   return {
@@ -86,8 +92,9 @@ export function planSlashSync(input: SlashSyncInput = {}): SlashSyncPlan {
     skipped: overflow.map((entry) => ({ name: entry.name, reason })),
     counts: {
       available: all.length,
-      unique: unique.length,
+      unique: finalEntries.length,
       duplicates,
+      groupedSubcommands: grouped.groupedSubcommands,
       global: global.length,
       perGuild: perGuild.length,
       skipped: overflow.length,

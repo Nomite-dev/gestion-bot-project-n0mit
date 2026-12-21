@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.2';
+export const VERSION = '0.2.3';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.3',
+    date: '2026-12-21',
+    titre: 'Jeton invalide isole et premier lot de regroupement slash',
+    points: [
+      'Bot secondaire au jeton invalide desactive proprement : plus de tentative au redemarrage, statut invalid_token persiste et reprise des autres bots intacte.',
+      'Garde-fou memoire par empreinte de jeton et reautorisation uniquement apres remplacement.',
+      'Premier lot de regroupement slash en commandes parentes a sous-commandes et test de non-regression sur les comptages global, serveur et ignores.',
+    ],
+  },
   {
     version: '0.2.2',
     date: '2026-12-21',

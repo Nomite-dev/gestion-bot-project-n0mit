@@ -23,7 +23,8 @@ describe('idempotence de la synchronisation slash', () => {
       ...reference.perGuild.map((item) => (item as { name: string }).name),
       ...reference.skipped.map((item) => item.name),
     ];
-    expect(all).toHaveLength(reference.counts.available);
+    expect(all).toHaveLength(reference.counts.unique);
+    expect(reference.counts.global + reference.counts.perGuild + reference.counts.skipped).toBe(reference.counts.unique);
     expect(new Set(all).size).toBe(all.length);
   });
 });

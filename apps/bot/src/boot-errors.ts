@@ -14,3 +14,23 @@ export function bootFailureLog(error: unknown): { level: 'warn' | 'error'; messa
   }
   return { level: 'error', message: 'Reprise impossible', invalidToken: false };
 }
+
+/** Un bot dont le jeton est marque invalide reste desactive jusqu'au remplacement du jeton. */
+export function isBotDisabledForInvalidToken(row: { status?: string | null }): boolean {
+  return String(row.status ?? '').trim().toLowerCase() === 'invalid_token';
+}
+
+export interface ResumeCandidate {
+  tokenEncrypted?: string | null;
+  status?: string | null;
+}
+
+/** Filtre les bots a reprendre au demarrage, sans laisser un jeton mort bloquer les autres. */
+export function selectBotsToResume<T extends ResumeCandidate>(rows: readonly T[]): T[] {
+  return rows.filter((row) => Boolean(row.tokenEncrypted) && !isBotDisabledForInvalidToken(row));
+}
+
+/** Statut persiste apres un echec de connexion : jeton invalide ou erreur generique. */
+export function statusForStartFailure(error: unknown): 'invalid_token' | 'error' {
+  return isInvalidDiscordTokenError(error) ? 'invalid_token' : 'error';
+}

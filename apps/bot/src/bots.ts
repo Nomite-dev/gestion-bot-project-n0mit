@@ -18,6 +18,9 @@ import { readTempRoles, writeTempRoles } from './temproles';
 import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitingEmbed, SETUP_EXEMPT } from './onboarding';
 import { VERSION } from './changelog';
 import { planSlashSync } from './slash-sync';
+import { flattenSlashOptions, resolveGroupedSlashCommand } from './slash-groups';
+import { isBotDisabledForInvalidToken, isInvalidDiscordTokenError } from './boot-errors';
+import { InvalidTokenGuard } from './token-guard';
 import { planRoleToggle, roleMenuRoles } from './role-menu';
 import { maskLicenceKey } from './licence-admin';
 import { purgeGuildData, runRetentionSweep, type GdprStore } from './gdpr';
@@ -331,6 +334,7 @@ export class BotRunner {
   private cut = new Map<string, Set<string>>();
   private partnersRuntime: PartnersPanelRuntime | null = null;
   private readonly moduleAlertThrottle = new AlertThrottle(5 * 60_000);
+  private readonly invalidTokenGuard = new InvalidTokenGuard();
 
   constructor(private logger: Logger) {}
 
@@ -1866,13 +1870,16 @@ export class BotRunner {
         return;
       }
       if (!i.isChatInputCommand() || !i.guild) return;
-      const cmd = findCommand(i.commandName);
+      const subcommand = i.options.getSubcommand(false);
+      const resolvedName = subcommand ? resolveGroupedSlashCommand(i.commandName, subcommand) ?? i.commandName : i.commandName;
+      const cmd = findCommand(resolvedName);
       if (!cmd) return;
+      const optionData = flattenSlashOptions(i.options.data);
       if (!licenceAllows(bot.licenceState) && !LICENCE_EXEMPT.has(cmd.name)) {
         await i.reply({ ...buildLicenceBlockPanel(bot.licenceState), ephemeral: true }).catch(() => {});
         return;
       }
-      if (cmd.name === 'licence' && /^(prive|privé|mp|dm|reveal|complet|complete)$/i.test(String(i.options.data.find((o) => o.type === 3)?.value ?? '').trim())) {
+      if (cmd.name === 'licence' && /^(prive|privé|mp|dm|reveal|complet|complete)$/i.test(String(optionData.find((o) => o.type === 3)?.value ?? '').trim())) {
         const licenceOwner = await botOwner(bot.id);
         const canReveal = licenceOwner ? i.user.id === licenceOwner : i.user.id === i.guild.ownerId;
         if (!canReveal) {
@@ -1949,17 +1956,17 @@ export class BotRunner {
       if (cmd.name === 'aide' || cmd.name === 'help') {
         const guild = i.guild;
         const member = (i.member as GuildMember | null) ?? null;
-        const p = i.options.data.filter((o) => o.type === 3).map((o) => String(o.value));
+        const p = optionData.filter((o) => o.type === 3).map((o) => String(o.value));
         await ackReplyThenEdit(i, {}, () => self.helpPayload(bot, guild, member, p[0], Number(p[1] ?? 0)));
         return;
       }
       if (cmd.name === 'partenariat') {
-        const argList = i.options.data.filter((o) => o.type === 3).map((o) => String(o.value));
+        const argList = optionData.filter((o) => o.type === 3).map((o) => String(o.value));
         const payload = await self.partnersPayload(i.guild, (i.member as GuildMember | null) ?? null, argList).catch(() => null);
         if (payload) await i.reply(payload).catch(() => {});
         return;
       }
-      const args = i.options.data.map((o) => (o.type === 6 ? '<@' + String(o.value) + '>' : String(o.value)));
+      const args = optionData.map((o) => (o.type === 6 ? '<@' + String(o.value) + '>' : String(o.value)));
       const ctx = self.context(bot, i.guild, (i.member as GuildMember | null) ?? null, args, prefix, i.channelId);
       const target = await self.targetFromArgs(ctx, args);
       try {
@@ -2188,6 +2195,12 @@ export class BotRunner {
     if (this.running.has(id)) throw new Error('deja demarre');
 
     const row = await prisma.bot.findUnique({ where: { id } }).catch(() => null);
+    if (row && isBotDisabledForInvalidToken(row)) {
+      throw new Error('Jeton Discord invalide : bot desactive jusqu au remplacement du jeton');
+    }
+    if (this.invalidTokenGuard.isMarkedInvalid(id, token)) {
+      throw new Error('Jeton Discord invalide : connexion deja refusee, remplace le jeton');
+    }
     let licence = row?.licenceKey ?? null;
     if (!licence) {
       const hex = '0123456789ABCDEF';
@@ -2220,17 +2233,23 @@ export class BotRunner {
     ];
     let result: { client: Client; info: { tag: string; guilds: number } } | undefined;
     let flags = tiers[tiers.length - 1]!;
-    for (let i = 0; i < tiers.length; i++) {
-      try {
-        result = await this.attempt(token, tiers[i]!);
-        flags = tiers[i]!;
-        break;
-      } catch (err) {
-        if (i < tiers.length - 1 && /disallowed intents|gateway ferme 4014/i.test(String(err))) continue;
-        throw err;
+    try {
+      for (let i = 0; i < tiers.length; i++) {
+        try {
+          result = await this.attempt(token, tiers[i]!);
+          flags = tiers[i]!;
+          break;
+        } catch (err) {
+          if (i < tiers.length - 1 && /disallowed intents|gateway ferme 4014/i.test(String(err))) continue;
+          throw err;
+        }
       }
+    } catch (err) {
+      if (isInvalidDiscordTokenError(err)) this.invalidTokenGuard.markInvalid(id, token);
+      throw err;
     }
     if (!result) throw new Error('connexion impossible');
+    this.invalidTokenGuard.clear(id);
     const prefixEnabled = flags.content;
     const membersEnabled = flags.members;
     if (!prefixEnabled) this.logger.warn('Intent Message Content refuse : commandes prefixe desactivees', { id });
