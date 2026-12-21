@@ -6,7 +6,10 @@ export interface PartnerProfile {
   code?: string | null;
   guild_id?: string;
   name?: string;
+  /** Effectif Discord (nom historique côté bot). */
   members?: number;
+  /** Même effectif, nom snake_case du contrat API. */
+  member_count?: number;
   online?: number;
   icon?: string | null;
   invite?: string | null;
@@ -18,7 +21,10 @@ export interface PartnerProfile {
 
 export interface PartnerServerInput {
   name: string;
+  /** Effectif Discord (alias historique). */
   members?: number;
+  /** Effectif Discord, nom snake_case du contrat API. */
+  member_count?: number;
   online?: number;
   icon?: string | null;
   invite?: string | null;

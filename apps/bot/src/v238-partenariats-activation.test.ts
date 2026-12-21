@@ -127,7 +127,7 @@ describe('V2-38 — Partenariats : 404 → création, code permanent, pubs multi
       memberCanManage: true,
     });
     expect(putServer).toHaveBeenCalledTimes(1);
-    expect(putServer).toHaveBeenCalledWith(GUILD, { name: 'Mon Serveur', members: 4321, open: true, min_members: 0 });
+    expect(putServer).toHaveBeenCalledWith(GUILD, { name: 'Mon Serveur', members: 4321, member_count: 4321, open: true, min_members: 0 });
     const embed = payload.embeds[0]!.toJSON();
     expect(String(embed.description).startsWith('Code de ce serveur : VH-NEW123')).toBe(true);
     expect(fieldsOf(payload).find((f) => f.name === 'Code')?.value).toBe('VH-NEW123');
@@ -158,7 +158,7 @@ describe('V2-38 — Partenariats : 404 → création, code permanent, pubs multi
   it('performPartnerActivation envoie le PUT minimal attendu et rend le code', async () => {
     const putServer = vi.fn(async () => ({ ok: true, code: 'VH-NEW123' }));
     const result = await performPartnerActivation(runtimeOf({ putServer }), { guildId: GUILD, guildName: 'Mon Serveur', guildMemberCount: 88 });
-    expect(putServer).toHaveBeenCalledWith(GUILD, { name: 'Mon Serveur', members: 88, open: true, min_members: 0 });
+    expect(putServer).toHaveBeenCalledWith(GUILD, { name: 'Mon Serveur', members: 88, member_count: 88, open: true, min_members: 0 });
     expect(result).toEqual({ ok: true, message: 'Fiche activée · VH-NEW123.', code: 'VH-NEW123' });
   });
 
@@ -184,7 +184,7 @@ describe('V2-38 — Partenariats : 404 → création, code permanent, pubs multi
     expect(calls[1]!.url).toBe('https://api.example.test/v1/partners/servers/' + GUILD);
     expect(calls[1]!.method).toBe('PUT');
     expect(calls[1]!.headers['Content-Type']).toBe('application/json');
-    expect(JSON.parse(String(calls[1]!.body))).toEqual({ name: 'Mon Serveur', members: 4321, open: true, min_members: 0 });
+    expect(JSON.parse(String(calls[1]!.body))).toEqual({ name: 'Mon Serveur', members: 4321, member_count: 4321, open: true, min_members: 0 });
     expect(put.server?.pub).toContain('\n\n');
     expect(put.server?.pub).not.toContain('@everyone');
     expect(JSON.stringify(put).includes(KEY)).toBe(false);

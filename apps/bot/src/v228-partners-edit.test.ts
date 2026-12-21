@@ -217,7 +217,7 @@ describe('V2-28 — édition de fiche partenariat, statut réel et cooldown', ()
     });
     const payload = await buildPartnersPanel(runtime, { guildId: GUILD, guildName: 'Mon serveur', guildMemberCount: 1234, args: [], memberCanManage: true });
     expect(putServer).toHaveBeenCalledTimes(1);
-    expect(putServer).toHaveBeenCalledWith(GUILD, { name: 'Mon serveur', members: 1234, open: true, min_members: 0 });
+    expect(putServer).toHaveBeenCalledWith(GUILD, { name: 'Mon serveur', members: 1234, member_count: 1234, open: true, min_members: 0 });
     const embed = payload.embeds[0]!.toJSON();
     expect(String(embed.description)).toContain('Code de ce serveur : VH-NEW123');
     expect(String(embed.description).startsWith('Code de ce serveur : VH-NEW123')).toBe(true);

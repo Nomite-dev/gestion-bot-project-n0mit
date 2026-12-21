@@ -42,6 +42,7 @@ import {
   performPartnerActivation,
   performPartnerFicheUpdate,
   performPartnerLinkAction,
+  performPartnerResync,
   previewPartnerOwnPub,
   performPartnerRequest,
   rememberPartnerProfile,
@@ -1587,6 +1588,21 @@ export class BotRunner {
           });
           return;
         }
+        if (action === 'resync') {
+          if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+            await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
+            return;
+          }
+          await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+            const result = await performPartnerResync(self.partnersRuntime, {
+              guildId: i.guild!.id,
+              guildName: i.guild!.name,
+              guildMemberCount: i.guild!.memberCount,
+            }).catch(() => ({ ok: false, message: 'Resynchronisation de la fiche indisponible. Réessaie.' }));
+            return { content: result.message };
+          });
+          return;
+        }
         if (action === 'accepter' || action === 'refuser' || action === 'rompre') {
           if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
             await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
@@ -1638,16 +1654,33 @@ export class BotRunner {
             return;
           }
           await ackReplyThenEdit(i, { ephemeral: true }, async () => {
-            const result = await performPartnerRequest(self.partnersRuntime, i.guild!.id, code, member.user.tag).catch(() => ({
+            const result = await performPartnerRequest(self.partnersRuntime, i.guild!.id, code, member.user.tag, i.guild!.memberCount).catch(() => ({
               ok: false,
               message: 'Demande de partenariat indisponible. Réessaie.',
             }));
+            if (!result.ok && 'resync' in result && result.resync) {
+              const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder().setCustomId('partenariat:resync').setLabel('Synchroniser ma fiche').setStyle(ButtonStyle.Primary).setEmoji('🔄'),
+              );
+              return { content: result.message, components: [row] };
+            }
             return { content: result.message };
           });
           return;
         }
         if (action === 'refresh') {
-          await ackPartnerPanelUpdate(i, () => self.partnersPayload(i.guild!, member, code ? [code] : []), { errorNotice: 'Actualisation des partenariats indisponible. Réessaie.' });
+          const guild = i.guild!;
+          await ackPartnerPanelUpdate(i, async () => {
+            if (!code) {
+              await performPartnerResync(self.partnersRuntime, {
+                guildId: guild.id,
+                guildName: guild.name,
+                guildMemberCount: guild.memberCount,
+                onlyIfStale: true,
+              }).catch(() => null);
+            }
+            return self.partnersPayload(guild, member, code ? [code] : []);
+          }, { errorNotice: 'Actualisation des partenariats indisponible. Réessaie.' });
           return;
         }
         return;
@@ -1681,7 +1714,7 @@ export class BotRunner {
           open: readField('open'),
           min_members: readField('min_members'),
         };
-        const result = await performPartnerFicheUpdate(self.partnersRuntime, i.guild.id, raw).catch(() => ({ ok: false, message: 'Mise à jour de la fiche indisponible.' }));
+        const result = await performPartnerFicheUpdate(self.partnersRuntime, i.guild.id, raw, i.guild.memberCount).catch(() => ({ ok: false, message: 'Mise à jour de la fiche indisponible.' }));
         if (!result.ok) {
           await i.editReply({ content: result.message }).catch(() => {});
           return;
@@ -1689,7 +1722,7 @@ export class BotRunner {
         const parsed = parsePartnerFicheForm(raw);
         if (parsed.ok) {
           const profileCode = 'code' in result ? result.code ?? undefined : undefined;
-          rememberPartnerProfile(i.guild.id, { ...parsed.value, code: profileCode });
+          rememberPartnerProfile(i.guild.id, { ...parsed.value, code: profileCode, members: i.guild.memberCount, member_count: i.guild.memberCount });
         }
         const payload = await self.partnersPayload(i.guild, member, []).catch(() => null);
         if (payload) await i.editReply({ content: result.message, ...payload }).catch(() => {});
