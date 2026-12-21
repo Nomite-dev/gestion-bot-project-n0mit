@@ -9,7 +9,7 @@
 ## §6 / §8 Garde-fous
 - Automod : `/filtre simulation actif:true` journalise `[SIMULATION] ...` sans supprimer le message ni expulser/exclure. Le mode dry-run est aussi respecté par l’automod intégré.
 - AntiRaid : `/antiraid simulation actif:true` journalise les raids et saccages simulés sans rôle de quarantaine, timeout, kick ni incident persistant.
-- Vérification à l’arrivée : table `arrival_verifications` (migration 24), `/verification configurer mode:button|temp_role salon:#...`. Le bouton utilise un customId persistant `verify:arrival:<id>` ; le rôle temporaire est retiré à la validation ou à l’expiration, avec expulsion optionnelle.
+- Vérification à l’arrivée : table `arrival_verifications` (migration 24), `/verification-arrivee configurer mode:button|temp_role salon:#...`. Le bouton utilise un customId persistant `verify:arrival:<id>` ; le rôle temporaire est retiré à la validation ou à l’expiration, avec expulsion optionnelle.
 
 ## Exploitation
 - La migration `20261221190000_v2_61_arrival_verifications` doit être appliquée avant le redémarrage.

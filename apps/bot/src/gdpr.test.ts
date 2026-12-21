@@ -20,6 +20,7 @@ describe('RGPD V2-56', () => {
       sanctionNote: { findMany: async () => [{ id: 'n1' }] },
       ticket: { findMany: async () => [{ id: 't1' }] },
       ticketEvent: { findMany: async () => [{ id: 'e1' }] },
+      ticketTranscript: { findMany: async () => [{ id: 'tr1' }] },
       antiRaidIncident: { findMany: async () => [{ id: 'i1' }] },
       antiRaidAction: { findMany: async () => [{ id: 'a1' }] },
       xpGrant: { findMany: async () => [{ id: 'x1' }] },
@@ -47,6 +48,7 @@ describe('RGPD V2-56', () => {
     expect(out.scope).toEqual(scope);
     expect(out.counts.sanctions).toBe(1);
     expect(out.counts.tickets).toBe(1);
+    expect(out.counts.ticketTranscripts).toBe(1);
     expect(out.counts.giveaways).toBe(1);
     expect(out.counts.polls).toBe(1);
     expect(out.data.giveaways[0]!.id).toBe('g1');
@@ -60,6 +62,7 @@ describe('RGPD V2-56', () => {
       sanctionNote: { deleteMany: async () => ({ count: 1 }) },
       ticket: { findMany: async () => [{ id: 't1' }], deleteMany: async () => ({ count: 1 }) },
       ticketEvent: { deleteMany: async () => ({ count: 2 }), updateMany: async () => ({ count: 1 }) },
+      ticketTranscript: { deleteMany: async () => ({ count: 1 }) },
       antiRaidIncident: { findMany: async () => [{ id: 'i1' }] },
       antiRaidAction: { updateMany: async () => ({ count: 1 }) },
       giveaway: {
@@ -91,6 +94,7 @@ describe('RGPD V2-56', () => {
     expect(out.anonymizedLabel).toBe('membre-supprime');
     expect(out.counts.sanctionsDeleted).toBe(1);
     expect(out.counts.ticketsDeleted).toBe(1);
+    expect(out.counts.ticketTranscriptsDeleted).toBe(1);
     expect(out.counts.giveawaysAnonymized).toBe(1);
     expect(out.counts.pollsAnonymized).toBe(2);
     expect(out.counts.economyAccountsAnonymized).toBe(1);
@@ -110,7 +114,7 @@ describe('RGPD V2-56', () => {
   });
 
   it('purge toutes les tables rattachees au serveur sur guildDelete', async () => {
-    const tables = ['ticket','ticketForm','sanction','antiRaidIncident','xpGrant','levelReward','level','giveaway','pollRecord','reactionRole','suggestion','tag','economyTransaction','economyAccount','economyShopItem','economyInventoryItem','automationDefinitionRecord','arrivalVerification','guildExtensionState','guildConfig','guildSettings','moduleSettings','onboardingNotice'];
+    const tables = ['ticketTranscript','ticket','ticketForm','sanction','antiRaidIncident','xpGrant','levelReward','level','giveaway','pollRecord','reactionRole','suggestion','tag','economyTransaction','economyAccount','economyShopItem','economyInventoryItem','automationDefinitionRecord','arrivalVerification','guildExtensionState','guildConfig','guildSettings','moduleSettings','onboardingNotice'];
     const calls: Record<string, any> = {};
     const store: Record<string, any> = {};
     for (const table of tables) {
@@ -126,7 +130,7 @@ describe('RGPD V2-56', () => {
   });
 
   it('applique les coupures de retention planifiees', async () => {
-    const tables = ['botEvent','automationActionReceipt','xpGrant','antiRaidIncident','auditLog','giveaway','pollRecord','ticketEvent','economyTransaction','sanction','arrivalVerification'];
+    const tables = ['botEvent','automationActionReceipt','xpGrant','antiRaidIncident','auditLog','giveaway','pollRecord','ticketEvent','ticketTranscript','economyTransaction','sanction','arrivalVerification'];
     const calls: Record<string, any> = {};
     const store: Record<string, any> = {};
     tables.forEach((table, i) => {
@@ -135,7 +139,7 @@ describe('RGPD V2-56', () => {
     const now = Date.UTC(2026, 11, 21);
     const out = await runRetentionSweep(store as unknown as GdprStore, now);
     expect(out.ranAt).toBe('2026-12-21T00:00:00.000Z');
-    expect(Object.values(out.counts).reduce((a, b) => a + b, 0)).toBe(66);
+    expect(Object.values(out.counts).reduce((a, b) => a + b, 0)).toBe(78);
     const day = 86400000;
     expect(calls.botEvent.where.createdAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.botEvents * day);
     expect(calls.auditLog.where.createdAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.auditLogs * day);

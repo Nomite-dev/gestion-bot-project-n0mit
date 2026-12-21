@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.7';
+export const VERSION = '0.2.8';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.8',
+    date: '2026-12-21',
+    titre: 'Transcripts de tickets, prise en charge, starboard et correctif /verification-arrivee',
+    points: [
+      'Tickets : génération et envoi d’un transcript texte borné (100 messages, 20 000 caractères) à la fermeture, secrets masqués, conservation RGPD 1 à 90 jours (30 par défaut) et purge planifiée toutes les 6 heures.',
+      'Tickets : prise en charge par le staff (/tickets prendre) et libération (/tickets liberer), réattribution possible par un gestionnaire et événements journalisés.',
+      'Nouveau module communautaire isolé starboard : seuil 1 à 20 étoiles (3 par défaut), emoji configurable, anti-farm (bots, auto-étoiles, doublons) et commandes de configuration, statut et retrait.',
+      'Correctif de collision : la commande du module de vérification devient /verification-arrivee pour ne plus être ignorée face à la commande historique /verification.',
+    ],
+  },
   {
     version: '0.2.7',
     date: '2026-12-21',

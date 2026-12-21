@@ -208,7 +208,10 @@ model Ticket {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @default(now()) @updatedAt
   closedAt       DateTime?
+  claimedById    String?
+  claimedAt      DateTime?
   events         TicketEvent[]
+  transcript     TicketTranscript?
 
   @@index([botId, guildId, status])
   @@index([botId, guildId, userId])
@@ -246,6 +249,26 @@ model TicketEvent {
 
   @@index([ticketId])
   @@map("ticket_events")
+}
+
+/// Transcription texte bornée d'un ticket fermé, expurgée après la durée de rétention.
+model TicketTranscript {
+  id           String   @id @default(cuid())
+  ticketId     String   @unique
+  ticket       Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  botId        String
+  guildId      String
+  channelId    String
+  format       String   @default("text")
+  content      String
+  messageCount Int      @default(0)
+  truncated    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+
+  @@index([botId, guildId])
+  @@index([expiresAt])
+  @@map("ticket_transcripts")
 }
 
 model AntiRaidIncident {

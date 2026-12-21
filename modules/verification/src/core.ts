@@ -1,4 +1,5 @@
 /** Socle pur de vérification à l'arrivée : bouton persistant et rôle temporaire. */
+export const VERIFICATION_COMMAND_NAME = 'verification-arrivee';
 export const VERIFICATION_MODES = ['button', 'temp_role'] as const;
 export type ArrivalMode = (typeof VERIFICATION_MODES)[number];
 export const ARRIVAL_STATUSES = ['PENDING', 'VERIFIED', 'EXPIRED', 'KICKED'] as const;

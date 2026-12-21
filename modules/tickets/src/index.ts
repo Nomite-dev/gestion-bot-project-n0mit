@@ -2,6 +2,7 @@ import { defineModule, type EventDefinition, type ModuleContext } from '@nomite/
 import { normalizeLocale, translate, uxColor, uxTitle, type UxTone } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import {
+  AttachmentBuilder,
   ChannelType,
   EmbedBuilder,
   PermissionFlagsBits,
@@ -11,13 +12,19 @@ import {
   type GuildMember,
 } from 'discord.js';
 import { z } from 'zod';
-import { canCloseTicket, cleanTicketSubject, ticketChannelName, ticketStatusLabel, ticketWelcomeText, type TicketSettings } from './helpers';
+import { canCloseTicket, canManageTicket, claimDecision, cleanTicketSubject, ticketChannelName, ticketStatusLabel, ticketWelcomeText, type TicketSettings } from './helpers';
+import { buildTicketTranscript, clampTranscriptRetentionDays, TICKET_TRANSCRIPT_MAX_MESSAGES, transcriptFileName, type TranscriptMessageInput } from './transcript';
 import {
+  appendTicketEvent,
+  claimTicketRecord,
   closeTicketRecord,
   closeTicketsForChannel,
   findOpenTicketForUser,
   openTicketRecord,
+  purgeExpiredTicketTranscripts,
   reconcileGuildTickets,
+  releaseTicketRecord,
+  saveTicketTranscript,
   ticketIdempotencyKey,
 } from './ledger';
 
@@ -25,8 +32,13 @@ const settingsSchema = z.object({
   categoryId: z.string().nullable().optional(),
   supportRoleId: z.string().nullable().optional(),
   archiveCategoryId: z.string().nullable().optional(),
+  transcriptChannelId: z.string().nullable().optional(),
+  transcriptRetentionDays: z.number().int().min(1).max(90).default(30),
   maxOpenPerUser: z.number().int().min(1).max(5).default(1),
 });
+
+const TRANSCRIPT_PURGE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const purges = new Map<string, ReturnType<typeof setInterval>>();
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -63,6 +75,8 @@ const command = {
         .addChannelOption((o) => o.setName('categorie').setDescription('Catégorie où créer les tickets'))
         .addRoleOption((o) => o.setName('role-staff').setDescription('Rôle qui voit et gère les tickets'))
         .addChannelOption((o) => o.setName('archive').setDescription('Catégorie des tickets fermés'))
+        .addChannelOption((o) => o.setName('transcript').setDescription('Salon qui reçoit les transcripts des tickets fermés'))
+        .addIntegerOption((o) => o.setName('retention-jours').setDescription('Conservation RGPD des transcripts en jours (1 à 90, défaut 30)').setMinValue(1).setMaxValue(90))
         .addIntegerOption((o) => o.setName('max-ouvert').setDescription('Tickets ouverts maximum par membre (1 à 5)').setMinValue(1).setMaxValue(5)),
     )
     .addSubcommand((s) =>
@@ -71,6 +85,8 @@ const command = {
         .setDescription('Ouvre un ticket privé avec le staff')
         .addStringOption((o) => o.setName('sujet').setDescription('Sujet du ticket').setMaxLength(120)),
     )
+    .addSubcommand((s) => s.setName('prendre').setDescription('Prends en charge le ticket du salon courant'))
+    .addSubcommand((s) => s.setName('liberer').setDescription('Libère la prise en charge du ticket courant'))
     .addSubcommand((s) =>
       s
         .setName('fermer')
@@ -104,13 +120,21 @@ const command = {
         await interaction.reply({ content: translate(locale, 'tickets.config.bad_archive'), ephemeral: true });
         return;
       }
+      const transcript = interaction.options.getChannel('transcript');
+      if (transcript && (!('send' in transcript) || typeof (transcript as { send?: unknown }).send !== 'function')) {
+        await interaction.reply({ content: 'Le salon de transcript doit être un salon textuel.', ephemeral: true });
+        return;
+      }
       const role = interaction.options.getRole('role-staff');
       const max = interaction.options.getInteger('max-ouvert');
+      const retention = interaction.options.getInteger('retention-jours');
       const patch: Record<string, unknown> = {};
       if (category) patch.categoryId = category.id;
       if (archive) patch.archiveCategoryId = archive.id;
+      if (transcript) patch.transcriptChannelId = transcript.id;
       if (role) patch.supportRoleId = role.id;
       if (max !== null) patch.maxOpenPerUser = max;
+      if (retention !== null) patch.transcriptRetentionDays = clampTranscriptRetentionDays(retention);
       if (!Object.keys(patch).length) {
         await interaction.reply({ content: translate(locale, 'tickets.config.no_change'), ephemeral: true });
         return;
@@ -145,6 +169,8 @@ const command = {
           { name: translate(locale, 'tickets.status.max'), value: String(s.maxOpenPerUser), inline: true },
           { name: translate(locale, 'tickets.status.category'), value: s.categoryId ? '<#' + s.categoryId + '>' : translate(locale, 'tickets.status.unset_category'), inline: true },
           { name: translate(locale, 'tickets.status.staff'), value: s.supportRoleId ? '<@&' + s.supportRoleId + '>' : translate(locale, 'tickets.status.unset_staff'), inline: true },
+          { name: 'Transcript', value: s.transcriptChannelId ? '<#' + s.transcriptChannelId + '>' : 'salon du ticket', inline: true },
+          { name: 'Rétention transcript', value: clampTranscriptRetentionDays(s.transcriptRetentionDays) + ' jour(s)', inline: true },
         );
       await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
@@ -222,6 +248,39 @@ const command = {
       await interaction.reply({ content: translate(locale, 'tickets.not_open'), ephemeral: true });
       return;
     }
+    if (sub === 'prendre' || sub === 'liberer') {
+      const actorRoleIds = await memberRoleIds(interaction);
+      const isManager = Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels));
+      const staff = canManageTicket({ hasManageChannels: isManager, supportRoleId: s.supportRoleId, actorRoleIds });
+      if (!staff) {
+        await interaction.reply({ content: 'Seul le staff peut prendre en charge ce ticket.', ephemeral: true });
+        return;
+      }
+      if (sub === 'prendre') {
+        const decision = claimDecision({ actorId: interaction.user.id, claimedById: ticket.claimedById, hasManageChannels: isManager });
+        if (!decision.ok) {
+          await interaction.reply({ content: 'Ce ticket est déjà pris en charge par <@' + (ticket.claimedById ?? 'inconnu') + '>.', ephemeral: true });
+          return;
+        }
+        const claimed = await claimTicketRecord({ ticketId: ticket.id, actorId: interaction.user.id, reassign: isManager });
+        if (!claimed.ok) {
+          await interaction.reply({ content: claimed.reason === 'already_claimed' ? 'Ce ticket est déjà pris en charge.' : 'Prise en charge impossible.', ephemeral: true });
+          return;
+        }
+        await audit(ctx, interaction.user.id, 'tickets.prendre', guild.id, { ticket: ticket.id });
+        await interaction.reply({ content: 'Ticket pris en charge. Un membre du staff peut le libérer avec `/tickets liberer` ou le fermer avec `/tickets fermer`.', ephemeral: true });
+        return;
+      }
+      const released = await releaseTicketRecord({ ticketId: ticket.id, actorId: interaction.user.id, force: isManager });
+      if (!released.ok) {
+        const msg = released.reason === 'not_claimed' ? 'Ce ticket n’est pas pris en charge.' : released.reason === 'not_owner' ? 'Seul le membre qui l’a pris en charge peut le libérer.' : 'Libération impossible.';
+        await interaction.reply({ content: msg, ephemeral: true });
+        return;
+      }
+      await audit(ctx, interaction.user.id, 'tickets.liberer', guild.id, { ticket: ticket.id });
+      await interaction.reply({ content: 'Prise en charge libérée.', ephemeral: true });
+      return;
+    }
     const allowed = canCloseTicket({
       actorId: interaction.user.id,
       authorId: ticket.userId,
@@ -237,11 +296,73 @@ const command = {
     try {
       const closed = await closeTicketRecord({ ticketId: ticket.id, actorId: interaction.user.id, reason });
       if (!closed) throw new Error('ticket introuvable ou déjà fermé');
-      if (s.archiveCategoryId) {
-        const ch = guild.channels.cache.get(ticket.channelId) ?? (await guild.channels.fetch(ticket.channelId).catch(() => null));
-        if (ch && 'setParent' in ch) await ch.setParent(s.archiveCategoryId, { lockPermissions: false }).catch((err) => ctx.logger.warn('Archive du ticket non déplacée', { error: errorText(err) }));
+      const rawChannel = guild.channels.cache.get(ticket.channelId) ?? (await guild.channels.fetch(ticket.channelId).catch(() => null));
+      let transcriptSummary = 'non généré';
+      try {
+        const messages: TranscriptMessageInput[] = [];
+        const textLike = rawChannel as unknown as { messages?: { fetch?: (opts: { limit: number }) => Promise<{ values(): Iterable<any> }> } } | null;
+        if (textLike?.messages?.fetch) {
+          const fetched = await textLike.messages.fetch({ limit: TICKET_TRANSCRIPT_MAX_MESSAGES }).catch(() => null);
+          if (fetched) {
+            for (const m of fetched.values()) {
+              messages.push({
+                id: String(m.id ?? ''),
+                authorId: String(m.author?.id ?? 'inconnu'),
+                authorTag: String(m.author?.tag ?? m.author?.username ?? 'inconnu'),
+                createdAt: Number(m.createdTimestamp ?? Date.now()),
+                content: String(m.content ?? ''),
+                attachmentNames: Array.from(m.attachments?.values?.() ?? []).map((a: any) => String(a.name ?? 'fichier')),
+                embeds: Array.isArray(m.embeds) ? m.embeds.length : 0,
+                isBot: Boolean(m.author?.bot),
+              });
+            }
+          }
+        }
+        const built = buildTicketTranscript({
+          ticketId: ticket.id,
+          guildId: guild.id,
+          channelId: ticket.channelId,
+          subject: ticket.subject,
+          closedByTag: interaction.user.tag ?? interaction.user.username,
+          reason,
+          retentionDays: clampTranscriptRetentionDays(s.transcriptRetentionDays),
+          messages,
+        });
+        const saved = await saveTicketTranscript({
+          ticketId: ticket.id,
+          botId: ctx.botId,
+          guildId: guild.id,
+          channelId: ticket.channelId,
+          content: built.content,
+          messageCount: built.messageCount,
+          truncated: built.truncated,
+          expiresAt: built.expiresAt,
+        });
+        const destId = s.transcriptChannelId ?? ticket.channelId;
+        const rawDest = destId === ticket.channelId ? rawChannel : (guild.channels.cache.get(destId) ?? (await guild.channels.fetch(destId).catch(() => null)));
+        const dest = rawDest as unknown as { send?: (payload: unknown) => Promise<unknown> } | null;
+        if (dest && typeof dest.send === 'function') {
+          await dest.send({
+            content: 'Transcript du ticket ' + ticket.id.slice(-6) + ' — ' + built.messageCount + ' message(s)' + (built.truncated ? ' (tronqué)' : '') + '.',
+            files: [new AttachmentBuilder(Buffer.from(built.content, 'utf8'), { name: transcriptFileName(ticket.id) })],
+          }).catch((err) => ctx.logger.warn('Envoi du transcript impossible', { guildId: guild.id, ticket: ticket.id, error: errorText(err) }));
+        }
+        await appendTicketEvent(ticket.id, 'transcript_created', interaction.user.id, {
+          messageCount: built.messageCount,
+          truncated: built.truncated,
+          retentionDays: built.retentionDays,
+          expiresAt: built.expiresAt.toISOString(),
+          stored: Boolean(saved),
+          destinationId: destId,
+        });
+        transcriptSummary = built.messageCount + ' message(s), ' + (built.truncated ? 'tronqué' : 'complet') + ', ' + built.retentionDays + ' j' + (saved ? '' : ' (non persisté)');
+      } catch (err) {
+        ctx.logger.warn('Transcript du ticket non généré', { guildId: guild.id, ticket: ticket.id, error: errorText(err) });
       }
-      await audit(ctx, interaction.user.id, 'tickets.fermer', guild.id, { ticket: ticket.id, reason });
+      if (s.archiveCategoryId && rawChannel && 'setParent' in rawChannel) {
+        await rawChannel.setParent(s.archiveCategoryId, { lockPermissions: false }).catch((err) => ctx.logger.warn('Archive du ticket non déplacée', { error: errorText(err) }));
+      }
+      await audit(ctx, interaction.user.id, 'tickets.fermer', guild.id, { ticket: ticket.id, reason, transcript: transcriptSummary });
       await interaction.reply({ content: translate(locale, 'tickets.closed_reply', { status: ticketStatusLabel('closed'), reason }), ephemeral: true });
     } catch (err) {
       ctx.logger.error('Fermeture du ticket impossible', { guildId: guild.id, ticket: ticket.id, error: errorText(err) });
@@ -262,7 +383,7 @@ const onChannelDelete: EventDefinition<'channelDelete'> = {
 export default defineModule({
   id: 'support-tickets',
   name: 'Tickets',
-  version: '1.0.0',
+  version: '1.1.0',
   settingsSchema,
   permissions: ['tickets.open', 'tickets.manage'],
   commands: [command],
@@ -278,6 +399,18 @@ export default defineModule({
         }
       }
     };
+    const purgeTranscripts = async () => {
+      const deleted = await purgeExpiredTicketTranscripts(Date.now());
+      if (deleted > 0) ctx.logger.info('Transcripts de tickets expirés purgés', { deleted });
+    };
+    void purgeTranscripts().catch((err) => ctx.logger.warn('Purge des transcripts impossible', { error: errorText(err) }));
+    if (!purges.has(ctx.botId)) {
+      const timer = setInterval(() => {
+        void purgeTranscripts().catch((err) => ctx.logger.warn('Purge des transcripts impossible', { error: errorText(err) }));
+      }, TRANSCRIPT_PURGE_INTERVAL_MS);
+      timer.unref?.();
+      purges.set(ctx.botId, timer);
+    }
     if (ctx.client.isReady()) {
       await reconcileAll().catch((err) => ctx.logger.warn('Réconciliation des tickets impossible', { error: errorText(err) }));
     } else {
