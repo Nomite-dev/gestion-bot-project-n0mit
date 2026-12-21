@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.4';
+export const VERSION = '0.3.5';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.5',
+    date: '2026-12-21',
+    titre: 'Export borné du rapport de modération et contrôle des actions réelles',
+    points: [
+      'Sous-commande /dossiers rapport : nouvelle option facultative format (texte par défaut, compact ou CSV), toujours bornée à 1 800 caractères et sans nouvelle commande slash.',
+      'Export CSV structuré par modérateur et type, avec neutralisation des cellules commençant par un caractère de formule et note explicite des modérateurs non affichés.',
+      'Documentation et tests Vitest dédiés sur un sous-ensemble ciblé de commandes à action réelle (verrouillage, purge, mode lent, envoi de message, débannissement).',
+    ],
+  },
   {
     version: '0.3.4',
     date: '2026-12-21',
