@@ -16,6 +16,8 @@ import { createDiscordAutomationGateway } from './automation-discord';
 import { createVictorHugoPartnersRuntime } from './partners-vh-runtime';
 import { createConnectorRuntime, resolveConnectorRuntimeConfig } from './connector-runtime';
 import { bootFailureLog, selectBotsToResume, statusForStartFailure } from './boot-errors';
+import { commandCardPayload } from './command-cards';
+import { CONTEXT_MENU_JSON, buildMessageContextMenuReply, buildUserContextMenuReply, type ContextMemberLike, type ContextMessageLike } from './context-menus';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
@@ -143,14 +145,27 @@ async function main() {
   bindAutomationEvents(bot, automationCenter.runtime);
 
   bot.on(Events.InteractionCreate, (i) => manager.handleInteraction(i));
+  bot.on(Events.InteractionCreate, async (i) => {
+    if (!i.isUserContextMenuCommand() && !i.isMessageContextMenuCommand()) return;
+    if (!i.guild) {
+      await i.reply({ content: 'Menus contextuels disponibles uniquement sur un serveur.', ephemeral: true }).catch(() => {});
+      return;
+    }
+    const result = i.isUserContextMenuCommand()
+      ? buildUserContextMenuReply(i.commandName, (i.targetMember ?? i.targetUser) as unknown as ContextMemberLike)
+      : buildMessageContextMenuReply(i.commandName, i.targetMessage as unknown as ContextMessageLike);
+    if (!result) return;
+    await i.reply({ embeds: [commandCardPayload(result.spec, 'Utilite').embeds[0]!], ephemeral: result.ephemeral }).catch(() => {});
+  });
   bot.on(Events.GuildCreate, async (guild) => {
     await prisma.guildSettings.upsert({ where: { guildId: guild.id }, update: {}, create: { guildId: guild.id } });
     logger.info('Serveur rejoint', { guild: guild.id });
   });
   bot.once(Events.ClientReady, async (c) => {
     const guildId = env.DEV_GUILD_ID;
-    if (guildId) await c.application.commands.set(manager.commandsJson() as never, guildId);
-    else await c.application.commands.set(manager.commandsJson() as never);
+    const commandPayloads = [...manager.commandsJson(), ...CONTEXT_MENU_JSON];
+    if (guildId) await c.application.commands.set(commandPayloads as never, guildId);
+    else await c.application.commands.set(commandPayloads as never);
     logger.info('Bot pret', { tag: c.user.tag, guilds: c.guilds.cache.size });
   });
 
