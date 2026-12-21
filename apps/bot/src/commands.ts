@@ -21,6 +21,7 @@ import { addTempRole } from './temproles';
 import { activeFlagsFromSettings, formatLogGuide } from './log-guide';
 import { inferTone, uxColor, type UxTone } from '@nomite/core';
 import { maskLicenceKey } from './licence-admin';
+import { botInviteUrl } from './invite-permissions';
 import { formatServerHealthForCommand, type ServerHealthSummary } from './server-summary';
 import { buildTicketOpenedPanel } from './tickets-automod-panels';
 
@@ -599,7 +600,7 @@ export const COMMANDS: Command[] = [
     description: 'Lien pour ajouter ce bot sur un autre serveur.',
     run: async (ctx) => {
       const id = ctx.botId;
-      return { title: 'Ajouter ' + ctx.botName, description: '[Clique ici pour inviter le bot](https://discord.com/oauth2/authorize?client_id=' + id + '&permissions=8&scope=bot%20applications.commands)' };
+      return { title: 'Ajouter ' + ctx.botName, description: '[Clique ici pour inviter le bot](' + botInviteUrl(id) + ')' };
     },
   },
   {
