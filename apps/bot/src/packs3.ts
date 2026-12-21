@@ -221,19 +221,9 @@ add('botinfo', S, 'Etat du bot qui te repond.', async (ctx) => ({ title: ctx.bot
 ] }));
 add('uptime', S, 'Depuis combien de temps le bot tourne.', async (ctx) => ({ title: 'Uptime', description: Math.round(ctx.uptimeSec / 60) + ' minutes.' }));
 add('latence', S, 'Latence actuelle du bot.', async (ctx) => ({ title: 'Latence', description: ctx.pingMs + ' ms.' }));
-add('version', S, 'Version du bot et notes de version.', async (ctx) => {
-  const { VERSION, CHANGELOG } = await import('./changelog');
-  const notes = CHANGELOG[0]!;
-  return {
-    title: 'Nomite ' + VERSION + ' · ' + notes.titre,
-    description: notes.points.map((p) => '• ' + p).join('\n'),
-    fields: [
-      { name: 'Etat', value: ctx.guildCount + ' serveur(s) · ' + ctx.pingMs + ' ms · ' + Math.round(ctx.uptimeSec / 60) + ' min', inline: true },
-      { name: 'Licence', value: ctx.licence + ' (' + ctx.plan + ')', inline: true },
-      { name: 'Historique', value: CHANGELOG.slice(1, 4).map((r) => r.version + ' · ' + r.titre).join('\n') || 'premiere version', inline: false },
-    ],
-    footer: 'Notes de version · ' + notes.date,
-  };
+add('version', S, 'Version du bot, revision et nouveautes recentes.', async (ctx) => {
+  const { resolveVersionSummary, buildVersionEmbed } = await import('./version-info');
+  return buildVersionEmbed(await resolveVersionSummary(), ctx);
 }, { alias: ['nouveautes'], options: [] });
 add('heure', U, 'Heure du serveur.', async () => ({ title: 'Heure', description: new Date().toLocaleTimeString('fr-FR') }));
 add('date', U, 'Date du jour.', async () => ({ title: 'Date', description: new Date().toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) }));

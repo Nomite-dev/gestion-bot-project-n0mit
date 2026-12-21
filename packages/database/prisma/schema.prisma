@@ -291,6 +291,7 @@ model Level {
   messages  Int      @default(0)
   updatedAt DateTime @updatedAt
 
+  @@map("levels")
   @@unique([botId, guildId, userId])
   @@index([botId, guildId, xp])
 }
