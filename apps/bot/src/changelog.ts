@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.5';
+export const VERSION = '0.3.6';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.6',
+    date: '2026-12-21',
+    titre: 'Deuxième lot de contrôle des actions réelles et hygiène des commandes',
+    points: [
+      'Vérification et documentation de huit commandes à action réelle supplémentaires (retrait de timeout, embed, sondage, rôles, rôle temporaire, liste des bannis), sans nouvelle commande slash.',
+      'Alias historiques couleur-role, renommer-role et supprimer-role confirmés vers leur handler canonique unique ; registre sans doublon ni conflit et plan slash stable à 435 disponibles, 223 uniques et 23 ignorées.',
+      'Tests Vitest dédiés et contrôles explicites d’absence de mojibake UTF-8 et de collision d’alias.'
+    ],
+  },
   {
     version: '0.3.5',
     date: '2026-12-21',
