@@ -3,6 +3,7 @@ const SAFE_KEYS = /^(keyId|targetKeyId|moduleId|guildId|actorId|requestId|traceI
 
 function maskString(value: string): string {
   return value
+    .replace(/\bvhp_[A-Za-z0-9._-]+/g, 'vhp_••••••••')
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer ••••••')
     .replace(/(token|secret|password|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi, '$1: ••••••');
 }
