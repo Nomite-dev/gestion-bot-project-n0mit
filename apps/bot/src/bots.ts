@@ -37,6 +37,7 @@ import {
   buildPartnersLinksPanel,
   dispatchPartnersCommand,
   parsePartnerFicheForm,
+  performPartnerActivation,
   performPartnerFicheUpdate,
   performPartnerRequest,
   rememberPartnerProfile,
@@ -626,6 +627,7 @@ export class BotRunner {
     return dispatchPartnersCommand(this.partnersRuntime, {
       guildId: guild.id,
       guildName: guild.name,
+      guildMemberCount: guild.memberCount,
       args,
       memberCanManage: Boolean(member?.permissions.has(PermissionFlagsBits.ManageGuild)),
       settings,
@@ -1535,6 +1537,21 @@ export class BotRunner {
         const member = (i.member as GuildMember | null) ?? null;
         if (action === 'proposer') {
           await i.showModal(buildPartnerRequestModal()).catch(() => {});
+          return;
+        }
+        if (action === 'activer') {
+          if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+            await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
+            return;
+          }
+          await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+            const result = await performPartnerActivation(self.partnersRuntime, {
+              guildId: i.guild!.id,
+              guildName: i.guild!.name,
+              guildMemberCount: i.guild!.memberCount,
+            }).catch(() => ({ ok: false, message: 'Activation de la fiche indisponible. Réessaie.' }));
+            return { content: result.message };
+          });
           return;
         }
         if (action === 'modifier') {

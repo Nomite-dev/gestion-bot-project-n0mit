@@ -48,6 +48,14 @@ export interface PartnerFicheUpdate {
   min_members: number;
 }
 
+/** Corps minimal de création automatique sur 404 (PUT /v1/partners/servers/{guild_id}). */
+export interface PartnerServerCreateInput {
+  name: string;
+  members?: number;
+  open?: boolean;
+  min_members?: number;
+}
+
 export interface PartnerServerMutationLike {
   ok: boolean;
   code?: string;
@@ -60,7 +68,7 @@ export interface PartnersPanelRuntime {
   readonly configured: boolean;
   lookup(code: string): Promise<{ ok: boolean; server?: PartnerProfileLike | null }>;
   getServer(guildId: string): Promise<{ ok: boolean; code?: string; server?: PartnerProfileLike | null }>;
-  putServer?(guildId: string, profile: PartnerFicheUpdate): Promise<PartnerServerMutationLike>;
+  putServer?(guildId: string, profile: PartnerFicheUpdate | PartnerServerCreateInput): Promise<PartnerServerMutationLike>;
   propose(input: { guild_id: string; code: string; by?: string }): Promise<{ ok: boolean }>;
   listLinks(guildId: string, status?: string): Promise<{ ok: boolean; links?: PartnerLinkLike[] }>;
   status(): PartnersRuntimeStatusLike;
@@ -69,9 +77,19 @@ export interface PartnersPanelRuntime {
 export interface PartnersPanelInput {
   guildId: string;
   guildName?: string;
+  guildMemberCount?: number;
   args: string[];
   memberCanManage: boolean;
   settings?: PartnerChannelSettings | null;
+}
+
+/** Conserve les paragraphes (\n\n), le Markdown, les emojis et les liens ; neutralise seulement @everyone/@here. */
+export function formatPartnerPub(raw: unknown, max = 1024): string {
+  const text = neutralizeMassMentions(String(raw ?? ''))
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim();
+  return text.length > max ? text.slice(0, max) : text;
 }
 
 export type PartnersPanelPayload = PanelPayload;
@@ -190,7 +208,7 @@ function pushProfileFields(fields: PanelFieldLike[], profile: PartnerProfileLike
     fields.push({ name: 'Nom', value: profile.name.trim().slice(0, 100), inline: true });
   }
   if (typeof profile.pub === 'string' && profile.pub.trim()) {
-    const pub = neutralizeMassMentions(profile.pub).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+    const pub = formatPartnerPub(profile.pub, 1024);
     if (pub) fields.push({ name: 'Publicité', value: pub, inline: false });
   }
   if (typeof profile.invite === 'string' && profile.invite.trim()) {
@@ -254,9 +272,57 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   const requestedRaw = String(input.args[0] ?? '').trim();
   const requestedCode = normalizePartnerCodeInput(requestedRaw);
   const fields: PanelFieldLike[] = [];
-  const description = 'Panneau de partenariat du serveur : consulte un code, vérifie le statut réel et modifie ta fiche ci-dessous.';
+  const baseDescription = 'Panneau de partenariat du serveur : consulte un code, vérifie le statut réel et modifie ta fiche ci-dessous.';
   let actionCode: string | null = null;
   const channels = normalizePartnerChannelSettings(input.settings ?? null);
+  const invalidRequested = Boolean(requestedRaw && !requestedCode);
+
+  // Fiche du serveur courant : GET puis, sur 404 uniquement, création automatique via PUT.
+  let ownProfile: PartnerProfileLike | null = null;
+  let ownCode: string | null = null;
+  let ownError: unknown = null;
+  let activationRequired = false;
+  let created = false;
+
+  if (configured && runtime && !invalidRequested) {
+    try {
+      const result = await runtime.getServer(input.guildId);
+      ownProfile = result.server ?? null;
+      ownCode = normalizePartnerCodeInput(result.code ?? ownProfile?.code ?? null);
+      rememberPartnerProfile(input.guildId, ownProfile);
+    } catch (error) {
+      const info = readApiError(error);
+      if (info.status === 404) {
+        const putServer = runtime.putServer;
+        if (typeof putServer === 'function') {
+          try {
+            const made = await putServer.call(runtime, input.guildId, buildPartnerActivationPayload(input));
+            if (made && made.ok !== false) {
+              ownProfile = made.server ?? null;
+              ownCode = normalizePartnerCodeInput(made.code ?? made.server?.code ?? null);
+              created = Boolean(ownCode);
+            }
+            if (!created) activationRequired = true;
+          } catch (createError) {
+            ownError = createError;
+            activationRequired = true;
+          }
+        } else {
+          activationRequired = true;
+        }
+        rememberPartnerProfile(input.guildId, ownProfile);
+      } else {
+        ownError = error;
+      }
+    }
+  }
+
+  const descriptionParts: string[] = [];
+  if (ownCode) descriptionParts.push('Code de ce serveur : ' + ownCode);
+  descriptionParts.push(baseDescription);
+  if (created) descriptionParts.push('Fiche activée automatiquement avec le code ' + ownCode + '.');
+  const description = descriptionParts.join('\n\n');
+
   fields.push(
     { name: 'Salon annonces', value: channels.salon_annonces ? '<#' + channels.salon_annonces + '>' : 'Non configuré', inline: true },
     { name: 'Salon staff', value: channels.salon_staff ? '<#' + channels.salon_staff + '>' : 'Non configuré', inline: true },
@@ -265,7 +331,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
 
   if (!configured) {
     fields.push({ name: 'Statut', value: 'Service non configuré (clé API absente).', inline: true });
-  } else if (requestedRaw && !requestedCode) {
+  } else if (invalidRequested) {
     fields.push({ name: 'Code', value: scrubPartnerSecrets(requestedRaw).slice(0, 32), inline: true });
     fields.push({ name: 'Statut', value: 'Code invalide : format VH-XXXXXX attendu.', inline: true });
   } else if (requestedCode && runtime) {
@@ -283,7 +349,7 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
         if (typeof server.online === 'number') fields.push({ name: 'En ligne', value: String(server.online), inline: true });
         if (typeof server.min_members === 'number' && server.min_members > 0) fields.push({ name: 'Membres minimum', value: String(server.min_members), inline: true });
         if (typeof server.pub === 'string' && server.pub.trim()) {
-          const pub = neutralizeMassMentions(server.pub).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+          const pub = formatPartnerPub(server.pub, 1024);
           if (pub) fields.push({ name: 'Publicité', value: pub, inline: false });
         }
       }
@@ -291,37 +357,18 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
       fields.push({ name: 'Statut', value: describePartnerError(error), inline: true });
     }
   } else if (runtime) {
-    let ownProfile: PartnerProfileLike | null = null;
-    let ownCode: string | null = null;
-    let apiError: unknown = null;
-    try {
-      const result = await runtime.getServer(input.guildId);
-      ownProfile = result.server ?? null;
-      ownCode = result.code ?? ownProfile?.code ?? null;
-      rememberPartnerProfile(input.guildId, ownProfile);
-    } catch (error) {
-      const info = readApiError(error);
-      if (info.status === 404) {
-        ownProfile = null;
-        ownCode = null;
-        rememberPartnerProfile(input.guildId, null);
-      } else {
-        apiError = error;
-      }
-    }
-
-    if (apiError) {
+    if (ownError) {
       fields.push({ name: 'Code', value: 'Indisponible', inline: true });
       fields.push({ name: 'Fiche', value: 'Statut réel indisponible.', inline: true });
-      fields.push({ name: 'Statut', value: describePartnerError(apiError), inline: true });
+      fields.push({ name: 'Statut', value: describePartnerError(ownError), inline: true });
     } else if (ownCode) {
       fields.push({ name: 'Code', value: ownCode, inline: true });
-      fields.push({ name: 'Fiche', value: 'Publiée', inline: true });
+      fields.push({ name: 'Fiche', value: created ? 'Créée automatiquement' : 'Publiée', inline: true });
       if (ownProfile) pushProfileFields(fields, ownProfile);
       fields.push({ name: 'Statut', value: apiStateLabel(status), inline: true });
     } else {
       fields.push({ name: 'Code', value: 'Non inscrit', inline: true });
-      fields.push({ name: 'Fiche', value: 'Non publiée', inline: true });
+      fields.push({ name: 'Fiche', value: activationRequired ? 'Activation requise' : 'Non publiée', inline: true });
       fields.push({ name: 'Statut', value: apiStateLabel(status), inline: true });
     }
     if (status) {
@@ -331,10 +378,13 @@ export async function buildPartnersPanel(runtime: PartnersPanelRuntime | null, i
   }
 
   // Une seule entrée par action : le menu « partenariat:action » porte tout le parcours
-  // (fiche, salons et demande), le bouton restant ne sert qu'à actualiser le panneau.
-  const buttons: PanelButtonInput[] = [
-    { id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' },
-  ];
+  // (fiche, salons et demande). Le bouton « Activer ma fiche » n'apparaît que si la
+  // création automatique sur 404 n'a pas abouti.
+  const buttons: PanelButtonInput[] = [];
+  if (activationRequired && configured && input.memberCanManage) {
+    buttons.push({ id: 'partenariat:activer', label: 'Activer ma fiche', emoji: '✨', style: 'primary' });
+  }
+  buttons.push({ id: 'partenariat:refresh' + (actionCode ? ':' + actionCode : ''), label: 'Actualiser', emoji: '🔄', style: 'secondary' });
   const allActionOptions: Array<{ value: string; label: string; description: string; emoji: string; disabled?: boolean }> = [
     { value: 'proposer', label: 'Proposer', description: 'Ouvrir le formulaire pour saisir un code partenaire', emoji: '🤝', disabled: !configured },
     {
@@ -580,6 +630,34 @@ export function parsePartnerFicheForm(raw: Record<string, unknown>): PartnerFich
   }
 
   return { ok: true, value: { name, pub, invite, open, min_members: minMembers } };
+}
+
+function buildPartnerActivationPayload(input: { guildId: string; guildName?: string; guildMemberCount?: number }): PartnerServerCreateInput {
+  const name = String(input.guildName ?? '').trim().slice(0, 100) || 'Serveur ' + String(input.guildId).slice(-4);
+  const payload: PartnerServerCreateInput = { name, open: true, min_members: 0 };
+  const members = Number(input.guildMemberCount);
+  if (Number.isFinite(members) && members >= 0) payload.members = Math.floor(members);
+  return payload;
+}
+
+/** Bouton « Activer ma fiche » : PUT /v1/partners/servers/{guild_id} avec nom, membres, open:true, min_members:0. */
+export async function performPartnerActivation(
+  runtime: PartnersPanelRuntime | null,
+  input: { guildId: string; guildName?: string; guildMemberCount?: number },
+): Promise<PartnerFicheUpdateResult> {
+  if (!runtime?.configured) return { ok: false, message: 'Service partenariats non configuré : ajoute VH_PARTNER_KEY pour activer la fiche.' };
+  const putServer = runtime.putServer;
+  if (typeof putServer !== 'function') return { ok: false, message: 'Activation de la fiche indisponible.' };
+  try {
+    const result = await putServer.call(runtime, input.guildId, buildPartnerActivationPayload(input));
+    if (result && result.ok === false) return { ok: false, message: 'Activation refusée par l API Partenariats.' };
+    const code = normalizePartnerCodeInput(result?.code ?? result?.server?.code ?? null);
+    const output: PartnerFicheUpdateResult = { ok: true, message: 'Fiche activée' + (code ? ' · ' + code : '') + '.' };
+    if (code) output.code = code;
+    return output;
+  } catch (error) {
+    return { ok: false, message: describePartnerError(error) };
+  }
 }
 
 /** Envoie la fiche via PUT /v1/partners/servers/{guild_id} et rend un message sans secret. */

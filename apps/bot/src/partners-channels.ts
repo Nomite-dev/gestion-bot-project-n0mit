@@ -164,9 +164,10 @@ function cleanInline(raw: unknown, max: number): string {
 }
 
 function cleanBlock(raw: unknown, max: number): string {
+  // Preserve les sauts de ligne, paragraphes (\n\n), le Markdown, les emojis et les liens.
   return neutralizeMassMentions(String(raw ?? ''))
     .replace(/\r\n?/g, '\n')
-    .replace(/[ \t]+/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
     .trim()
     .slice(0, max);
 }
