@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.1';
+export const VERSION = '0.3.2';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.2',
+    date: '2026-12-21',
+    titre: 'Garde-fou anti-farm des sondages et stabilité slash',
+    points: [
+      'Sondages : garde-fou anti-farm et de statut borné, sans minuterie ni boucle : vérification du cycle de vie réel (planifié, actif, terminé, annulé), de l’option, de l’unicité du votant, des doublons et d’un cooldown court par membre et par sondage.',
+      'Suivi mémoire limité à 500 entrées avec éviction des plus anciennes ; un vote sur un sondage expiré est refusé et le statut est clôturé.',
+      'Vérification slash : outils-finance et outils-nombres restent documentés dans les 23 commandes ignorées, calculs étant déjà à 25/25 sous-commandes ; les tests dédiés confirment que le total ne remonte pas.',
+    ],
+  },
   {
     version: '0.3.1',
     date: '2026-12-21',
