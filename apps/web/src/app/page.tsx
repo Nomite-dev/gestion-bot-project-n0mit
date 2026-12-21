@@ -168,7 +168,7 @@ export default function HomePage() {
     } finally { setExtensionBusy(false); }
   };
 
-  const runExtensionAction = async (extensionId: string, action: 'enable' | 'disable' | 'isolate' | 'trial') => {
+  const runExtensionAction = async (extensionId: string, action: 'enable' | 'disable' | 'isolate' | 'trial' | 'declare' | 'validate' | 'install' | 'uninstall') => {
     const ids = extensionQuery();
     if (!adminKey.trim() || !ids.botId || !ids.guildId) {
       setExtensionsState({ loading: false, data: null, error: 'Clé admin, botId et guildId obligatoires.' });
@@ -525,7 +525,7 @@ export default function HomePage() {
 
       <section className="nm-section" aria-label="Extensions par serveur">
         <h2>Extensions par serveur</h2>
-        <p className="nm-note">État persisté par bot et serveur, essai unique de 7 jours, quotas Free/Premium stricts. L’activation, l’isolement et l’essai exigent une clé owner/manager disposant du scope extensions.manage. Une erreur fournisseur est isolée sans interrompre le bot.</p>
+        <p className="nm-note">État persisté par bot et serveur, essai unique de 7 jours, quotas Free/Premium stricts. Déclarer, autoriser, ajouter, activer, désactiver, isoler, essayer puis retirer une extension à la demande exigent une clé owner/manager disposant du scope extensions.manage ; les extensions installées par défaut sont protégées du retrait et chaque mutation est journalisée. Les secrets ne sont jamais renvoyés au navigateur. Une erreur fournisseur est isolée sans interrompre le bot.</p>
         <div className="nm-admin-grid" style={{ marginBottom: 12 }}>
           <label className="nm-field">Bot (botId)
             <input value={extensionBotId} onChange={(event) => setExtensionBotId(event.target.value)} placeholder="identifiant du bot" />
@@ -585,9 +585,13 @@ export default function HomePage() {
                       </td>
                       <td>
                         <div className="nm-actions">
+                          {entry.canDeclare && <button className="secondary" type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(entry.id, 'declare'); }}>Déclarer</button>}
+                          {entry.canInstall && <button type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(entry.id, 'install'); }}>Ajouter</button>}
+                          {entry.canAuthorize && <button type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(entry.id, 'validate'); }}>Autoriser</button>}
                           {entry.installed && <button className="secondary" type="button" disabled={extensionBusy || !entry.canToggle} onClick={() => { void runExtensionAction(entry.id, entry.active ? 'disable' : 'enable'); }}>{entry.active ? 'Désactiver' : entry.health.status === 'disabled' ? 'Réactiver' : 'Activer'}</button>}
                           {entry.installed && <button className="secondary" type="button" disabled={extensionBusy || !entry.canIsolate} onClick={() => { void runExtensionAction(entry.id, 'isolate'); }}>{entry.providerError && entry.health.isolated ? 'Isolée' : 'Isoler'}</button>}
                           {entry.canTrial && <button type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(entry.id, 'trial'); }}>Essayer 7 jours</button>}
+                          {entry.canUninstall && <button className="secondary" type="button" disabled={extensionBusy} onClick={() => { void runExtensionAction(entry.id, 'uninstall'); }}>Retirer</button>}
                         </div>
                       </td>
                     </tr>

@@ -30,7 +30,23 @@ const ACTION_TO_MANAGER: Record<string, ManagerAction> = {
   disable: 'extension.toggle',
   isolate: 'extension.isolate',
   trial: 'extension.trial',
+  declare: 'extension.declare',
+  validate: 'extension.validate',
+  authorize: 'extension.validate',
+  install: 'extension.install',
+  uninstall: 'extension.uninstall',
+  remove: 'extension.uninstall',
 };
+
+/** Alias acceptés côté API : une seule sémantique auditée par famille d’action. */
+const MANAGER_EXTENSION_ACTION_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  declare: 'declare', declarer: 'declare',
+  validate: 'validate', authorize: 'validate', autoriser: 'validate', valider: 'validate',
+  install: 'install', ajouter: 'install',
+  enable: 'enable', activer: 'enable', disable: 'disable', desactiver: 'disable',
+  isolate: 'isolate', isoler: 'isolate', trial: 'trial', essai: 'trial',
+  uninstall: 'uninstall', remove: 'uninstall', retirer: 'uninstall', supprimer: 'uninstall',
+});
 
 export async function GET(request: Request): Promise<Response> {
   if (!store) return notConfigured(adminConfig.errors);
@@ -55,7 +71,8 @@ export async function POST(request: Request): Promise<Response> {
   const body = payload as Record<string, unknown>;
   if (!validIds(body.botId, body.guildId)) return jsonResponse({ ok: false, error: 'botId et guildId obligatoires' }, 400);
   const extensionId = typeof body.extensionId === 'string' ? body.extensionId.trim() : '';
-  const action = typeof body.action === 'string' ? body.action.trim() : '';
+  const rawAction = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
+  const action = MANAGER_EXTENSION_ACTION_ALIASES[rawAction] ?? rawAction;
   const managerAction = ACTION_TO_MANAGER[action];
   if (!extensionId || !managerAction) return jsonResponse({ ok: false, error: 'extensionId et action valides obligatoires' }, 400);
   const rawKey = bearer(request);

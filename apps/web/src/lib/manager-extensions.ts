@@ -26,6 +26,9 @@ export interface ManagerExtensionRow {
   status: string;
   statusLabel: string;
   installed: boolean;
+  declared: boolean;
+  authorized: boolean;
+  installedDefault: boolean;
   active: boolean;
   free: boolean;
   quotaExempt: boolean;
@@ -37,6 +40,10 @@ export interface ManagerExtensionRow {
   canToggle: boolean;
   canIsolate: boolean;
   canTrial: boolean;
+  canDeclare: boolean;
+  canAuthorize: boolean;
+  canInstall: boolean;
+  canUninstall: boolean;
 }
 
 export interface ManagerExtensionsView {
@@ -106,23 +113,35 @@ export function buildManagerExtensionsView(payload: unknown): ManagerExtensionsV
     if (!entry || !id) continue;
     const status = text(entry.status, 'invalid');
     const installed = bool(entry.installed);
+    const installedDefault = status === 'installed_default';
+    const declared = bool(entry.declared);
+    const authorized = installedDefault ? installed : bool(entry.authorized);
     const active = bool(entry.active);
     const quotaExempt = bool(entry.quotaExempt);
     const health = normalizeHealth(entry.health);
     const trialRaw = record(entry.trial);
     const trial: ManagerExtensionTrialView = { used: bool(trialRaw?.used), active: bool(trialRaw?.active), expiresAt: text(trialRaw?.expiresAt) || null };
     const providerError = health.status === 'provider_error';
-    const canToggle = installed && status !== 'invalid' && status !== 'coming_soon' && health.status !== 'unavailable';
+    const toggleable = installed && status !== 'invalid' && status !== 'coming_soon' && health.status !== 'unavailable';
+    const canToggle = toggleable && authorized;
     const trialBlockedByQuota = !installed && trial.used !== true && status === 'available' && quota.enforced && !quotaExempt && quota.remaining !== null && quota.remaining <= 0;
     const canTrial = status === 'available' && !installed && trial.used !== true && !trialBlockedByQuota;
+    const canDeclare = status === 'available' && !installed && !declared && !trialBlockedByQuota;
+    const canInstall = status === 'available' && !installed && !trialBlockedByQuota;
+    const canAuthorize = declared && !authorized && status === 'available';
+    const canUninstall = installed && !installedDefault && status !== 'invalid';
     const tone: ManagerExtensionTone = providerError || status === 'invalid' || health.status === 'invalid' ? 'err' : active ? 'ok' : 'warn';
+    const effectiveStatusLabel = declared && !authorized ? 'À autoriser' : STATUS_LABELS[status] ?? status;
     extensions.push({
       id,
       name: text(entry.name, id),
       description: text(entry.description),
       status,
-      statusLabel: STATUS_LABELS[status] ?? status,
+      statusLabel: effectiveStatusLabel,
       installed,
+      declared,
+      authorized,
+      installedDefault,
       active,
       free: bool(entry.free),
       quotaExempt,
@@ -132,8 +151,12 @@ export function buildManagerExtensionsView(payload: unknown): ManagerExtensionsV
       providerError,
       tone,
       canToggle,
-      canIsolate: installed && status !== 'invalid' && !health.isolated,
+      canIsolate: installed && authorized && status !== 'invalid' && !health.isolated,
       canTrial,
+      canDeclare,
+      canAuthorize,
+      canInstall,
+      canUninstall,
     });
   }
   return {

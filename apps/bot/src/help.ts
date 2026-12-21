@@ -874,7 +874,7 @@ function entriesFor(allowed: Command[], cats: string[], secondaryCount = 0, scop
   });
   // Les gadgets ne disparaissent pas : ils sont repliés derrière une entrée dédiée.
   if (secondaryCount > 0 && entries.length < 25) {
-    entries.push({ value: 'secondaire', label: 'Autres · ' + secondaryCount, description: 'Convertisseurs, texte, calculs et jeux (repliés)', emoji: '🧰' });
+    entries.push({ value: 'secondaire', label: 'Autres · ' + secondaryCount, description: 'Guides, conversions, texte, calculs et jeux (repliés)', emoji: '🧰' });
   }
   // Onglet discret Extensions : badges Bientôt disponible / Invalide dans la vue dédiée.
   if (entries.length < 25) {
@@ -917,7 +917,7 @@ function homePayload(ctx: HelpContext) {
     const n = primary.filter((x) => x.category === c).length;
     return (m ? m.emoji : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
   });
-  const description = blocs.join('\n') + (secondary.length ? '\n\n🧰 **' + secondary.length + ' autres commandes** (convertisseurs, texte, calculs, jeux) sont repliées hors de l’affichage principal : choisis « Autres commandes » ou tape \u0060' + ctx.prefix + 'aide secondaire\u0060.' : '') + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.';
+  const description = blocs.join('\n') + (secondary.length ? '\n\n🧰 **' + secondary.length + ' autres commandes** (guides, conversions, texte, calculs, jeux) sont repliées hors de l’affichage principal : choisis « Autres commandes » ou tape \u0060' + ctx.prefix + 'aide secondaire\u0060.' : '') + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.';
   const card = createPanelCard({
     title: "📚 Centre d'aide · " + primary.length + ' commandes',
     domain: 'outils',

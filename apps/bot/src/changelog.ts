@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.4';
+export const VERSION = '0.2.5';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.5',
+    date: '2026-12-21',
+    titre: 'Panel UTF-8, gestion complète des extensions et tri des commandes informatives',
+    points: [
+      'Encodage UTF-8 garanti : meta charset web, en-têtes JSON charset utf-8 et test Vitest anti-mojibake sources et assets embarqués.',
+      'Extensions manager complètes : déclarer, autoriser, ajouter, activer/désactiver, essayer, isoler et retirer, avec garde-fou installed_default et audit de chaque mutation.',
+      'Commandes guides et informatives repliées hors vue principale sans casser les alias ; référentiel web régénéré à 415 commandes et tests dédiés.',
+    ],
+  },
   {
     version: '0.2.4',
     date: '2026-12-21',

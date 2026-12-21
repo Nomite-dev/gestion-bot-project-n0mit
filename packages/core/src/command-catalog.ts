@@ -44,9 +44,20 @@ export const SECONDARY_CATEGORIES: readonly string[] = ['Outils', 'Jeux'];
 /** Services utiles à un serveur qui restent en tête malgré leur catégorie Outils. */
 export const PRIMARY_UTILITY_COMMANDS: readonly string[] = ['aide', 'help', 'ping', 'infos', 'uptime', 'invite', 'horloge'];
 
-/** Classe une commande : les convertisseurs, le texte, les calculs et les jeux sont repliés. */
+/** Commandes purement informatives, guides ou procédures : repliées hors de la vue principale de l’aide. */
+export const INFORMATIVE_COMMANDS: readonly string[] = ['commandes-utiles', 'comment-ticket', 'comment-signaler', 'bonnes-pratiques', 'securite-compte', 'regles-automod', 'regles-antiraid', 'guide-roles', 'guide-salons', 'guide-logs', 'guide-bienvenue', 'guide-tickets', 'invitation-bot', 'permissions-recommandees', 'premium', 'changelog', 'statut'];
+
+/** Motifs de commandes d’aide/guide reléguées hors vue principale sans casser leur accès. */
+export const INFORMATIVE_COMMAND_RE = /^(?:aide-|guide-|procedure-|comment-|regles-)/;
+
+export function isInformativeCommand(name: string): boolean {
+  return INFORMATIVE_COMMANDS.includes(name) || INFORMATIVE_COMMAND_RE.test(name);
+}
+
+/** Classe une commande : gadgets, conversions et guides sont repliés hors vue principale. */
 export function commandVisibility(input: { name: string; category: string; visibility?: CommandVisibility }): CommandVisibility {
   if (input.visibility) return input.visibility;
+  if (isInformativeCommand(input.name)) return 'secondary';
   if (!SECONDARY_CATEGORIES.includes(input.category)) return 'primary';
   return PRIMARY_UTILITY_COMMANDS.includes(input.name) ? 'primary' : 'secondary';
 }

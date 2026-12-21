@@ -25,7 +25,11 @@ export type ManagerAction =
   | 'extensions.read'
   | 'extension.toggle'
   | 'extension.isolate'
-  | 'extension.trial';
+  | 'extension.trial'
+  | 'extension.declare'
+  | 'extension.validate'
+  | 'extension.install'
+  | 'extension.uninstall';
 
 export const MANAGER_ACTION_SCOPES: Record<ManagerAction, string> = {
   'bot.restart': 'bots.manage',
@@ -40,6 +44,10 @@ export const MANAGER_ACTION_SCOPES: Record<ManagerAction, string> = {
   'extension.toggle': 'extensions.manage',
   'extension.isolate': 'extensions.manage',
   'extension.trial': 'extensions.manage',
+  'extension.declare': 'extensions.manage',
+  'extension.validate': 'extensions.manage',
+  'extension.install': 'extensions.manage',
+  'extension.uninstall': 'extensions.manage',
 };
 
 export interface ManagerAdminStore {
@@ -94,7 +102,7 @@ function findKeyById(store: ManagerAdminStore, id: string): AccessKeyRecord | nu
 }
 
 function severityFor(action: ManagerAction): AuditSeverity {
-  if (action === 'key.revoke' || action === 'licence.suspend') return 'critical';
+  if (action === 'key.revoke' || action === 'licence.suspend' || action === 'extension.uninstall') return 'critical';
   if (action === 'bot.restart' || action === 'bot.stop') return 'warning';
   return 'info';
 }
@@ -170,6 +178,13 @@ export function performManagerAdminAction(store: ManagerAdminStore, input: Manag
     const revoked = revokeAccessKey(target, reason, new Date(now));
     store.keys.set(revoked.fingerprint, revoked);
     result = { keyId: revoked.id, revokedAt: revoked.revokedAt, reason: revoked.revokedReason };
+  }
+
+  if (input.action.startsWith('extension.')) {
+    const extensionId = input.target?.trim();
+    if (!extensionId) return { ok: false, status: 400, error: 'extension cible obligatoire' };
+    const states: Record<string, string> = { 'extension.declare': 'declared', 'extension.validate': 'authorized', 'extension.install': 'installed', 'extension.toggle': 'toggled', 'extension.isolate': 'isolated', 'extension.trial': 'trial_started', 'extension.uninstall': 'removed' };
+    result = { extensionId, state: states[input.action] ?? 'updated', guildId: input.guildId ?? null, changedAt: new Date(now).toISOString() };
   }
 
   if (input.action === 'licence.suspend' || input.action === 'licence.resume') {
