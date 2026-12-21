@@ -8,6 +8,7 @@ import {
 } from '@nomite/core';
 import type { SettingsStore } from './settings';
 import { canActivateRpExtension, isPremiumPlan, isRpExtension } from './licence-admin';
+import { resolveGroupedSlashCommand } from './slash-groups';
 
 const FAULT_LIMIT = 5;
 const FAULT_WINDOW_MS = 60_000;
@@ -132,7 +133,9 @@ export class ModuleManager {
 
   async handleInteraction(interaction: Interaction) {
     if (!interaction.isChatInputCommand()) return;
-    const entry = this.commands.get(interaction.commandName);
+    const subcommand = interaction.options.getSubcommand(false);
+    const resolved = subcommand ? resolveGroupedSlashCommand(interaction.commandName, subcommand) : null;
+    const entry = this.commands.get(interaction.commandName) ?? (resolved ? this.commands.get(resolved) : undefined);
     if (!entry) return;
 
     try {

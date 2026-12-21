@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.1',
+    date: '2026-12-21',
+    titre: 'Rappels bornés et contrôle des parents slash',
+    points: [
+      'Nouveau module isolé rappels : commande /outils-dates rappel pour créer, lister ou annuler des rappels personnels, avec un maximum de 25 rappels actifs par serveur, 5 par membre, une durée bornée de 30 secondes à 7 jours et un texte limité à 280 caractères.',
+      'Persistance dans les réglages de module sans migration Prisma ; une seule minuterie réarmée par serveur, reprise au démarrage et retrait des rappels échus ou en échec pour éviter toute boucle infinie.',
+      'Contrôle de cohérence des parents slash outils-finance, outils-dates et outils-nombres : outils-dates devient publié via la sous-commande rappel, les 23 commandes ignorées restent documentées sous le seuil de 30, et des tests Vitest dédiés couvrent rappels et cohérence.',
+    ],
+  },
   {
     version: '0.3.0',
     date: '2026-12-21',
