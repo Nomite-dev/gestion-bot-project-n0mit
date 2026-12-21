@@ -205,6 +205,7 @@ export const SUBGROUPS: Record<string, SubGroup[]> = {
       "label": "Aides et références",
       "names": [
         "aide",
+        "faq-auto",
         "commandes-utiles",
         "changelog",
         "statut",

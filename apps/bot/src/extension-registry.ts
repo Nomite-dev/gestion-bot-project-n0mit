@@ -1,5 +1,6 @@
 import type { ExtensionLoadResult } from './extensions';
 import { isPremiumPlan } from './licence-admin';
+import { FAQ_AUTO_EXTENSION_ID, answerFaqAuto } from './faq-auto';
 import {
   ExtensionProviderGuard,
   maskProviderSecrets,
@@ -12,6 +13,13 @@ import {
 export type ExtensionRegistryStatus = 'installed_default' | 'available' | 'coming_soon' | 'invalid';
 
 export type ExtensionSource = 'builtin' | 'manifest' | 'catalog';
+
+export type ExtensionProviderHandler = (input: string) => unknown | Promise<unknown>;
+
+/** Fournisseurs internes réels, exécutés derrière le garde-fou d’isolation. */
+export const INTERNAL_EXTENSION_PROVIDERS: Readonly<Record<string, ExtensionProviderHandler>> = Object.freeze({
+  [FAQ_AUTO_EXTENSION_ID]: (input: string) => answerFaqAuto(input),
+});
 
 export interface ExtensionRegistryEntry {
   id: string;
@@ -63,6 +71,19 @@ export const BUILTIN_EXTENSION_CATALOG: readonly ExtensionCatalogSeed[] = Object
     free: true,
     quotaExempt: true,
     commands: ['partenariat'],
+  },
+  {
+    id: FAQ_AUTO_EXTENSION_ID,
+    name: 'FAQ automatique',
+    version: '1.0.0',
+    description: 'Réponses automatiques aux questions fréquentes du serveur.',
+    status: 'installed_default',
+    source: 'builtin',
+    installed: true,
+    hasRealHandler: true,
+    free: true,
+    quotaExempt: true,
+    commands: ['faq-auto'],
   },
   {
     id: 'annonces-planifiees',
@@ -296,11 +317,16 @@ export class ExtensionRuntime {
   readonly registry: ExtensionRegistryLike;
   private readonly guard: ExtensionProviderGuard;
   private readonly logger?: { warn: (msg: string, meta?: unknown) => void };
+  private readonly providers = new Map<string, ExtensionProviderHandler>();
 
-  constructor(options: { registry?: ExtensionRegistryLike; guard?: ExtensionProviderGuard; logger?: { warn: (msg: string, meta?: unknown) => void } } = {}) {
+  constructor(options: { registry?: ExtensionRegistryLike; guard?: ExtensionProviderGuard; logger?: { warn: (msg: string, meta?: unknown) => void }; providers?: Record<string, ExtensionProviderHandler> } = {}) {
     this.registry = options.registry ?? new ExtensionRegistry();
     this.guard = options.guard ?? new ExtensionProviderGuard();
     this.logger = options.logger;
+    for (const [id, handler] of Object.entries(INTERNAL_EXTENSION_PROVIDERS)) this.providers.set(id, handler);
+    if (options.providers) {
+      for (const [id, handler] of Object.entries(options.providers)) this.providers.set(id, handler);
+    }
   }
 
   ownerOf(commandName: string): string | undefined {
@@ -384,6 +410,33 @@ export class ExtensionRuntime {
     this.guard.disable(id, reason);
     this.logger?.warn('Extension isolée', { extension: id, reason: maskProviderSecrets(reason) });
     return { ok: true, message: entry.name + ' isolée sans interrompre le bot.' };
+  }
+
+  registerProvider(id: string, handler: ExtensionProviderHandler): void {
+    this.providers.set(id, handler);
+  }
+
+  hasProvider(id: string): boolean {
+    return this.providers.has(id);
+  }
+
+  /** Exécute le handler réel d’une extension interne via timeout + disjoncteur + masquage. */
+  async runExtension<T = unknown>(id: string, input: string): Promise<ExtensionProviderResult<T>> {
+    const startedAt = Date.now();
+    const entry = this.registry.get(id);
+    if (!entry || !entry.installed || !entry.hasRealHandler || entry.status === 'invalid') {
+      return { ok: false, status: 'disabled', error: 'Extension indisponible.', durationMs: Date.now() - startedAt };
+    }
+    const current = this.health(id);
+    if (current.status === 'disabled') return { ok: false, status: 'disabled', error: 'Extension désactivée.', durationMs: Date.now() - startedAt };
+    if (current.isolated) return { ok: false, status: 'circuit_open', error: 'Extension momentanément isolée après une erreur.', durationMs: Date.now() - startedAt };
+    const handler = this.providers.get(id);
+    if (!handler) return { ok: false, status: 'provider_error', error: 'Aucun handler réel enregistré pour cette extension.', durationMs: Date.now() - startedAt };
+    const result = await this.guard.invoke<T>(id, async () => (await handler(input)) as T);
+    if (!result.ok) {
+      this.logger?.warn('Erreur d’extension isolée', { extension: id, status: result.status, error: result.error });
+    }
+    return result;
   }
 
   async runCommand<T>(commandName: string, task: () => T | Promise<T>): Promise<ExtensionProviderResult<T>> {

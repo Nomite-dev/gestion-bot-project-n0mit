@@ -61,6 +61,7 @@ function panelText(payload: { embeds: Array<{ toJSON: () => any }> }): string {
 afterEach(() => {
   EXTENSION_RUNTIME.setEnabled('partenariats', true);
   EXTENSION_RUNTIME.setEnabled('reglement', true);
+  EXTENSION_RUNTIME.setEnabled('faq-auto', true);
   vi.restoreAllMocks();
 });
 
@@ -135,7 +136,7 @@ describe('V2-46 — registre typé d’extensions, quota et aide filtrée', () =
     expect(invalid).toMatchObject({ status: 'invalid', installed: false, installable: false, hasRealHandler: false });
     expect(invalid?.error).toContain('vhp_••••••••');
     expect(invalid?.error).not.toContain('secret123');
-    expect(registry.statusCounts()).toMatchObject({ installed_default: 2, coming_soon: 3, invalid: 1 });
+    expect(registry.statusCounts()).toMatchObject({ installed_default: 3, coming_soon: 3, invalid: 1 });
     expect(canInstallExtension('free', registry.list(), 'casse')).toMatchObject({ allowed: false, code: 'invalid' });
   });
 
@@ -202,6 +203,7 @@ describe('V2-46 — panneau manager et isolement sans crash', () => {
     const labels = labelsOf(payload);
     expect(labels).toContain('Couper Partenariats');
     expect(labels).toContain('Couper reglement');
+    expect(labels).toContain('Couper FAQ');
     expect(labels).toContain('Actualiser');
     for (const label of labels) {
       expect(label.length, label).toBeLessThanOrEqual(22);
