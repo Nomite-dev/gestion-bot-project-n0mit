@@ -2,7 +2,7 @@
 
 ## Essais temporaires
 - Un essai dure 7 jours (`EXTENSION_TRIAL_DAYS`), une seule fois par extension et par serveur.
-- Champs Prisma ajoutés à `guild_extension_states` : `trialUsed`, `trialStartedAt`, `trialExpiresAt` (migration `20261221143000_v2_50_extension_trials`).
+- Champs Prisma ajoutés à `guild_extension_states` : `trialUsed`, `trialStartedAt`, `trialExpiresAt` (migration `20261221170000_v2_50_extension_trials`).
 - À l’expiration, l’extension redevient disponible sans consommer le quota ; un nouvel essai est refusé (`already_tried`) mais une installation normale reste possible si le quota le permet.
 
 ## Quotas stricts
