@@ -57,7 +57,8 @@ export function whitelabelText(text: unknown, fallback = ''): string {
   let out = String(text ?? '');
   for (const pattern of THIRD_PARTY_SCHOOLS) out = out.replace(pattern, 'Serveur communautaire');
   out = out.replace(/\btest\s*:\s*test\b/giu, '');
-  out = out.replace(/[ \t]+/g, ' ').replace(/\s+\n/g, '\n').trim();
+  // Conserve les paragraphes (\n\n) : seuls les espaces/tabulations sont normalises.
+  out = out.replace(/[ \t]+/g, ' ').replace(/[ \t]+\n/g, '\n').trim();
   return out || fallback;
 }
 

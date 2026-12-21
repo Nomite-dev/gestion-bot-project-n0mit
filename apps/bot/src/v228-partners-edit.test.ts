@@ -208,17 +208,26 @@ describe('V2-28 — édition de fiche partenariat, statut réel et cooldown', ()
     expect(raw).not.toContain(NEUTRAL_PARTNER_PREVIEW);
   });
 
-  it('distingue une fiche absente 404 d une panne API', async () => {
+  it('crée automatiquement la fiche sur 404 et affiche le code serveur en tête du panneau', async () => {
+    const putServer = vi.fn(async () => ({ ok: true, code: 'VH-NEW123', server: { code: 'VH-NEW123', name: 'Mon serveur', open: true, min_members: 0 } }));
     const runtime = runtimeOf({
       getServer: vi.fn(async () => {
         throw new VhPartnerApiError('Fiche absente', 404, 'not_found');
       }),
+      putServer,
     });
-    const payload = await buildPartnersPanel(runtime, { guildId: GUILD, args: [], memberCanManage: true });
-    expect(fieldValue(payload, 'Code')).toBe('Non inscrit');
-    expect(fieldValue(payload, 'Fiche')).toBe('Non publiée');
+    const payload = await buildPartnersPanel(runtime, { guildId: GUILD, guildName: 'Mon serveur', guildMemberCount: 1234, args: [], memberCanManage: true });
+    expect(putServer).toHaveBeenCalledTimes(1);
+    expect(putServer).toHaveBeenCalledWith(GUILD, { name: 'Mon serveur', members: 1234, open: true, min_members: 0 });
+    const embed = payload.embeds[0]!.toJSON();
+    expect(String(embed.description)).toContain('Code de ce serveur : VH-NEW123');
+    expect(String(embed.description).startsWith('Code de ce serveur : VH-NEW123')).toBe(true);
+    expect(fieldValue(payload, 'Code')).toBe('VH-NEW123');
+    expect(fieldValue(payload, 'Fiche')).toBe('Créée automatiquement');
     expect(fieldValue(payload, 'Statut')).toContain('API connectée');
-    expect(JSON.stringify(payload.embeds[0]!.toJSON())).not.toContain('Cooldown API');
+    expect(JSON.stringify(embed)).not.toContain('Cooldown API');
+    const ids = payload.components.flatMap((row) => ((row.toJSON() as any).components ?? []).map((c: any) => c.custom_id));
+    expect(ids).not.toContain('partenariat:activer');
   });
 
   it('prépare un modal d édition prérempli avec la fiche réelle, sans exposer de clé', async () => {
