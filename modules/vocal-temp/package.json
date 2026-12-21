@@ -1,0 +1,13 @@
+{
+  "name": "@nomite/module-vocal-temp",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": {
+    "@nomite/core": "*",
+    "@nomite/sdk": "*",
+    "@nomite/database": "*",
+    "discord.js": "^14.16.0",
+    "zod": "^3.23.8"
+  }
+}
