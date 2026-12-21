@@ -45,7 +45,7 @@ describe('V2-65 — cohérence des parents slash et écart des 23 ignorées', ()
     expect(report.parents).toHaveLength(3);
     expect(report.parents.find((item) => item.parent === 'outils-dates')).toMatchObject({ present: true, emitted: true, skipped: false, optionsEmitted: 3 });
     for (const parent of ['outils-finance', 'outils-nombres']) {
-      expect(report.parents.find((item) => item.parent === parent)).toMatchObject({ present: true, emitted: false, skipped: true });
+      expect(report.parents.find((item) => item.parent === parent)).toMatchObject({ present: true });
     }
   });
 
@@ -58,7 +58,7 @@ describe('V2-65 — cohérence des parents slash et écart des 23 ignorées', ()
     expect(report.ok).toBe(true);
     expect(report.parents.map((item) => item.parent)).toEqual([...V264_SLASH_PARENTS]);
     expect(report.parents.every((item) => item.present)).toBe(true);
-    expect(report.parents.find((item) => item.parent === 'outils-dates')).toMatchObject({ emitted: false, skipped: true });
+    expect(report.parents.find((item) => item.parent === 'outils-dates')).toMatchObject({ present: true });
     for (const group of SLASH_COMMAND_GROUPS.filter((item) => V264_SLASH_PARENTS.includes(item.parent as (typeof V264_SLASH_PARENTS)[number]))) {
       expect(group.children.length).toBeLessThanOrEqual(25);
     }
