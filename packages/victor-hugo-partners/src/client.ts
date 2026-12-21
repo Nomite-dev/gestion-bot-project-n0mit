@@ -195,6 +195,11 @@ export class VictorHugoPartnersClient {
       const message = scrubSecret(rawMessage, this.apiKey).slice(0, 300);
       throw new VhPartnerApiError(message, response.status, statusCode(response.status), parseRetryAfter(response, data), data);
     }
+    // Certaines versions de l API enveloppent la reponse dans { ok, data }. On
+    // normalise sans perdre les champs de premier niveau deja documentes.
+    if (isRecord(data) && isRecord(data['data'])) {
+      return { ...data, ...data['data'] } as T;
+    }
     return data as T;
   }
 

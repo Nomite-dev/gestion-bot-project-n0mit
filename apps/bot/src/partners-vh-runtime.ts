@@ -92,6 +92,12 @@ export interface PartnersRuntimeOptions {
   fetchImpl?: ConstructorParameters<typeof VictorHugoPartnersClient>[0]['fetchImpl'];
 }
 
+export interface PartnerResponseShape {
+  keys: string[];
+  eventsCount?: number;
+  lastIdType?: string;
+}
+
 export interface PartnersRuntimeStatus {
   configured: boolean;
   running: boolean;
@@ -111,10 +117,21 @@ export interface PartnersRuntimeStatus {
   activeLinks: number;
   requests: PartnerLink[];
   links: PartnerLink[];
+  lastResponseShape?: PartnerResponseShape | null;
+  lastResponseAt?: string | null;
 }
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+function responseShape(value: unknown): PartnerResponseShape | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const shape: PartnerResponseShape = { keys: Object.keys(record).sort().slice(0, 30) };
+  if (Array.isArray(record['events'])) shape.eventsCount = record['events'].length;
+  if (record['last_id'] !== undefined) shape.lastIdType = typeof record['last_id'];
+  return shape;
 }
 
 function safeError(error: unknown): string {
@@ -156,6 +173,8 @@ export class VictorHugoPartnersRuntime {
   private lastEventAt: string | null = null;
   private lastEventType: string | null = null;
   private lastError: string | null = null;
+  private lastResponseShape: PartnerResponseShape | null = null;
+  private lastResponseAt: string | null = null;
   private eventsProcessed = 0;
   private duplicatesIgnored = 0;
   private readonly byType: Record<string, number> = {};
@@ -213,6 +232,8 @@ export class VictorHugoPartnersRuntime {
     const client = this.requireClient();
     try {
       const result = await operation(client);
+      this.lastResponseShape = responseShape(result);
+      this.lastResponseAt = nowIso();
       this.connected = true;
       this.lastSuccessAt = nowIso();
       this.lastError = null;
@@ -301,7 +322,12 @@ export class VictorHugoPartnersRuntime {
     const client = this.requireClient();
     if (!this.processor) {
       this.processor = new PartnerEventsProcessor(
-        { getEvents: (input) => client.getEvents(input) },
+        { getEvents: async (input) => {
+          const response = await client.getEvents(input);
+          this.lastResponseShape = responseShape(response);
+          this.lastResponseAt = nowIso();
+          return response;
+        } },
         this.store,
         (event) => this.handleEvent(event),
       );
@@ -384,6 +410,8 @@ export class VictorHugoPartnersRuntime {
       activeLinks: this.links.size,
       requests: [...this.requests.values()].map(copyLink),
       links: [...this.links.values()].map(copyLink),
+      lastResponseShape: this.lastResponseShape ? { ...this.lastResponseShape, keys: [...this.lastResponseShape.keys] } : null,
+      lastResponseAt: this.lastResponseAt,
     };
   }
 }
