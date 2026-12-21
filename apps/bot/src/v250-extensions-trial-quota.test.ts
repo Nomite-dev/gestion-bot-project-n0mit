@@ -92,7 +92,7 @@ describe('V2-50 — essais temporaires, quotas Free/Premium et doublon ping', ()
       reserved: (name) => name === 'ping' || name === 'latence',
     });
     manager.register([{
-      id: 'ping', name: 'Ping', version: '1.0.0', defaultEnabled: true, premium: false, events: [],
+      id: 'ping', name: 'Ping', version: '1.0.0', defaultEnabled: true, premium: false, events: [], dependsOn: [],
       commands: [{ data: { name: 'ping', toJSON: () => ({ name: 'ping', description: 'x' }) }, execute: async () => {} }],
     } as any]);
     expect(logger.warn).not.toHaveBeenCalled();
