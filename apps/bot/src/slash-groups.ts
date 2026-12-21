@@ -26,7 +26,7 @@ export interface SlashGroupingResult {
   groupedSubcommands: number;
 }
 
-/** Lots V2-57, V2-58 et V2-64 : conversions, texte, gestion et outils. */
+/** Lots V2-57, V2-58, V2-64 et V2-65 : conversions, texte, gestion et outils. */
 export const SLASH_COMMAND_GROUPS: readonly SlashCommandGroup[] = [
   {
     parent: 'convertir',
@@ -159,8 +159,8 @@ export const SLASH_COMMAND_GROUPS: readonly SlashCommandGroup[] = [
   },
   {
     parent: 'outils-dates',
-    description: 'Outils de dates : échéance et numéro de semaine.',
-    children: ['echeance', 'semaine'],
+    description: 'Outils de dates : échéance, semaine et rappel personnel borné.',
+    children: ['echeance', 'semaine', 'rappel'],
   },
   {
     parent: 'outils-nombres',
