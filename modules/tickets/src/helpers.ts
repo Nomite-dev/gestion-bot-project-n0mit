@@ -4,7 +4,19 @@ export interface TicketSettings {
   categoryId?: string | null;
   supportRoleId?: string | null;
   archiveCategoryId?: string | null;
+  transcriptChannelId?: string | null;
+  transcriptRetentionDays?: number;
   maxOpenPerUser: number;
+}
+
+export function canManageTicket(input: { hasManageChannels: boolean; supportRoleId?: string | null; actorRoleIds: readonly string[] }): boolean {
+  if (input.hasManageChannels) return true;
+  return Boolean(input.supportRoleId && input.actorRoleIds.includes(input.supportRoleId));
+}
+
+export function claimDecision(input: { actorId: string; claimedById?: string | null; hasManageChannels: boolean }): { ok: true } | { ok: false; reason: 'claimed_by_other' } {
+  if (!input.claimedById || input.claimedById === input.actorId || input.hasManageChannels) return { ok: true };
+  return { ok: false, reason: 'claimed_by_other' };
 }
 
 export function cleanTicketSubject(subject: string | null | undefined): string {
@@ -38,7 +50,7 @@ export function canCloseTicket(input: {
 
 export function ticketWelcomeText(input: { userId: string; subject: string; supportRoleId?: string | null }): string {
   const support = input.supportRoleId ? ` Un membre de <@&${input.supportRoleId}> va te répondre.` : '';
-  return `<@${input.userId}> a ouvert un ticket : **${cleanTicketSubject(input.subject)}**.${support}\nExplique ta demande ici ; un membre du staff peut fermer le ticket avec \`/tickets fermer\`.`;
+  return `<@${input.userId}> a ouvert un ticket : **${cleanTicketSubject(input.subject)}**.${support}\nExplique ta demande ici ; un membre du staff peut le prendre en charge avec \`/tickets prendre\` ou le fermer avec \`/tickets fermer\`.`;
 }
 
 export function ticketStatusLabel(status: string): string {

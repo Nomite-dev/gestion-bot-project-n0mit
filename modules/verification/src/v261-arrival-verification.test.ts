@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildArrivalCustomId,
+  VERIFICATION_COMMAND_NAME,
   clampVerificationTimeoutMinutes,
   createArrivalVerification,
   parseArrivalCustomId,
@@ -49,6 +50,11 @@ const settings: ArrivalVerificationSettings = {
 };
 
 describe('V2-61 — vérification à l’arrivée persistante', () => {
+  it('utilise une commande dédiée sans collision avec /verification du bot', () => {
+    expect(VERIFICATION_COMMAND_NAME).toBe('verification-arrivee');
+    expect(VERIFICATION_COMMAND_NAME).not.toBe('verification');
+    expect(VERIFICATION_COMMAND_NAME).toMatch(/^[a-z0-9-]{1,32}$/);
+  });
   it('borne le délai et construit un customId persistant analysable', () => {
     expect(clampVerificationTimeoutMinutes(1)).toBe(5);
     expect(clampVerificationTimeoutMinutes(99999)).toBe(10080);

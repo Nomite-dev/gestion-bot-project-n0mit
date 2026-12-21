@@ -18,6 +18,7 @@ import {
   parseArrivalCustomId,
   sweepArrivalVerifications,
   verifyArrival,
+  VERIFICATION_COMMAND_NAME,
   VERIFICATION_MODES,
   type ArrivalMode,
   type ArrivalVerificationDb,
@@ -53,7 +54,7 @@ function normalized(s: Settings): ArrivalVerificationSettings {
 
 const command = {
   data: new SlashCommandBuilder()
-    .setName('verification')
+    .setName(VERIFICATION_COMMAND_NAME)
     .setDescription('Vérification à l’arrivée : bouton persistant et rôle temporaire')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setDMPermission(false)
@@ -252,7 +253,7 @@ async function runSweep(ctx: ModuleContext): Promise<void> {
 export default defineModule({
   id: 'verification',
   name: 'Vérification à l’arrivée',
-  version: '1.0.0',
+  version: '1.0.1',
   settingsSchema,
   permissions: ['verification.manage'],
   commands: [command],

@@ -82,6 +82,9 @@ export async function exportMemberData(store: GdprStore, scope: GdprScope, now: 
       ? { OR: [{ ticketId: { in: ticketIds } }, { actorId: scope.userId }] }
       : { actorId: scope.userId },
   });
+  const ticketTranscripts = ticketIds.length
+    ? await rows(store, 'ticketTranscript', { where: { ticketId: { in: ticketIds } } })
+    : [];
   const incidents = await rows(store, 'antiRaidIncident', { where: { botId: scope.botId, guildId: scope.guildId } });
   const incidentIds = incidents.map((r) => String(r.id ?? '')).filter(Boolean);
   const antiRaidActions = incidentIds.length
@@ -116,7 +119,7 @@ export async function exportMemberData(store: GdprStore, scope: GdprScope, now: 
   const arrivalVerifications = await rows(store, 'arrivalVerification', { where });
 
   const data = {
-    sanctions, sanctionNotes, tickets, ticketEvents, antiRaidActions,
+    sanctions, sanctionNotes, tickets, ticketEvents, ticketTranscripts, antiRaidActions,
     xpGrants, levelRewards, levels, inventory, accounts, ledgerEntries, transactions,
     giveaways, polls, suggestions, tags, automationDefinitions, auditLogs, arrivalVerifications,
   };
@@ -142,6 +145,9 @@ export async function deleteMemberData(store: GdprStore, scope: GdprScope, now: 
 
   const tickets = await rows(store, 'ticket', { where, select: { id: true } });
   const ticketIds = tickets.map((r) => String(r.id ?? '')).filter(Boolean);
+  counts.ticketTranscriptsDeleted = ticketIds.length
+    ? await deleteRows(store, 'ticketTranscript', { where: { ticketId: { in: ticketIds } } })
+    : 0;
   counts.ticketEventsDeleted = ticketIds.length
     ? await deleteRows(store, 'ticketEvent', { where: { ticketId: { in: ticketIds } } })
     : 0;
@@ -236,6 +242,7 @@ export async function deleteMemberData(store: GdprStore, scope: GdprScope, now: 
 export async function purgeGuildData(store: GdprStore, scope: GuildScope, now: number = Date.now()) {
   const where = { botId: scope.botId, guildId: scope.guildId };
   const counts: Record<string, number> = {
+    ticketTranscriptsDeleted: await deleteRows(store, 'ticketTranscript', { where }),
     ticketsDeleted: await deleteRows(store, 'ticket', { where }),
     ticketFormsDeleted: await deleteRows(store, 'ticketForm', { where }),
     sanctionsDeleted: await deleteRows(store, 'sanction', { where }),
@@ -275,6 +282,7 @@ export async function runRetentionSweep(store: GdprStore, now: number = Date.now
     giveaways: await deleteRows(store, 'giveaway', { where: { status: { in: ['ended', 'cancelled'] }, updatedAt: { lt: cut(RETENTION_POLICY_DAYS.giveaways) } } }),
     polls: await deleteRows(store, 'pollRecord', { where: { status: { in: ['ended', 'cancelled'] }, updatedAt: { lt: cut(RETENTION_POLICY_DAYS.polls) } } }),
     ticketEvents: await deleteRows(store, 'ticketEvent', { where: { createdAt: { lt: cut(RETENTION_POLICY_DAYS.ticketEvents) } } }),
+    ticketTranscripts: await deleteRows(store, 'ticketTranscript', { where: { expiresAt: { lt: new Date(now) } } }),
     economyTransactions: await deleteRows(store, 'economyTransaction', { where: { createdAt: { lt: cut(RETENTION_POLICY_DAYS.economyTransactions) } } }),
     sanctions: await deleteRows(store, 'sanction', { where: { createdAt: { lt: cut(RETENTION_POLICY_DAYS.sanctions) } } }),
     arrivalVerifications: await deleteRows(store, 'arrivalVerification', { where: { status: { in: ['VERIFIED', 'EXPIRED', 'KICKED'] }, updatedAt: { lt: cut(RETENTION_POLICY_DAYS.arrivalVerifications) } } }),

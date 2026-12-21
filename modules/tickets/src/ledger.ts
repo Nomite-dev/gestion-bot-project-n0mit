@@ -12,6 +12,9 @@ export const TICKET_EVENT_TYPES = [
   'form_submitted',
   'reconciled_channel_missing',
   'reconciled_active_key',
+  'claimed',
+  'released',
+  'transcript_created',
 ] as const;
 export const ticketEventTypeSchema = z.enum(TICKET_EVENT_TYPES);
 export type TicketEventType = z.infer<typeof ticketEventTypeSchema>;
@@ -59,6 +62,8 @@ export const ticketDtoSchema = z.object({
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date().optional(),
   closedAt: z.coerce.date().nullable().optional(),
+  claimedById: z.string().nullable().optional(),
+  claimedAt: z.coerce.date().nullable().optional(),
 });
 export type TicketDto = z.infer<typeof ticketDtoSchema>;
 
@@ -84,6 +89,21 @@ export const ticketEventDtoSchema = z.object({
   createdAt: z.coerce.date(),
 });
 export type TicketEventDto = z.infer<typeof ticketEventDtoSchema>;
+
+export const ticketTranscriptDtoSchema = z.object({
+  id: z.string().min(1),
+  ticketId: z.string().min(1),
+  botId: z.string().min(1),
+  guildId: z.string().min(1),
+  channelId: z.string().min(1),
+  format: z.string().default('text'),
+  content: z.string().max(20_000),
+  messageCount: z.number().int().min(0),
+  truncated: z.boolean(),
+  createdAt: z.coerce.date(),
+  expiresAt: z.coerce.date(),
+});
+export type TicketTranscriptDto = z.infer<typeof ticketTranscriptDtoSchema>;
 
 /** Un seul ticket actif par membre et par serveur : clé unique en base. */
 export function ticketActiveKey(botId: string, guildId: string, userId: string): string {
@@ -254,6 +274,92 @@ export async function openTicketRecord(input: OpenTicketInput): Promise<OpenTick
       return { ticket, duplicate: true, alreadyOpen: ticket.status === 'open' };
     }
     return { ticket: null, duplicate: false, alreadyOpen: false };
+  }
+}
+
+
+export interface SaveTicketTranscriptInput {
+  ticketId: string;
+  botId: string;
+  guildId: string;
+  channelId: string;
+  content: string;
+  messageCount: number;
+  truncated: boolean;
+  expiresAt: Date;
+}
+
+/** Enregistre le transcript texte borné d'un ticket, remplacé le cas échéant. */
+export async function saveTicketTranscript(input: SaveTicketTranscriptInput): Promise<TicketTranscriptDto | null> {
+  try {
+    const content = input.content.slice(0, 20_000);
+    const row = await prisma.ticketTranscript.upsert({
+      where: { ticketId: input.ticketId },
+      update: { format: 'text', content, messageCount: input.messageCount, truncated: input.truncated, expiresAt: input.expiresAt },
+      create: {
+        ticketId: input.ticketId,
+        botId: input.botId,
+        guildId: input.guildId,
+        channelId: input.channelId,
+        format: 'text',
+        content,
+        messageCount: input.messageCount,
+        truncated: input.truncated,
+        expiresAt: input.expiresAt,
+      },
+    });
+    return ticketTranscriptDtoSchema.parse(row);
+  } catch {
+    return null;
+  }
+}
+
+export async function purgeExpiredTicketTranscripts(now: number = Date.now()): Promise<number> {
+  try {
+    const result = await prisma.ticketTranscript.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
+    return result.count;
+  } catch {
+    return 0;
+  }
+}
+
+export interface ClaimTicketResult {
+  ok: boolean;
+  claimedById?: string | null;
+  reason?: 'not_found' | 'already_claimed' | 'not_claimed' | 'not_owner';
+}
+
+/** Prend en charge un ticket ouvert ; un gestionnaire peut réattribuer un ticket déjà pris. */
+export async function claimTicketRecord(input: { ticketId: string; actorId: string; reassign?: boolean }): Promise<ClaimTicketResult> {
+  try {
+    const ticket = await prisma.ticket.findUnique({ where: { id: input.ticketId }, select: { id: true, status: true, claimedById: true } });
+    if (!ticket || ticket.status !== 'open') return { ok: false, reason: 'not_found' };
+    if (ticket.claimedById && ticket.claimedById !== input.actorId && !input.reassign) {
+      return { ok: false, claimedById: ticket.claimedById, reason: 'already_claimed' };
+    }
+    const updated = await prisma.ticket.update({
+      where: { id: ticket.id },
+      data: { claimedById: input.actorId, claimedAt: new Date() },
+      select: { claimedById: true },
+    });
+    await appendTicketEvent(ticket.id, 'claimed', input.actorId, { claimedById: updated.claimedById ?? input.actorId });
+    return { ok: true, claimedById: updated.claimedById ?? input.actorId };
+  } catch {
+    return { ok: false, reason: 'not_found' };
+  }
+}
+
+export async function releaseTicketRecord(input: { ticketId: string; actorId: string; force?: boolean }): Promise<ClaimTicketResult> {
+  try {
+    const ticket = await prisma.ticket.findUnique({ where: { id: input.ticketId }, select: { id: true, status: true, claimedById: true } });
+    if (!ticket || ticket.status !== 'open') return { ok: false, reason: 'not_found' };
+    if (!ticket.claimedById) return { ok: false, reason: 'not_claimed' };
+    if (ticket.claimedById !== input.actorId && !input.force) return { ok: false, claimedById: ticket.claimedById, reason: 'not_owner' };
+    await prisma.ticket.update({ where: { id: ticket.id }, data: { claimedById: null, claimedAt: null } });
+    await appendTicketEvent(ticket.id, 'released', input.actorId, { previousClaimedById: ticket.claimedById });
+    return { ok: true, claimedById: null };
+  } catch {
+    return { ok: false, reason: 'not_found' };
   }
 }
 
