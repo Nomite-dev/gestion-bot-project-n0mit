@@ -160,6 +160,6 @@ describe('RGPD V2-56', () => {
     expect(calls.antiRaidIncident.where.resolvedAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.antiRaidIncidents * day);
     expect(calls.giveaway.where.status.in).toEqual(['ended', 'cancelled']);
     expect(calls.giveaway.where.updatedAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.giveaways * day);
-    expect(calls.ticketTranscript.where.expiresAt.getTime()).toBe(now);
+    expect(calls.ticketTranscript.where.expiresAt.lt.getTime()).toBe(now);
   });
 });

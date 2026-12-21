@@ -52,7 +52,7 @@ describe('V2-71 — RGPD, rétention et liens légaux dans /infos', () => {
     expect(RETENTION_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
     expect(Object.keys(out.counts).sort()).toEqual([...RETENTION_POLICY_KEYS].sort());
     expect(out.counts.botEvents).toBe(1);
-    expect(calls.ticketTranscript.where.expiresAt.getTime()).toBe(now);
+    expect(calls.ticketTranscript.where.expiresAt.lt.getTime()).toBe(now);
     expect(calls.auditLog.where.createdAt.lt.getTime()).toBe(now - RETENTION_POLICY_DAYS.auditLogs * 86400000);
   });
 
