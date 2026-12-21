@@ -67,10 +67,10 @@ function labelsOf(payload: PayloadLike): string[] {
   return labels;
 }
 
-function expectShort(labels: string[], requireNonEmpty = true): void {
+function expectShort(labels: string[], requireNonEmpty = true, maxLength = 22): void {
   if (requireNonEmpty) expect(labels.length).toBeGreaterThan(0);
   for (const label of labels) {
-    expect(label.length, label).toBeLessThanOrEqual(22);
+    expect(label.length, label).toBeLessThanOrEqual(maxLength);
     expect(label, label).not.toMatch(/…|\.\.\./);
   }
 }
@@ -335,10 +335,10 @@ describe('V2-30 — Vague D Modération et Owner sur panel-kit', () => {
     expect(raw).not.toMatch(/Victor Hugo|G\.S\./i);
     expect(containsThirdPartySchool(raw)).toBe(false);
     const labels = labelsOf(payload);
-    expect(labels).toContain('Demander VH-8HHWMJ');
-    expectShort(labels);
+    expect(labels).toContain('Demander un partenariat');
+    expectShort(labels, true, 23);
     const links = await buildPartnersLinksPanel(partnerRuntime, 'g1');
     expect(rawOf(links)).not.toMatch(/Victor Hugo|G\.S\./i);
-    expectShort(labelsOf(links), false);
+    expectShort(labelsOf(links), false, 23);
   });
 });

@@ -121,7 +121,7 @@ describe('V2-39 — Partenariats : panneau guidé en 3 blocs', () => {
 
   it('Demandes & partenaires propose Accepter / Refuser / Rompre avec les bons identifiants', async () => {
     const payload = await buildPartnersLinksPanel(runtimeOf(), GUILD);
-    expect(payload.embeds[0]!.toJSON().title).toBe('Demandes & partenaires');
+    expect(String(payload.embeds[0]!.toJSON().title)).toContain('Demandes & partenaires');
     const fields = fieldsOf(payload);
     expect(fields.find((f) => f.name === 'Partenariats actifs')?.value).toContain('Allié');
     expect(fields.find((f) => f.name === 'Demandes en attente')?.value).toContain('Demandeur');

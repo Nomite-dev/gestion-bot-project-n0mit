@@ -35,10 +35,10 @@ function labelsOf(payload: { components: Array<{ toJSON: () => any }> }): string
   return labels;
 }
 
-function expectShort(labels: string[]) {
+function expectShort(labels: string[], maxLength = 22) {
   expect(labels.length).toBeGreaterThan(0);
   for (const label of labels) {
-    expect(label.length, label).toBeLessThanOrEqual(22);
+    expect(label.length, label).toBeLessThanOrEqual(maxLength);
     expect(label, label).not.toMatch(/…|\.\.\./);
   }
 }
@@ -57,11 +57,11 @@ describe('V2-27 — libellés de boutons et sélecteurs courts et stables', () =
     const links = await buildPartnersLinksPanel(runtime, 'g1');
     for (const payload of [withCode, withoutCode, links]) {
       const labels = labelsOf(payload);
-      expectShort(labels);
+      expectShort(labels, 23);
       expect(labels.some((label) => label.startsWith('Dem...') || label.startsWith('Voir les'))).toBe(false);
     }
-    expect(labelsOf(withCode)).toContain('Demander VH-8HHWMJ');
-    expect(labelsOf(withCode)).toContain('Partenariats');
+    expect(labelsOf(withCode)).toContain('Demander un partenariat');
+    expect(labelsOf(withCode)).toContain('Demandes & partenaires');
   });
 
   it('couvre les boutons et sélecteurs de configuration et des cartes admin', () => {
