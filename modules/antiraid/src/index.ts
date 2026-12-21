@@ -12,6 +12,7 @@ import {
 import { z } from 'zod';
 import { ACTION_LABELS, RaidState, SlidingCounter, assess, effectiveAction, isExempt } from './detector';
 import { antiRaidAlertTitle, planAntiRaidAction } from './guard';
+import { classifySensitiveAudit, selectDangerousRoles, sensitiveActionLabel, type SensitiveAuditAction, type SensitiveAuditChange } from './sensitive';
 import {
   beginAntiRaidAction,
   completeAntiRaidAction,
@@ -40,6 +41,9 @@ const settingsSchema = z.object({
   ruleWebhooks: z.boolean().default(true),
   whitelist: z.array(z.string()).default([]),
   dryRun: z.boolean().default(false),
+  guardEnabled: z.boolean().default(false),
+  guardMode: z.enum(['alert', 'secure']).default('alert'),
+  guardDangerousRoleIds: z.array(z.string()).default([]),
 });
 type Settings = z.infer<typeof settingsSchema>;
 
@@ -244,6 +248,7 @@ async function onDestruction(ctx: ModuleContext, guild: Guild, type: AuditLogEve
 
 /** Les suppressions de webhooks n'ont pas d'événement gateway : on lit les logs d'audit toutes les 30 s. */
 const webhookSeen = new Map<string, number>();
+const sensitiveSeen = new Map<string, number>();
 const pollers = new Map<string, ReturnType<typeof setInterval>>();
 
 async function pollWebhookAudit(ctx: ModuleContext) {
@@ -269,6 +274,96 @@ async function pollWebhookAudit(ctx: ModuleContext) {
       }
     }
     webhookSeen.set(k, max);
+  }
+}
+
+function sensitiveActionFromAudit(action: AuditLogEvent): SensitiveAuditAction | null {
+  switch (action) {
+    case AuditLogEvent.WebhookCreate: return 'webhook_create';
+    case AuditLogEvent.WebhookUpdate: return 'webhook_update';
+    case AuditLogEvent.RoleCreate: return 'role_create';
+    case AuditLogEvent.RoleUpdate: return 'role_update';
+    case AuditLogEvent.ChannelUpdate: return 'channel_update';
+    default: return null;
+  }
+}
+
+async function handleSensitive(ctx: ModuleContext, guild: Guild, entry: { executorId?: string | null; id: string }, action: SensitiveAuditAction, reason: string) {
+  const s = await ctx.getSettings<Settings>(guild.id);
+  if (!s.guardEnabled) return;
+  const who = entry.executorId;
+  if (!who) return;
+  if (isExempt({ id: who }, { ownerId: guild.ownerId, botId: ctx.client.user?.id, whitelist: s.whitelist })) return;
+  let result = 'alerte seule';
+  if (s.guardMode === 'secure') {
+    if (s.dryRun) {
+      result = '[SIMULATION] des rôles dangereux auraient été retirés';
+    } else {
+      const member = await guild.members.fetch(who).catch(() => null);
+      if (member?.manageable) {
+        const me = guild.members.me;
+        const maxPosition = me?.roles.highest.position ?? 0;
+        const roles = [...member.roles.cache.values()]
+          .filter((role) => role.id !== guild.id)
+          .map((role) => ({ id: role.id, permissions: role.permissions.bitfield, managed: role.managed, position: role.position }));
+        const ids = selectDangerousRoles(roles, { configuredRoleIds: s.guardDangerousRoleIds, maxPosition });
+        if (ids.length) {
+          try {
+            await member.roles.remove(ids, 'AntiRaid : garde ciblée');
+            result = ids.length + ' rôle(s) dangereux retiré(s) à <@' + who + '>';
+          } catch (err) {
+            result = 'échec du retrait des rôles dangereux (permissions ou hiérarchie)';
+            ctx.logger.warn('Garde ciblée : retrait des rôles impossible', { guild: guild.id, member: who, error: String(err) });
+          }
+        } else {
+          result = 'aucun rôle dangereux retirable';
+        }
+      } else {
+        result = 'membre introuvable ou non sanctionnable (hiérarchie ou permissions)';
+      }
+    }
+  }
+  await alert(
+    ctx,
+    guild,
+    'Garde ciblée : ' + sensitiveActionLabel(action),
+    '<@' + who + '> — ' + reason + '. ' + (s.guardMode === 'secure' ? 'Mode sécurisé : ' : 'Mode alerte : ') + result + '.',
+    s.dryRun,
+  );
+  ctx.logger.info('Garde ciblée AntiRaid', { guild: guild.id, who, action, reason, mode: s.guardMode, result, simulated: s.dryRun });
+}
+
+async function pollSensitiveAudit(ctx: ModuleContext) {
+  for (const guild of ctx.client.guilds.cache.values()) {
+    const k = key(ctx, guild.id);
+    const since = sensitiveSeen.get(k);
+    if (since === undefined) {
+      sensitiveSeen.set(k, Date.now());
+      continue;
+    }
+    const s = await ctx.getSettings<Settings>(guild.id);
+    if (!s.guardEnabled) continue;
+    const logs = await guild.fetchAuditLogs({ limit: 50 }).catch(() => null);
+    if (!logs) continue;
+    let max = since;
+    const entries = [...logs.entries.values()]
+      .filter((e) => e.createdTimestamp > since)
+      .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+    for (const entry of entries) {
+      if (entry.createdTimestamp > max) max = entry.createdTimestamp;
+      if (!entry.executorId || Date.now() - entry.createdTimestamp >= 120_000) continue;
+      const action = sensitiveActionFromAudit(entry.action);
+      if (!action) continue;
+      const changes: SensitiveAuditChange[] = (entry.changes ?? []).map((c) => ({
+        key: String(c.key),
+        old_value: (c as unknown as { old_value?: unknown; old?: unknown }).old_value ?? (c as unknown as { old?: unknown }).old,
+        new_value: (c as unknown as { new_value?: unknown; new?: unknown }).new_value ?? (c as unknown as { new?: unknown }).new,
+      }));
+      const verdict = classifySensitiveAudit(action, changes);
+      if (!verdict.sensitive) continue;
+      await handleSensitive(ctx, guild, entry, action, verdict.reason);
+    }
+    sensitiveSeen.set(k, max);
   }
 }
 
@@ -344,6 +439,19 @@ const command = {
         .addUserOption((o) => o.setName('membre').setDescription('Le membre').setRequired(true))
         .addBooleanOption((o) => o.setName('ajouter').setDescription('Oui pour ajouter, non pour retirer').setRequired(true)),
     )
+    .addSubcommand((s) =>
+      s
+        .setName('garde')
+        .setDescription('Garde ciblée : webhooks et modifications sensibles, liste blanche et retrait de rôles dangereux')
+        .addBooleanOption((o) => o.setName('actif').setDescription('Oui pour activer la garde ciblée').setRequired(true))
+        .addStringOption((o) =>
+          o
+            .setName('mode')
+            .setDescription('Alerte seule ou mode sécurisé avec retrait des rôles dangereux')
+            .addChoices({ name: 'Alerte seule', value: 'alert' }, { name: 'Sécurisé (retrait des rôles dangereux)', value: 'secure' }),
+        )
+        .addRoleOption((o) => o.setName('role').setDescription('Rôle dangereux à cibler (sinon détection automatique)'))
+        .addBooleanOption((o) => o.setName('retirer').setDescription('Retirer ce rôle de la liste des rôles dangereux')))
     .addSubcommand((s) => s.setName('lever').setDescription('Termine le mode raid en cours')),
 
   async execute(interaction: import('discord.js').ChatInputCommandInteraction, ctx: ModuleContext) {
@@ -369,7 +477,9 @@ const command = {
           { name: 'Mode raid', value: raids.active(k) ? `en cours (${rest} min restantes)` : simulatedRaids.active(k) ? '[SIMULATION] en cours' : 'inactif', inline: true },
           { name: 'Simulation', value: s.dryRun ? 'oui (dry-run, aucune sanction réelle)' : 'non', inline: true },
           { name: 'Anti-saccage', value: s.nukeEnabled ? `activé, seuil ${s.nukeLimit}/min — salons ${s.ruleChannels ? 'oui' : 'non'}, rôles ${s.ruleRoles ? 'oui' : 'non'}, webhooks ${s.ruleWebhooks ? `oui (${s.webhookLimit}/min)` : 'non'}` : 'désactivé', inline: false },
-          { name: 'Membres de confiance', value: s.whitelist.length ? s.whitelist.map((id) => `<@${id}>`).join(', ') : 'aucun' },
+          { name: 'Garde ciblée', value: s.guardEnabled ? 'activée — ' + (s.guardMode === 'secure' ? 'mode sécurisé (retrait des rôles dangereux)' : 'alerte seule') : 'désactivée', inline: true },
+          { name: 'Rôles dangereux ciblés', value: s.guardDangerousRoleIds.length ? s.guardDangerousRoleIds.map((id) => '<@&' + id + '>').join(', ') : 'détection automatique', inline: true },
+          { name: 'Membres de confiance', value: s.whitelist.length ? s.whitelist.map((id) => '<@' + id + '>').join(', ') : 'aucun' },
         );
       await interaction.reply({ embeds: [embed], ephemeral: true });
       return;
@@ -408,6 +518,19 @@ const command = {
       const actif = interaction.options.getBoolean('actif', true);
       patch = { dryRun: actif };
       message = actif ? 'Mode simulation AntiRaid activé : détections et actions journalisées sans effet Discord réel.' : 'Mode simulation AntiRaid désactivé : actions réelles rétablies.';
+    } else if (sub === 'garde') {
+      const actif = interaction.options.getBoolean('actif', true);
+      const mode = interaction.options.getString('mode') as 'alert' | 'secure' | null;
+      const role = interaction.options.getRole('role');
+      const retirer = interaction.options.getBoolean('retirer') === true;
+      const list = new Set(s.guardDangerousRoleIds);
+      if (role && retirer) list.delete(role.id);
+      else if (role) list.add(role.id);
+      patch = { guardEnabled: actif, ...(mode ? { guardMode: mode } : {}), ...(role ? { guardDangerousRoleIds: [...list].slice(0, 30) } : {}) };
+      message = actif
+        ? 'Garde ciblée activée : création/modification de webhooks, rôles et salons sensibles surveillés.' + (mode === 'secure' || (!mode && s.guardMode === 'secure') ? ' Mode sécurisé : les rôles dangereux de l’auteur seront retirés.' : ' Mode alerte seule.')
+        : 'Garde ciblée désactivée.';
+      if (role) message += retirer ? ' Rôle <@&' + role.id + '> retiré de la liste des rôles dangereux.' : ' Rôle <@&' + role.id + '> ajouté à la liste des rôles dangereux.';
     } else if (sub === 'confiance') {
       const user = interaction.options.getUser('membre', true);
       const ajouter = interaction.options.getBoolean('ajouter', true);
@@ -431,7 +554,7 @@ const command = {
 export default defineModule({
   id: 'antiraid',
   name: 'Antiraid',
-  version: '1.2.0',
+  version: '1.3.0',
   settingsSchema,
   permissions: ['antiraid.manage'],
   commands: [command],
@@ -441,6 +564,7 @@ export default defineModule({
     if (pollers.has(id)) return;
     const timer = setInterval(() => {
       void pollWebhookAudit(ctx).catch((err) => ctx.logger.warn('Audit webhooks impossible', { error: String(err) }));
+      void pollSensitiveAudit(ctx).catch((err) => ctx.logger.warn('Audit sensible impossible', { error: String(err) }));
     }, 30_000);
     timer.unref?.();
     pollers.set(id, timer);

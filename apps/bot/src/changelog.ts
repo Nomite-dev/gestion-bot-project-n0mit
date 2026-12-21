@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.2.8';
+export const VERSION = '0.2.9';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,16 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.2.9',
+    date: '2026-12-21',
+    titre: 'Salons vocaux temporaires et garde ciblée AntiRaid',
+    points: [
+      'Nouveau module isolé vocal-temp : rejoindre un salon hub crée automatiquement un salon vocal temporaire au nom du membre, avec limite de places, modèle de nom configurable, suppression automatique après 60 s de vide, durée maximale de 12 h et réserve bornée à 50 salons.',
+      'Garde ciblée AntiRaid : détection et alerte de création/modification de webhooks, rôles et salons avec permissions ou overwrites dangereux, liste blanche existante, mode alerte ou sécurisé avec retrait des rôles dangereux (désactivable, compatible simulation).',
+      'Commandes /vocal-temp configurer, statut, desactiver, nettoyer et /antiraid garde ; tests Vitest dédiés aux états vocaux et à la classification des événements sensibles.',
+    ],
+  },
   {
     version: '0.2.8',
     date: '2026-12-21',
