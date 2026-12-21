@@ -5,7 +5,10 @@ import { z } from 'zod';
 import {
   decisionFromChoice,
   matchSuggestionBySuffix,
+  normalizeSuggestionComment,
   normalizeSuggestionContent,
+  suggestionAntiFarmDecision,
+  SUGGESTION_DUPLICATE_WINDOW_MS,
   suggestionColor,
   suggestionFooter,
   suggestionStatusLabel,
@@ -57,6 +60,24 @@ const command = {
             .addChoices({ name: 'Accepter', value: 'acceptee' }, { name: 'Refuser', value: 'refusee' }),
         )
         .addStringOption((o) => o.setName('raison').setDescription('Raison de la décision').setMaxLength(300)),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('commenter')
+        .setDescription('Ajoute un commentaire et met à jour le statut d’une suggestion')
+        .addStringOption((o) => o.setName('identifiant').setDescription('Fin de l’identifiant affiché (ex. A1B2)').setRequired(true).setMinLength(2))
+        .addStringOption((o) => o.setName('commentaire').setDescription('Commentaire de l’équipe (3 à 300 caractères)').setRequired(true).setMinLength(3).setMaxLength(300))
+        .addStringOption((o) =>
+          o
+            .setName('statut')
+            .setDescription('Nouveau statut (facultatif)')
+            .addChoices(
+              { name: 'Ouverte', value: 'ouverte' },
+              { name: 'En cours', value: 'en-cours' },
+              { name: 'Acceptée', value: 'acceptee' },
+              { name: 'Refusée', value: 'refusee' },
+            ),
+        ),
     ),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
@@ -113,6 +134,61 @@ const command = {
 
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
       await interaction.reply({ content: 'Il faut la permission « Gérer le serveur ».', ephemeral: true });
+      return;
+    }
+    if (sub === 'commenter') {
+      const shortComment = interaction.options.getString('identifiant', true);
+      const comment = normalizeSuggestionComment(interaction.options.getString('commentaire', true));
+      if (!comment.ok) {
+        await interaction.reply({ content: comment.message, ephemeral: true });
+        return;
+      }
+      const statusChoice = interaction.options.getString('statut');
+      const requestedStatus = statusChoice ? decisionFromChoice(statusChoice) : null;
+      if (statusChoice && !requestedStatus) {
+        await interaction.reply({ content: 'Statut invalide.', ephemeral: true });
+        return;
+      }
+      const candidatesComment = await prisma.suggestion.findMany({
+        where: { botId: ctx.botId, guildId: guild.id },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      });
+      const foundComment = matchSuggestionBySuffix(candidatesComment, shortComment);
+      if (!foundComment) {
+        await interaction.reply({ content: `Aucune suggestion ne se termine par « ${shortComment} ».`, ephemeral: true });
+        return;
+      }
+      const nextStatus = requestedStatus ?? foundComment.status;
+      try {
+        await prisma.suggestion.update({
+          where: { id: foundComment.id },
+          data: { status: nextStatus, moderatorId: interaction.user.id, reason: comment.value },
+        });
+        await audit(ctx, interaction.user.id, 'suggestions.commenter', guild.id, { suggestion: foundComment.id, statut: nextStatus, commentaire: comment.value });
+        const rawChannel = guild.channels.cache.get(foundComment.channelId) ?? (await guild.channels.fetch(foundComment.channelId).catch(() => null));
+        if (rawChannel && 'messages' in rawChannel && foundComment.messageId) {
+          const channel = rawChannel as TextChannel;
+          const msg = await channel.messages.fetch(foundComment.messageId).catch(() => null);
+          if (msg) {
+            const original = msg.embeds[0];
+            const embed = new EmbedBuilder()
+              .setColor(suggestionColor(nextStatus))
+              .setTitle(suggestionTitle(foundComment.id))
+              .setDescription(foundComment.content)
+              .addFields(
+                { name: 'Statut', value: suggestionStatusLabel(nextStatus), inline: true },
+                { name: 'Commentaire de l’équipe', value: comment.value.slice(0, 1024), inline: false },
+              );
+            if (original?.footer?.text) embed.setFooter({ text: original.footer.text });
+            await msg.edit({ embeds: [embed] }).catch((err) => ctx.logger.warn('Mise à jour de l’embed de suggestion impossible', { suggestion: foundComment.id, error: errorText(err) }));
+          }
+        }
+        await interaction.reply({ content: `${suggestionTitle(foundComment.id)} : ${suggestionStatusLabel(nextStatus)} — commentaire enregistré.`, ephemeral: true });
+      } catch (err) {
+        ctx.logger.error('Commentaire de suggestion impossible', { guildId: guild.id, suggestion: foundComment.id, error: errorText(err) });
+        await interaction.reply({ content: 'Impossible de commenter cette suggestion pour le moment.', ephemeral: true });
+      }
       return;
     }
     const short = interaction.options.getString('identifiant', true);
@@ -176,6 +252,17 @@ const submitCommand = {
       return;
     }
     const channel = raw as TextChannel;
+    const now = Date.now();
+    const recent = await prisma.suggestion.findMany({
+      where: { botId: ctx.botId, guildId: guild.id, authorId: interaction.user.id, createdAt: { gte: new Date(now - SUGGESTION_DUPLICATE_WINDOW_MS) } },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    }).catch(() => []);
+    const antiFarm = suggestionAntiFarmDecision({ authorId: interaction.user.id, content: normalized.value, existing: recent, now });
+    if (!antiFarm.allowed) {
+      await interaction.reply({ content: antiFarm.message, ephemeral: true });
+      return;
+    }
     const anonymous = interaction.options.getBoolean('anonyme') ?? settings.anonymous;
     let row: { id: string } | null = null;
     let message: Message | null = null;
@@ -215,7 +302,7 @@ const submitCommand = {
 export default defineModule({
   id: 'suggestions',
   name: 'Suggestions',
-  version: '1.0.0',
+  version: '1.1.0',
   settingsSchema,
   permissions: ['suggestions.submit', 'suggestions.manage'],
   commands: [command, submitCommand],
