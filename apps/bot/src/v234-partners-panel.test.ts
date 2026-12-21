@@ -49,18 +49,19 @@ function fieldsOf(payload: any): Array<{ name?: string; value?: string }> {
 }
 
 describe('V2-34 — Partenariats : panneau unique et actions dédupliquées', () => {
-  it('ne présente chaque action qu’une seule fois : menu action + bouton Actualiser seulement', async () => {
+  it('présente cinq actions guidées en boutons explicites, sans menu action', async () => {
     const payload = await buildPartnersPanel(runtimeOf(), { guildId: GUILD, args: [], memberCanManage: true, settings: null });
     const components = componentsOf(payload);
     const ids = components.map((component) => component.custom_id);
-    expect(ids.filter((id) => id === 'partenariat:action')).toHaveLength(1);
+    expect(ids).not.toContain('partenariat:action');
     expect(ids.filter((id) => id === 'partenariat:refresh')).toHaveLength(1);
-    for (const duplicate of ['partenariat:proposer', 'partenariat:modifier', 'partenariat:liste', 'partenariat:apercu', 'partenariat:demander']) {
-      expect(ids).not.toContain(duplicate);
+    for (const label of ['Modifier ma fiche', 'Demander un partenariat', 'Demandes & partenaires', 'Aperçu de ma pub', 'Actualiser']) {
+      const button = components.find((component) => component.label === label);
+      expect(button, label).toBeDefined();
+      expect(String(button.custom_id).startsWith('partenariat:')).toBe(true);
     }
-    const buttons = components.filter((component) => component.custom_id === 'partenariat:refresh');
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]!.label).toBe('Actualiser');
+    const refresh = components.find((component) => component.custom_id === 'partenariat:refresh');
+    expect(refresh?.label).toBe('Actualiser');
     expect(payload.components.length).toBeLessThanOrEqual(5);
   });
 
@@ -97,11 +98,10 @@ describe('V2-34 — Partenariats : panneau unique et actions dédupliquées', ()
     const components = componentsOf(payload);
     expect(components.some((component) => component.custom_id === 'partenariat:salon:annonces')).toBe(true);
     expect(components.some((component) => component.custom_id === 'partenariat:salon:staff')).toBe(true);
-    const action = components.find((component) => component.custom_id === 'partenariat:action');
-    const ask = action.options.find((option: any) => option.value === 'demander:' + CODE);
+    expect(components.some((component) => component.custom_id === 'partenariat:action')).toBe(false);
+    const ask = components.find((component) => component.custom_id === 'partenariat:demander:' + CODE);
+    expect(ask?.label).toBe('Demander un partenariat');
     expect(ask?.disabled).not.toBe(true);
-    expect(components.filter((component) => component.custom_id === 'partenariat:action')).toHaveLength(1);
-    expect(components.some((component) => component.custom_id === 'partenariat:demander:' + CODE)).toBe(false);
   });
 
   it('désactive les réglages et la demande sans permission, sans dupliquer les contrôles', async () => {
@@ -115,11 +115,10 @@ describe('V2-34 — Partenariats : panneau unique et actions dédupliquées', ()
     expect(components.find((component) => component.custom_id === 'partenariat:salon:annonces')?.disabled).toBe(true);
     expect(components.find((component) => component.custom_id === 'partenariat:salon:staff')?.disabled).toBe(true);
     expect(components.find((component) => component.custom_id === 'partenariat:mention')?.disabled).toBe(true);
-    const action = components.find((component) => component.custom_id === 'partenariat:action');
-    expect(action.options.find((option: any) => option.value === 'demander:' + CODE)).toBeUndefined();
-    expect(action.options.find((option: any) => option.value === 'modifier')).toBeUndefined();
-    expect(action.options.find((option: any) => option.value === 'apercu')).toBeDefined();
+    expect(components.some((component) => component.custom_id === 'partenariat:action')).toBe(false);
+    expect(components.find((component) => component.custom_id === 'partenariat:modifier')?.disabled).toBe(true);
+    expect(components.find((component) => component.custom_id === 'partenariat:demander:' + CODE)?.disabled).toBe(true);
+    expect(components.find((component) => component.custom_id === 'partenariat:apercu')?.disabled).not.toBe(true);
     expect(components.find((component) => component.custom_id === 'partenariat:refresh')?.disabled).not.toBe(true);
-    expect(components.some((component) => component.custom_id === 'partenariat:modifier')).toBe(false);
   });
 });

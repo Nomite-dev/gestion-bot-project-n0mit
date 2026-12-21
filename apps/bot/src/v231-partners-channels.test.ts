@@ -137,10 +137,9 @@ describe('V2-31 — Partenariats : salons persistés, mention, anti-doublon 429'
     const mention = components.find((component) => component.custom_id === 'partenariat:mention');
     expect(mention.options.map((option: any) => option.value)).toEqual(['none', 'here', 'everyone']);
     expect(mention.options.find((option: any) => option.value === 'here')?.default).toBe(true);
-    expect(components.find((component) => component.custom_id === 'partenariat:modifier')).toBeUndefined();
-    const action = components.find((component) => component.custom_id === 'partenariat:action');
-    const modifier = action.options.find((option: any) => option.value === 'modifier');
-    expect(modifier?.label).toBe('Modifier la fiche');
+    expect(components.some((component) => component.custom_id === 'partenariat:action')).toBe(false);
+    const modifier = components.find((component) => component.custom_id === 'partenariat:modifier');
+    expect(modifier?.label).toBe('Modifier ma fiche');
     expect(modifier?.disabled).not.toBe(true);
   });
 
@@ -152,9 +151,8 @@ describe('V2-31 — Partenariats : salons persistés, mention, anti-doublon 429'
     const mention = components.find((component) => component.custom_id === 'partenariat:mention');
     expect(mention.options.find((option: any) => option.value === 'none')?.default).toBe(true);
     expect(components.find((component) => component.custom_id === 'partenariat:salon:annonces')?.disabled).toBe(true);
-    const action = components.find((component) => component.custom_id === 'partenariat:action');
-    expect(action.options.find((option: any) => option.value === 'modifier')).toBeUndefined();
-    expect(components.find((component) => component.custom_id === 'partenariat:modifier')).toBeUndefined();
+    expect(components.some((component) => component.custom_id === 'partenariat:action')).toBe(false);
+    expect(components.find((component) => component.custom_id === 'partenariat:modifier')?.disabled).toBe(true);
   });
 
   it('publie automatiquement accepted dans salon_annonces avec neutralisation, puis retire sur ended', async () => {

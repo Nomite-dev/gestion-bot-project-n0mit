@@ -39,6 +39,8 @@ import {
   parsePartnerFicheForm,
   performPartnerActivation,
   performPartnerFicheUpdate,
+  performPartnerLinkAction,
+  previewPartnerOwnPub,
   performPartnerRequest,
   rememberPartnerProfile,
   type PartnersPanelRuntime,
@@ -1554,6 +1556,25 @@ export class BotRunner {
           });
           return;
         }
+        if (action === 'accepter' || action === 'refuser' || action === 'rompre') {
+          if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+            await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
+            return;
+          }
+          const linkId = code;
+          if (!linkId) {
+            await replyPartnerNoticeOnce(i, 'Lien de partenariat introuvable.');
+            return;
+          }
+          await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+            const result = await performPartnerLinkAction(self.partnersRuntime, i.guild!.id, action, linkId, member.user.tag).catch(() => ({
+              ok: false,
+              message: 'Action Partenariats indisponible. Réessaie.',
+            }));
+            return { content: result.message };
+          });
+          return;
+        }
         if (action === 'modifier') {
           if (!member?.permissions.has(PermissionFlagsBits.ManageGuild)) {
             await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
@@ -1568,10 +1589,11 @@ export class BotRunner {
           return;
         }
         if (action === 'apercu') {
-          await i.reply({
-            embeds: [toEmbed({ title: 'Aperçu neutre', domain: 'accueil', description: NEUTRAL_PARTNER_PREVIEW })],
-            ephemeral: true,
-          }).catch(() => {});
+          const preview = await previewPartnerOwnPub(self.partnersRuntime, i.guild!.id).catch(() => ({
+            ok: false,
+            message: 'Aperçu de ma pub indisponible. Réessaie.',
+          }));
+          await i.reply({ content: preview.message, ephemeral: true }).catch(() => {});
           return;
         }
         if (action === 'liste') {
