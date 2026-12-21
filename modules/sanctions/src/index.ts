@@ -32,6 +32,13 @@ import {
 import { beginSanction, completeSanction, escalationIdempotencyKey, failSanction, formatCaseNumber, revokeSanction } from './casier';
 import { reconcileExpiredSanctions } from './expiry';
 import { listOpenAppeals, normalizeCaseNumber, openAppeal, reviewAppeal } from './appeals';
+import {
+  DEFAULT_MODERATION_STATS_PERIOD,
+  MODERATION_STATS_PERIOD_CHOICES,
+  formatModerationStatsLine,
+  resolveModerationPeriod,
+  summarizeModerationByModerator,
+} from './stats';
 
 /**
  * Sanctions automatiques par paliers : quand un membre atteint un certain nombre d'avertissements,
@@ -268,6 +275,18 @@ const dossiers = {
         .addIntegerOption((o) => o.setName('numero').setDescription('Numéro de cas').setMinValue(1).setRequired(true))
         .addStringOption((o) => o.setName('decision').setDescription('Décision du staff').setRequired(true).addChoices({ name: 'Accepter', value: 'accepte' }, { name: 'Refuser', value: 'refuse' }))
         .addStringOption((o) => o.setName('note').setDescription('Note interne facultative')),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName('stats')
+        .setDescription('Résumé léger des sanctions par modérateur et période')
+        .addStringOption((o) =>
+          o
+            .setName('periode')
+            .setDescription('Période analysée (30 jours par défaut)')
+            .addChoices(...MODERATION_STATS_PERIOD_CHOICES.map((choice) => ({ name: choice.name, value: choice.value }))),
+        )
+        .addUserOption((o) => o.setName('moderateur').setDescription('Filtrer sur un modérateur précis')),
     ),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {
@@ -307,6 +326,47 @@ const dossiers = {
       return;
     }
     await reconcileExpiredSanctions({ prisma: prisma as any, client: ctx.client as any, botId: ctx.botId, logger: ctx.logger }).catch(() => null);
+
+    if (sub === 'stats') {
+      const range = resolveModerationPeriod(interaction.options.getString('periode') ?? DEFAULT_MODERATION_STATS_PERIOD);
+      const moderator = interaction.options.getUser('moderateur');
+      const where: Record<string, unknown> = { botId: ctx.botId, guildId: guild.id };
+      if (range.since) where.createdAt = { gte: range.since };
+      if (moderator) where.moderatorId = moderator.id;
+      let rows: unknown[] | null = null;
+      try {
+        rows = await prisma.sanction.groupBy({
+          by: ['moderatorId', 'type'],
+          where: where as never,
+          _count: { _all: true },
+        });
+      } catch (err) {
+        ctx.logger.warn('Statistiques de modération indisponibles', { guildId: guild.id, error: String(err) });
+      }
+      if (rows === null) {
+        await interaction.reply({ content: 'Statistiques de modération momentanément indisponibles.', ephemeral: true });
+        return;
+      }
+      const summary = summarizeModerationByModerator(
+        rows.map((raw) => {
+          const row = raw as { moderatorId?: string; type?: string; _count?: { _all?: number; type?: number } };
+          return { moderatorId: row.moderatorId ?? '', type: row.type ?? 'autre', count: row._count?._all ?? row._count?.type ?? 0 };
+        }),
+        { moderatorId: moderator?.id },
+      );
+      if (!summary.total) {
+        await interaction.reply({ content: 'Aucune sanction enregistrée sur la période : ' + range.label + (moderator ? ' pour <@' + moderator.id + '>' : '') + '.', ephemeral: true });
+        return;
+      }
+      const embed = new EmbedBuilder()
+        .setColor(uxColor('info'))
+        .setTitle(uxTitle('info', 'Statistiques de modération'))
+        .setDescription('Période : **' + range.label + '** · Sanctions : **' + summary.total + '** · Modérateurs actifs : **' + summary.moderatorCount + '**' + (moderator ? ' · Filtre : <@' + moderator.id + '>' : ''))
+        .addFields(...summary.top.map((item) => ({ name: '<@' + item.moderatorId + '>', value: formatModerationStatsLine(item), inline: false })))
+        .setFooter({ text: summary.moderatorCount > summary.top.length ? summary.top.length + ' premiers modérateurs sur ' + summary.moderatorCount : 'Calcul à la demande, sans minuterie' });
+      await interaction.reply({ embeds: [embed], ephemeral: true });
+      return;
+    }
 
     if (sub === 'recours-liste') {
       const appeals = await listOpenAppeals({ botId: ctx.botId, guildId: guild.id, take: 20 });
@@ -502,7 +562,7 @@ const escalade = {
 export default defineModule({
   id: 'sanctions',
   name: 'Sanctions et dossiers',
-  version: '1.1.1',
+  version: '1.2.0',
   settingsSchema,
   permissions: ['sanctions.manage'],
   commands: [dossiers, escalade],
