@@ -1,14 +1,22 @@
 /** Compte des événements sur une fenêtre glissante, par clé (serveur, ou serveur + membre). */
 export class SlidingCounter {
   private hits = new Map<string, number[]>();
+  private readonly maxKeys: number;
 
-  constructor(private windowMs: number) {}
+  constructor(private windowMs: number, maxKeys = 5000) {
+    const max = Math.floor(Number(maxKeys));
+    this.maxKeys = Number.isFinite(max) && max > 0 ? max : 1;
+  }
 
   /** Enregistre un événement et renvoie combien il y en a dans la fenêtre (celui-ci inclus). */
   hit(key: string, now = Date.now()): number {
     const recent = (this.hits.get(key) ?? []).filter((t) => now - t < this.windowMs);
     recent.push(now);
-    this.hits.set(key, recent);
+    if (!this.hits.has(key) && this.hits.size >= this.maxKeys) {
+      const oldest = this.hits.keys().next().value;
+      if (oldest !== undefined) this.hits.delete(oldest);
+    }
+    this.hits.set(key, recent.slice(-2000));
     return recent.length;
   }
 
@@ -29,8 +37,18 @@ export class SlidingCounter {
 /** Mode raid : actif jusqu'à une date, par serveur. */
 export class RaidState {
   private until = new Map<string, number>();
+  private readonly maxEntries: number;
+
+  constructor(maxEntries = 5000) {
+    const max = Math.floor(Number(maxEntries));
+    this.maxEntries = Number.isFinite(max) && max > 0 ? max : 1;
+  }
 
   start(key: string, durationMs: number, now = Date.now()) {
+    if (!this.until.has(key) && this.until.size >= this.maxEntries) {
+      const oldest = this.until.keys().next().value;
+      if (oldest !== undefined) this.until.delete(oldest);
+    }
     this.until.set(key, now + durationMs);
   }
 

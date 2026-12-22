@@ -1,14 +1,16 @@
 import type { ModuleContext } from '@nomite/sdk';
 import { runLifecycleRecovery } from '@nomite/core';
 import { listRecoverablePolls, updatePollStatus, type PollRow } from './store';
+import { buildShardPlan, filterOwnedGuildItems, type ShardPlan } from '../../../apps/bot/src/sharding';
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export async function recoverPolls(ctx: ModuleContext, botId: string) {
-  const rows = await listRecoverablePolls(botId).catch((err) => {
+export async function recoverPolls(ctx: ModuleContext, botId: string, plan: ShardPlan = buildShardPlan()) {
+  const rawRows = await listRecoverablePolls(botId).catch((err) => {
     ctx.logger.warn('Lecture des sondages persistants impossible', { error: errorText(err) });
     return [] as PollRow[];
   });
+  const rows = filterOwnedGuildItems(rawRows, plan, (row) => row.guildId);
   return runLifecycleRecovery(rows, Date.now(), {
     activate: async (row) => { await updatePollStatus(row.id, 'active'); },
     close: async (row) => {

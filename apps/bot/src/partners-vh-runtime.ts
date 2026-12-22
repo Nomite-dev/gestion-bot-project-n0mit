@@ -1,4 +1,5 @@
 import { prisma } from '@nomite/database';
+import { createShardIsolationGuard, type ShardIsolationGuard } from './sharding';
 import {
   PartnerEventsProcessor,
   VhPartnerApiError,
@@ -90,6 +91,7 @@ export interface PartnersRuntimeOptions {
   idleDelayMs?: number;
   errorBackoffMs?: number;
   fetchImpl?: ConstructorParameters<typeof VictorHugoPartnersClient>[0]['fetchImpl'];
+  shardGuard?: ShardIsolationGuard;
 }
 
 export interface PartnerResponseShape {
@@ -112,6 +114,7 @@ export interface PartnersRuntimeStatus {
   lastError: string | null;
   eventsProcessed: number;
   duplicatesIgnored: number;
+  shardSkippedEvents: number;
   byType: Record<string, number>;
   pendingRequests: number;
   activeLinks: number;
@@ -162,6 +165,7 @@ export class VictorHugoPartnersRuntime {
   private readonly idleDelayMs: number;
   private readonly errorBackoffMs: number;
   private readonly onEvent: PartnerEventHandler | null;
+  private readonly shardGuard: ShardIsolationGuard;
   private readonly baseUrl: string;
   private readonly keyMasked: string | null;
   private processor: PartnerEventsProcessor | null = null;
@@ -177,6 +181,7 @@ export class VictorHugoPartnersRuntime {
   private lastResponseAt: string | null = null;
   private eventsProcessed = 0;
   private duplicatesIgnored = 0;
+  private shardSkippedEvents = 0;
   private readonly byType: Record<string, number> = {};
   private readonly requests = new Map<string, PartnerLink>();
   private readonly links = new Map<string, PartnerLink>();
@@ -193,6 +198,7 @@ export class VictorHugoPartnersRuntime {
     this.errorBackoffMs = Math.max(10, Math.floor(options.errorBackoffMs ?? 5000));
     this.store = options.store ?? createPrismaPartnerCursorStore();
     this.onEvent = options.onEvent ?? null;
+    this.shardGuard = options.shardGuard ?? createShardIsolationGuard();
 
     if (options.client) {
       this.client = options.client;
@@ -299,6 +305,11 @@ export class VictorHugoPartnersRuntime {
 
   private async handleEvent(rawEvent: PartnerEvent): Promise<void> {
     const event = sanitizePartnerEvent(rawEvent);
+    const guildId = String(event.guild_id ?? '').trim();
+    if (!this.shardGuard.shouldHandleGuild(guildId)) {
+      this.shardSkippedEvents += 1;
+      return;
+    }
     if (this.onEvent) await this.onEvent(event);
     const type = String(event.type || 'unknown');
     this.byType[type] = (this.byType[type] ?? 0) + 1;
@@ -405,6 +416,7 @@ export class VictorHugoPartnersRuntime {
       lastError: this.lastError,
       eventsProcessed: this.eventsProcessed,
       duplicatesIgnored: this.duplicatesIgnored,
+      shardSkippedEvents: this.shardSkippedEvents,
       byType: { ...this.byType },
       pendingRequests: this.requests.size,
       activeLinks: this.links.size,
