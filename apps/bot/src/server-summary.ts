@@ -3,6 +3,7 @@
  * Il transforme le payload /health en synthèse lisible par les commandes et le panel,
  * sans jamais recopier de secret ni de détail brut non maîtrisé.
  */
+import { normalizePilotageAuditReport } from '@nomite/core';
 import { buildServerDigest } from '../../../packages/experience/src/server-digest';
 import { intentAlertText, type PrivilegedIntentId } from './intent-notices';
 
@@ -12,6 +13,22 @@ export interface ServerHealthModule {
   id: string;
   version: string;
   cut?: boolean;
+}
+
+export interface ServerPilotageSummary {
+  ok: boolean;
+  status: 'ok' | 'degraded';
+  modules: number;
+  configured: number;
+  partial: number;
+  unconfigured: number;
+  disabled: number;
+  unknown: number;
+  cut: number;
+  cacheOk: boolean;
+  caches: number;
+  auditTracked: number;
+  alerts: string[];
 }
 
 export interface ServerHealthSummary {
@@ -34,6 +51,8 @@ export interface ServerHealthSummary {
   automationFailures: number;
   lastError: string | null;
   alerts: string[];
+  /** Synthese bornee du contrat de pilotage unifie (V2-81), si exposee. */
+  pilotage?: ServerPilotageSummary;
   digest: string;
 }
 
@@ -47,6 +66,9 @@ export interface ServerHealthSummaryInput {
   version?: string | null;
   revision?: string | null;
   modules?: readonly unknown[];
+  moduleHealth?: unknown;
+  cacheHealth?: unknown;
+  pilotage?: unknown;
   automations?: unknown;
   /** Synthese des intents privilegies exposee par /health (V2-72). */
   intents?: unknown;
@@ -114,6 +136,29 @@ export function buildServerHealthSummary(input: ServerHealthSummaryInput): Serve
   const automationsLoaded = finiteNumber(automations.automationsLoaded);
   const automationFailures = finiteNumber(automationStatus.failed);
   const lastError = redactSummaryText(automationStatus.lastError);
+  let pilotage: ServerPilotageSummary | undefined;
+  if (input.pilotage !== undefined && input.pilotage !== null) {
+    try {
+      const report = normalizePilotageAuditReport(input.pilotage);
+      pilotage = {
+        ok: report.ok,
+        status: report.status,
+        modules: report.totals.modules,
+        configured: report.totals.configured,
+        partial: report.totals.partial,
+        unconfigured: report.totals.unconfigured,
+        disabled: report.totals.disabled,
+        unknown: report.totals.unknown,
+        cut: report.totals.cut,
+        cacheOk: report.cacheHealth.ok,
+        caches: report.cacheHealth.caches,
+        auditTracked: report.audit.tracked,
+        alerts: report.alerts.slice(0, 8),
+      };
+    } catch {
+      pilotage = undefined;
+    }
+  }
   const guilds = finiteNumber(input.guilds);
   const alerts: string[] = [];
   if (status === 'starting') alerts.push('demarrage en cours');
@@ -149,6 +194,7 @@ export function buildServerHealthSummary(input: ServerHealthSummaryInput): Serve
     automationFailures,
     lastError,
     alerts,
+    ...(pilotage ? { pilotage } : {}),
   };
   return { ...base, digest: buildServerDigest({ health: base }).text };
 }
@@ -176,6 +222,10 @@ export function healthSummaryFields(summary: ServerHealthSummary): Array<{ name:
     { name: 'Automatisations', value: clip(automationValue, 1024), inline: false },
     { name: 'Version', value: clip(versionValue, 1024), inline: false },
   ];
+  if (summary.pilotage) {
+    const p = summary.pilotage;
+    fields.push({ name: 'Pilotage', value: clip((p.ok ? 'ok' : 'degrade') + ' ; modules ' + p.configured + '/' + p.modules + ' configures ; caches ' + p.caches + (p.alerts.length ? ' ; ' + p.alerts.join(' ; ') : ''), 1024), inline: false });
+  }
   if (summary.alerts.length > 0) fields.push({ name: 'Alertes', value: clip(summary.alerts.join(' ; '), 1024), inline: false });
   if (summary.digest) fields.push({ name: 'Digest', value: clip(summary.digest, 1024), inline: false });
   return fields;
@@ -208,6 +258,7 @@ export function formatServerHealthForPanel(summary: ServerHealthSummary): Record
     intents: { missing: [...summary.intentsMissing] },
     automations: { available: summary.automationsAvailable, enabled: summary.automationsEnabled, loaded: summary.automationsLoaded, failures: summary.automationFailures },
     alerts: [...summary.alerts],
+    ...(summary.pilotage ? { pilotage: summary.pilotage } : {}),
     version: summary.version,
     revision: summary.revision,
     digest: summary.digest,

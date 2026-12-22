@@ -1,5 +1,5 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
-import { createLogger, decryptSecret } from '@nomite/core';
+import { buildPilotageAuditReport, createLogger, decryptSecret } from '@nomite/core';
 import { prisma } from '@nomite/database';
 import { env } from './env';
 import { discoverModules } from './discover';
@@ -95,23 +95,38 @@ async function main() {
         expectedBots: managed.length + (legacy ? 1 : 0),
         readyBots: readyManaged.length + (legacyReady ? 1 : 0),
       });
+      const modulesList = legacy ? legacy.manager.list() : await moduleHealth(runner);
+      const moduleHealthSnapshot = mergeModuleHealthReports([
+        runner.moduleHealthReport(),
+        ...(legacy ? [legacy.manager.healthReport()] : []),
+      ]);
+      const cacheSnapshot = cacheHealthReport();
+      const revision = process.env.RENDER_GIT_COMMIT ?? null;
+      const pilotage = buildPilotageAuditReport({
+        moduleHealth: moduleHealthSnapshot,
+        cacheHealth: cacheSnapshot,
+        modules: modulesList,
+        configuration: modulesList.map((m) => ({ id: m.id, version: m.version, enabled: !m.cut, cut: m.cut, configured: !m.cut })),
+        audit: runner.pilotageAuditSummary(),
+        version: VERSION,
+        revision,
+        generatedAt: new Date().toISOString(),
+      });
       return {
         ...state,
         guilds: readyManaged.reduce((n, b) => n + b.guilds, 0) + (legacy ? legacy.client.guilds.cache.size : 0),
         pingMs: legacy
           ? Math.round(legacy.client.ws.ping)
           : managed.reduce((best, b) => Math.max(best, b.ready ? b.pingMs : 0), 0),
-        modules: legacy ? legacy.manager.list() : await moduleHealth(runner),
-        moduleHealth: mergeModuleHealthReports([
-          runner.moduleHealthReport(),
-          ...(legacy ? [legacy.manager.healthReport()] : []),
-        ]),
-        cacheHealth: cacheHealthReport(),
+        modules: modulesList,
+        moduleHealth: moduleHealthSnapshot,
+        cacheHealth: cacheSnapshot,
+        pilotage,
         // Intents privilegies reellement accordes : alerte claire dans le panneau via le resume /health.
         intents: summarizePrivilegedIntents(managed),
         prefixe: managed.every((b) => b.prefixEnabled !== false),
         version: VERSION,
-        revision: process.env.RENDER_GIT_COMMIT ?? null,
+        revision,
         startedAt: new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString(),
         uptimeSec: Math.round(process.uptime()),
         automations: automationCenter.snapshot(5),

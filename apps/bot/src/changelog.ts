@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.16';
+export const VERSION = '0.3.17';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.17',
+    date: '2026-12-22',
+    titre: 'Pilotage unifie et auditabilite des actions client',
+    points: [
+      'Contrat partage de pilotage et d audit : agregation bornee de moduleHealth, cacheHealth et du statut de configuration par module.',
+      'Masquage des secrets, bornage strict des modules, caches, alertes et entrees d audit, avec repli degrade sans exception.',
+      'Validation des roles et permissions, journal borne des actions client privilegiees et lecture protegee /api/pilotage/audit.',
+      'Exposition dans /health et le resume panneau/commandes, sans nouvelle commande slash (435 / 223 / 23 inchanges) ni migration (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.16',
     date: '2026-12-22',

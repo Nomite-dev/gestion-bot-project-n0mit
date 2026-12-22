@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { prisma } from '@nomite/database';
-import { decryptSecret, encryptSecret, evaluateLicence, redactSecrets, sanitizeErrorText } from '@nomite/core';
+import { buildPilotageAuditList, decryptSecret, encryptSecret, evaluateLicence, redactSecrets, sanitizeErrorText } from '@nomite/core';
 import type { BotRunner } from './bots';
 import { COMMANDS, EXTENSION_RUNTIME } from './commands';
 import { diagnostics, journalTest } from './diagnostics';
@@ -24,6 +24,8 @@ export interface HealthPayload {
   moduleHealth?: unknown;
   /** Rapport borne des caches memoire P1 (V2-80), sans cle ni valeur ni secret. */
   cacheHealth?: unknown;
+  /** Contrat agrege de pilotage et d'audit (V2-81), borne et masque. */
+  pilotage?: unknown;
   starting?: boolean;
   status?: 'starting' | 'ok' | 'degraded';
   /** Version applicative reelle et repere de deploiement, exposes au panneau. */
@@ -330,7 +332,8 @@ export function startServer(opts: ServerOptions) {
 
     if (path === '/health') {
       const s = await opts.health();
-      const safeBase = s.automations !== undefined ? { ...s, automations: redactSecrets(s.automations) } : s;
+      const withAutomations = s.automations !== undefined ? { ...s, automations: redactSecrets(s.automations) } : s;
+      const safeBase = s.pilotage !== undefined ? { ...withAutomations, pilotage: redactSecrets(s.pilotage) } : withAutomations;
       let connectorsSnapshot: unknown;
       if (opts.connectors) {
         try { connectorsSnapshot = redactSecrets(opts.connectors()); } catch { connectorsSnapshot = { enabledByDefault: false, unavailable: true }; }
@@ -402,6 +405,44 @@ export function startServer(opts: ServerOptions) {
         return send(res, 200, SHELL('n0mit GestionBot -Ext', DASH, 'app.js'), 'text/html; charset=utf-8');
       }
       if (path === '/api/state') return send(res, 200, await state());
+      if (path === '/api/pilotage/audit' && req.method === 'GET') {
+        const rawLimit = Number(url.searchParams.get('limit') ?? '20');
+        const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(50, Math.floor(rawLimit))) : 20;
+        const memory = bots.pilotageAuditSnapshot(limit);
+        let persisted: unknown[] = [];
+        let persistentAvailable = true;
+        try {
+          const rows = await prisma.auditLog.findMany({
+            where: { action: { startsWith: 'client.command.' } },
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+          });
+          persisted = rows.map((row) => {
+            const details = row.details && typeof row.details === 'object' && !Array.isArray(row.details) ? row.details as Record<string, unknown> : {};
+            return {
+              actorId: row.actorId,
+              action: row.action,
+              target: row.target,
+              guildId: details.guildId ?? null,
+              source: details.source ?? 'command',
+              outcome: details.outcome ?? 'succeeded',
+              detail: details.command ?? null,
+              metadata: { botId: details.botId ?? null },
+              at: row.createdAt.toISOString(),
+            };
+          });
+        } catch {
+          persistentAvailable = false;
+        }
+        const entries = buildPilotageAuditList([...memory, ...persisted], limit);
+        return send(res, 200, {
+          ok: true,
+          entries,
+          count: entries.length,
+          persistentAvailable,
+          at: new Date().toISOString(),
+        });
+      }
       if (path === '/api/gdpr/export' && req.method === 'POST') {
         const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
         const scope = parseGdprScope(body);
