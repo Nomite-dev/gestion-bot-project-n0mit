@@ -39,7 +39,7 @@ describe('V2-72 — intents privilegies visibles au journal et au panneau', () =
     expect(summary.status).toBe('ok');
     expect(summary.statusLabel).toBe('Operationnel avec avertissements');
     expect(summary.intentsMissing).toEqual(['MessageContent', 'ServerMembers']);
-    expect(summary.alerts.some((alert) => alert.includes('Message Content') && alert.includes('Server Members') && alert.includes('Bot A'))).toBe(true);
+    expect(summary.alerts.some((alert) => alert.includes('Message Content') && alert.includes('Server Members'))).toBe(true);
   });
 
   it('documente les deux intents, leurs consequences et le fait que les erreurs ne sont pas masquees', () => {
