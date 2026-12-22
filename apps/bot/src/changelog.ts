@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.7';
+export const VERSION = '0.3.8';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.8',
+    date: '2026-12-22',
+    titre: 'Intents privilégiés : alerte claire dans le journal et le panneau',
+    points: [
+      'Synthèse des intents Message Content et Server Members réellement accordés, exposée dans /health et reprise par le résumé partagé avec le panneau et les commandes.',
+      'Le panneau affiche une alerte explicite et le statut Opérationnel avec avertissements quand un intent manque, avec les conséquences et les bots concernés.',
+      'Journal de démarrage : message précis pour chaque intent refusé, échec d’envoi aux propriétaires journalisé sans être masqué, absence de propriétaire joignable signalée.',
+      'Documentation de vérification Discord complétée ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration, tests Vitest dédiés.'
+    ],
+  },
   {
     version: '0.3.7',
     date: '2026-12-22',

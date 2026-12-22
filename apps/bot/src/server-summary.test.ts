@@ -72,3 +72,33 @@ describe('V2-17 — résumé d etat serveur / sante', () => {
     expect(summary.alerts).toContain('aucun serveur connecte');
   });
 });
+
+describe('V2-72 — intents privilegies dans le resume /health partage panneau et commandes', () => {
+  it('remonte une alerte claire et le statut avec avertissements quand un intent manque', () => {
+    const summary = buildServerHealthSummary({
+      ok: true, status: 'ok', guilds: 1, pingMs: 20, modules: [{ id: 'logs', version: '1.3.0', cut: false }],
+      intents: { ok: false, missing: ['ServerMembers'], bots: [{ botId: 'b1', botName: 'Bot A', missing: ['ServerMembers'] }], alerts: ['ignore'] },
+    });
+    expect(summary.statusLabel).toBe('Operationnel avec avertissements');
+    expect(summary.ok).toBe(true);
+    expect(summary.intentsMissing).toEqual(['ServerMembers']);
+    expect(summary.alerts).toEqual(['intents privilegies manquants : Server Members (arrivees et departs, accueil, autorole et anti-raid inactifs)']);
+    const panel = formatServerHealthForPanel(summary);
+    expect(panel.intents).toEqual({ missing: ['ServerMembers'] });
+    expect(healthSummaryFields(summary).find((field) => field.name === 'Alertes')?.value).toContain('Server Members');
+  });
+
+  it('distingue les deux intents et ignore un etat inconnu ou mal forme', () => {
+    const both = buildServerHealthSummary({ ok: true, status: 'ok', guilds: 1, modules: [], intents: { missing: ['MessageContent', 'ServerMembers'] } });
+    expect(both.intentsMissing).toEqual(['MessageContent', 'ServerMembers']);
+    expect(both.alerts[0]).toContain('Message Content (commandes prefixe');
+    expect(both.alerts[0]).toContain('Server Members (arrivees et departs');
+    const malformed = buildServerHealthSummary({ ok: true, status: 'ok', guilds: 1, modules: [], intents: { missing: ['Autre', 42, 'MessageContent', 'MessageContent'] } });
+    expect(malformed.intentsMissing).toEqual(['MessageContent']);
+    const invalid = buildServerHealthSummary({ ok: true, status: 'ok', guilds: 1, modules: [], intents: 'invalide' });
+    expect(invalid.intentsMissing).toEqual([]);
+    expect(invalid.alerts).toEqual([]);
+    const absent = buildServerHealthSummary({ ok: true, status: 'ok', guilds: 1, modules: [] });
+    expect(absent.intentsMissing).toEqual([]);
+  });
+});

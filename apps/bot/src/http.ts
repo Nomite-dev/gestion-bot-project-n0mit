@@ -35,6 +35,8 @@ export interface HealthPayload {
   summary?: ServerHealthSummary;
   /** État des connecteurs externes SDK (V2-53), sans aucun secret. */
   externalConnectors?: unknown;
+  /** Synthese des intents privilegies (V2-72) : manquants par bot, exposee au panneau. */
+  intents?: unknown;
 }
 
 export interface ServerOptions {
