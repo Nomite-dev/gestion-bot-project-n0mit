@@ -257,7 +257,8 @@ const dossiers = {
       s
         .setName('retirer')
         .setDescription('Supprime une sanction du dossier (erreur de modération, pardon...)')
-        .addStringOption((o) => o.setName('identifiant').setDescription("Numéro de cas (#12) ou identifiant à 6 caractères").setRequired(true)),
+        .addStringOption((o) => o.setName('identifiant').setDescription("Numéro de cas (#12) ou identifiant à 6 caractères").setRequired(true)
+          .setAutocomplete(true)),
     )
     .addSubcommand((s) =>
       s
