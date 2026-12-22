@@ -628,7 +628,7 @@ export async function handleAiAdminRequest(deps: AiAdminDeps): Promise<AiAdminRe
       if (!guildExists(botId, guildId)) return { status: 404, body: { error: 'serveur introuvable pour ce bot', code: 'guild_not_found' } };
       if (typeof runtime.aiTriageTicket !== 'function') return { status: 503, body: { error: 'triage IA indisponible', code: 'target_unavailable' } };
       const result = await runtime.aiTriageTicket(botId, guildId, ticketId);
-      return { status: 200, body: { ok: true, ...result } };
+      return { status: 200, body: { ...result } };
     }
     if (method === 'GET' && path === '/api/admin/ai/proposals') {
       const status = query.get('status') as AiProposalStatus | null;
