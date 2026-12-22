@@ -157,7 +157,7 @@ describe('V2-83 - premier lot de commandes historiques', () => {
     db.sanction.findMany.mockResolvedValueOnce(rows);
     db.sanction.count.mockResolvedValueOnce(42);
     const member = { id: 'u2', user: { tag: 'Alice#0001' } };
-    const out: any = await command('avertissements').run(ctx(), { member });
+    const out: any = await command('avertissements').run(ctx(), { member } as never);
     expect(out.title).toContain('Alice#0001');
     expect(out.fields?.[0]).toEqual({ name: 'Total', value: '42', inline: true });
     expect(out.fields).toHaveLength(16);
@@ -165,7 +165,7 @@ describe('V2-83 - premier lot de commandes historiques', () => {
     expect(db.sanction.findMany).toHaveBeenCalledWith({ where: { botId: 'b1', guildId: 'g1', userId: 'u2' }, orderBy: { createdAt: 'desc' }, take: 15 });
     expect(db.sanction.count).toHaveBeenCalledWith({ where: { botId: 'b1', guildId: 'g1', userId: 'u2' } });
     db.sanction.findMany.mockRejectedValueOnce(new Error('db down token=SECRET_SANCTION'));
-    const failed: any = await command('avertissements').run(ctx(), { member });
+    const failed: any = await command('avertissements').run(ctx(), { member } as never);
     expect(failed.title).toBe('Historique indisponible');
     expect(JSON.stringify(failed)).not.toContain('SECRET_SANCTION');
     const missing: any = await command('avertissements').run(ctx(), {});
