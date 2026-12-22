@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.13';
+export const VERSION = '0.3.14';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.14',
+    date: '2026-12-22',
+    titre: 'Référentiel et garde-fous catalogue',
+    points: [
+      'Référentiel des commandes recalé sur les 415 commandes natives, les 12 catégories, les permissions, les statuts et les alias canoniques.',
+      'Garde-fous Vitest dédiés sur les compteurs slash 435 / 223 / 23, la liste figée des 23 commandes ignorées et l’intégrité des alias.',
+      'Contrôle de cohérence du référentiel, de la couverture de l’aide et des limites de 25 sous-commandes par parent.',
+      'Aucune nouvelle commande slash, aucune nouvelle migration et aucune réécriture globale des fichiers sensibles.'
+    ],
+  },
   {
     version: '0.3.13',
     date: '2026-12-22',
