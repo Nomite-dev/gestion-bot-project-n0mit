@@ -44,3 +44,67 @@ export function buildShardPlan(env: ShardEnv = process.env as ShardEnv): ShardPl
 export function shardIdForGuildInPlan(guildId: string, plan: ShardPlan): number {
   return shardIdForGuild(guildId, plan.totalShards);
 }
+
+export type ShardOwnershipReason = 'single' | 'owned' | 'foreign-shard' | 'invalid-guild';
+
+export interface ShardOwnershipDecision {
+  guildId: string;
+  shardId: number | null;
+  owned: boolean;
+  reason: ShardOwnershipReason;
+}
+
+function parseGuildSnowflake(guildId: string): bigint | null {
+  if (typeof guildId !== 'string' || !/^\d+$/.test(guildId)) return null;
+  try { return BigInt(guildId); } catch { return null; }
+}
+
+function normalizedShardCount(plan: ShardPlan): number {
+  return Number.isFinite(plan.totalShards) ? Math.max(1, Math.floor(plan.totalShards)) : 1;
+}
+
+/** Decide si ce processus doit traiter une guild ; ne leve jamais pour une entree invalide. */
+export function shardOwnershipForGuild(guildId: string, plan: ShardPlan): ShardOwnershipDecision {
+  const snowflake = parseGuildSnowflake(guildId);
+  if (snowflake === null) return { guildId, shardId: null, owned: false, reason: 'invalid-guild' };
+  const totalShards = normalizedShardCount(plan);
+  if (plan.mode === 'single' || totalShards === 1) return { guildId, shardId: 0, owned: true, reason: 'single' };
+  const shardId = Number((snowflake >> 22n) % BigInt(totalShards));
+  const allowed = new Set((Array.isArray(plan.shardIds) ? plan.shardIds : [])
+    .filter((id) => Number.isInteger(id) && id >= 0 && id < totalShards));
+  if (allowed.has(shardId)) return { guildId, shardId, owned: true, reason: 'owned' };
+  return { guildId, shardId, owned: false, reason: 'foreign-shard' };
+}
+
+/** Garde-fou d isolation : un gestionnaire d evenement ne doit s executer que pour une guild du shard local. */
+export class ShardIsolationGuard {
+  private readonly plan: ShardPlan;
+
+  constructor(plan: ShardPlan) {
+    this.plan = plan;
+  }
+
+  ownership(guildId: string): ShardOwnershipDecision {
+    return shardOwnershipForGuild(guildId, this.plan);
+  }
+
+  shouldHandleGuild(guildId: string): boolean {
+    return this.ownership(guildId).owned;
+  }
+
+  runIfOwned(guildId: string, handler: () => void): boolean {
+    if (!this.shouldHandleGuild(guildId)) return false;
+    handler();
+    return true;
+  }
+
+  filterOwnedGuilds(guildIds: Iterable<string>): string[] {
+    const owned: string[] = [];
+    for (const guildId of guildIds) if (this.shouldHandleGuild(guildId)) owned.push(guildId);
+    return owned;
+  }
+}
+
+export function createShardIsolationGuard(env: ShardEnv = process.env as ShardEnv): ShardIsolationGuard {
+  return new ShardIsolationGuard(buildShardPlan(env));
+}
