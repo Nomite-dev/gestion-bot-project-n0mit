@@ -41,6 +41,7 @@ import { routePrefixMessage } from './prefix-router';
 import { BlacklistBotGuard, loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
 import { BanOperationError, executeGuildBan, executeGuildUnban, listGuildBansForPanel, type BanGuildRef, type GuildBanListing, type GuildBanMutation } from './multi-guild-bans';
 import { GuildAdminError, GUILD_CHANNEL_LIST_MAX, GUILD_ROLE_LIST_MAX, executeChannelUpdate, executeRoleCreate, executeRoleUpdate, listGuildChannelsForPanel, listGuildRolesForPanel, type GuildAdminGuildRef, type GuildAdminMutation, type GuildChannelListing, type GuildRoleListing } from './guild-admin';
+import type { ServerDiscordFacts } from './server-handover';
 import { AI_MENTION_MEMORY, AI_OPEN_TRIAGES, AI_PROPOSALS, AI_PROVIDERS, AI_USAGE_BUDGET, AiRequestLimiter, FALLBACK_MENTION_TEXT, buildMentionMessages, callAiProvider, isAiActive, loadStoredAiConfig, revealAiKey, triageTicketWithAi, type AiExecutionOutcome, type AiGuildRef, type AiPrismaLike, type AiProposedAction, type AiTriageResult } from './ai-assistant';
 import {
   buildLicenceBlockPanel,
@@ -794,6 +795,48 @@ export class BotRunner {
     const out: GuildAdminGuildRef[] = [];
     for (const arr of byGuild.values()) out.push(arr.find((x) => x.canManageChannels && x.canManageRoles) ?? arr.find((x) => x.canManageChannels || x.canManageRoles) ?? arr[0]!);
     return out.sort((a, b) => a.guildName.localeCompare(b.guildName) || a.guildId.localeCompare(b.guildId));
+  }
+
+  /** V2-97 - faits Discord bornes pour le rapport de passation, sans secret. */
+  serverFactsOf(botId: string, guildId: string): ServerDiscordFacts {
+    const { bot, guild } = this.guildForAdmin(botId, guildId);
+    const me = guild.members.me;
+    if (!me) throw new GuildAdminError('bot_offline', 'Membre du bot introuvable sur ce serveur', 409);
+    let permissions: string[] = [];
+    let administrator = false;
+    try {
+      permissions = typeof me.permissions?.toArray === 'function' ? me.permissions.toArray() : [];
+      administrator = Boolean(me.permissions?.has?.(PermissionFlagsBits.Administrator));
+    } catch { permissions = []; administrator = false; }
+    const highest = me.roles?.highest;
+    const roles: ServerDiscordFacts['roles'] = [];
+    try {
+      for (const r of guild.roles.cache.values()) {
+        roles.push({ id: String(r.id), name: String(r.name ?? 'role'), position: Number(r.position ?? 0) || 0, managed: r.managed === true, everyone: r.id === guild.id });
+      }
+    } catch { /* cache indisponible : liste vide */ }
+    const channels: ServerDiscordFacts['channels'] = [];
+    try {
+      for (const c of guild.channels.cache.values()) {
+        const type = Number(c.type ?? 0);
+        if (type !== 0 && type !== 4 && type !== 5) continue;
+        channels.push({ id: String(c.id), name: String(c.name ?? 'salon'), type, parentId: c.parentId ? String(c.parentId) : null });
+      }
+    } catch { /* cache indisponible : liste vide */ }
+    return {
+      botId,
+      botName: String(bot.name ?? botId),
+      guildId: String(guild.id),
+      guildName: String(guild.name ?? guildId),
+      memberCount: Number(guild.memberCount ?? 0) || 0,
+      permissions,
+      administrator,
+      highestRolePosition: Number(highest?.position ?? 0) || 0,
+      highestRoleName: String(highest?.name ?? ''),
+      highestRoleId: highest?.id ? String(highest.id) : undefined,
+      roles,
+      channels,
+    };
   }
 
   private guildForAdmin(botId: string, guildId: string) {
