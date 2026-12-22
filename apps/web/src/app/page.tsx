@@ -255,6 +255,8 @@ export default function HomePage() {
     button.secondary { background: #172346; border-color: #2b3b68; }
     button:disabled { opacity: .5; cursor: not-allowed; }
     .nm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .nm-doclink { display: inline-block; border: 1px solid #3d68e0; background: #2447a8; color: #fff; border-radius: 9px; padding: 9px 12px; font-weight: 700; text-decoration: none; }
+    .nm-doclink.secondary { background: #172346; border-color: #2b3b68; }
     .nm-pager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; color: #9fb0d8; }
     .nm-detail { position: sticky; top: 14px; }
     .nm-detail h3 { margin: 0 0 6px; font-size: 20px; overflow-wrap: anywhere; }
@@ -602,6 +604,15 @@ export default function HomePage() {
             </div>
           </>
         )}
+      </section>
+
+      <section className="nm-section" aria-label="Documentation Blacklist n0mit API">
+        <h2>Blacklist n0mit API · documentation</h2>
+        <p className="nm-note">Extension proposée et fortement recommandée à l’arrivée sur un serveur, activée par défaut dans le catalogue. Documentation complète administrateurs et partenaires : règles de signalement avec preuves images, sécurité HMAC et nonce, interdiction d’ajout direct par API, validation réservée au panneau admin et RGPD. Aucun secret n’est affiché. Désactivation explicite dans la section Extensions par serveur ci-dessus.</p>
+        <div className="nm-actions">
+          <a className="nm-doclink" href="/blacklist-doc" target="_blank" rel="noopener noreferrer">Ouvrir la documentation</a>
+          <a className="nm-doclink secondary" href="/blacklist-doc/print" target="_blank" rel="noopener noreferrer">Version imprimable / PDF</a>
+        </div>
       </section>
 
       <section className="nm-section" aria-label="Administration protégée">

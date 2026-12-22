@@ -1,6 +1,7 @@
 import { EmbedBuilder, type Guild } from 'discord.js';
 import { prisma } from '@nomite/database';
 import { buildShardPartitionKey, buildShardPlan } from './sharding';
+import { blacklistExtensionOnboardingField } from '@nomite/core';
 
 /**
  * Onboarding d un serveur qui vient d ajouter le bot.
@@ -52,7 +53,11 @@ export async function loadPending(botId: string): Promise<string[]> {
   return rows.map((r) => r.guildId);
 }
 
-export function setupEmbed(botName: string, guildName: string, publicUrl: string) {
+export interface SetupEmbedOptions {
+  blacklistApiConfigured?: boolean;
+}
+
+export function setupEmbed(botName: string, guildName: string, publicUrl: string, options: SetupEmbedOptions = {}) {
   return new EmbedBuilder()
     .setColor(0x2f62f0)
     .setTitle('👋 ' + botName + ' rejoint ' + guildName)
@@ -64,6 +69,9 @@ export function setupEmbed(botName: string, guildName: string, publicUrl: string
       { name: '1. Préfixe (obligatoire)', value: 'Tape \u0060!prefixe .\u0060 ou \u0060/prefixe\u0060 pour choisir ton préfixe.', inline: false },
       { name: '2. Salons (recommandé)', value: 'Salon d\'accueil et salon de journal depuis le panneau, onglet Serveurs.', inline: false },
       { name: '3. Licence', value: 'Déjà attribuée et active, tu peux la retrouver avec \u0060!licence\u0060.', inline: false },
+      blacklistExtensionOnboardingField(publicUrl, {
+        apiConfigured: options.blacklistApiConfigured ?? Boolean(process.env.BLACKLIST_API_KEY && process.env.BLACKLIST_API_HMAC_SECRET),
+      }),
     )
     .setFooter({ text: 'Le bot reste en veille tant que le préfixe n\'est pas défini · ' + publicUrl });
 }

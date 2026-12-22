@@ -136,7 +136,7 @@ describe('V2-46 — registre typé d’extensions, quota et aide filtrée', () =
     expect(invalid).toMatchObject({ status: 'invalid', installed: false, installable: false, hasRealHandler: false });
     expect(invalid?.error).toContain('vhp_••••••••');
     expect(invalid?.error).not.toContain('secret123');
-    expect(registry.statusCounts()).toMatchObject({ installed_default: 3, coming_soon: 3, invalid: 1 });
+    expect(registry.statusCounts()).toMatchObject({ installed_default: 4, coming_soon: 3, invalid: 1 });
     expect(canInstallExtension('free', registry.list(), 'casse')).toMatchObject({ allowed: false, code: 'invalid' });
   });
 
