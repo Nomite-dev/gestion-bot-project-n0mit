@@ -19,7 +19,8 @@ import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitin
 import { VERSION } from './changelog';
 import { planSlashSync } from './slash-sync';
 import { flattenSlashOptions, resolveGroupedSlashCommand } from './slash-groups';
-import { CONTEXT_MENU_JSON, buildMessageContextMenuReply, buildUserContextMenuReply, type ContextMemberLike, type ContextMessageLike } from './context-menus';
+import { CONTEXT_MENU_JSON } from './context-menus';
+import { handleContextMenuInteraction } from './context-menu-runtime';
 import { isBotDisabledForInvalidToken, isInvalidDiscordTokenError } from './boot-errors';
 import { InvalidTokenGuard } from './token-guard';
 import { planRoleToggle, roleMenuRoles } from './role-menu';
@@ -1909,15 +1910,8 @@ export class BotRunner {
         return;
       }
       if (i.isUserContextMenuCommand() || i.isMessageContextMenuCommand()) {
-        if (!i.guild) {
-          await i.reply({ content: 'Menus contextuels disponibles uniquement sur un serveur.', ephemeral: true }).catch(() => {});
-          return;
-        }
-        const result = i.isUserContextMenuCommand()
-          ? buildUserContextMenuReply(i.commandName, (i.targetMember ?? i.targetUser) as unknown as ContextMemberLike)
-          : buildMessageContextMenuReply(i.commandName, i.targetMessage as unknown as ContextMessageLike);
-        if (!result) return;
-        await i.reply({ embeds: [commandCardPayload(result.spec, 'Utilite').embeds[0]!], ephemeral: result.ephemeral }).catch(() => {});
+        const botOwnerId = await botOwner(bot.id);
+        await handleContextMenuInteraction(i, { botId: bot.id, guildOwnerId: i.guild?.ownerId ?? null, botOwnerId }).catch(() => {});
         return;
       }
       if (!i.isChatInputCommand() || !i.guild) return;

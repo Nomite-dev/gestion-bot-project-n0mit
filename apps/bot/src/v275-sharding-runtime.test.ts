@@ -49,9 +49,9 @@ function fakeClient(overrides: Partial<PartnersClientLike> = {}): PartnersClient
 }
 
 describe('V2-75 — sharding : branchements P0 et garde-fous d etat', () => {
-  it('publie la version 0.3.11, la documentation et les branchements cibles', () => {
-    expect(VERSION).toBe('0.3.11');
-    expect(CHANGELOG[0]?.version).toBe('0.3.11');
+  it('publie la version 0.3.11 dans l historique, la documentation et les branchements cibles', () => {
+    expect(CHANGELOG.some((note) => note.version === '0.3.11')).toBe(true);
+    expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(read('apps/bot/src/changelog.ts')).toContain("version: '0.3.11'");
     const note = read('docs/v2-75-sharding-branchements.md');
     expect(note).toContain('V2-75');

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CONTEXT_MENUS, CONTEXT_MENU_JSON, buildMessageContextMenuReply, buildUserContextMenuReply, contextMenuDefinition } from './context-menus';
 
 describe('socle menus contextuels V2-58', () => {
-  it('declare deux menus membre et deux menus message valides', () => {
-    expect(CONTEXT_MENUS.filter((menu) => menu.type === 2)).toHaveLength(2);
-    expect(CONTEXT_MENUS.filter((menu) => menu.type === 3)).toHaveLength(2);
+  it('declare quatre menus membre et quatre menus message valides', () => {
+    expect(CONTEXT_MENUS.filter((menu) => menu.type === 2)).toHaveLength(4);
+    expect(CONTEXT_MENUS.filter((menu) => menu.type === 3)).toHaveLength(4);
     expect(new Set(CONTEXT_MENUS.map((menu) => menu.name)).size).toBe(CONTEXT_MENUS.length);
     for (const menu of CONTEXT_MENUS) {
       expect(menu.name.length).toBeLessThanOrEqual(32);

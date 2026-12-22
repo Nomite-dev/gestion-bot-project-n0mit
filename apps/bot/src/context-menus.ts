@@ -1,19 +1,30 @@
 import type { EmbedSpec } from './commands';
 
 export type ContextMenuType = 2 | 3;
+export type ContextMenuActionKey = 'dossier' | 'avertir' | 'signaler' | 'supprimer-avertir';
 
 export interface ContextMenuDefinition {
   name: string;
   type: ContextMenuType;
   description: string;
+  /** Action executee apres les controles de permission et de hierarchie. Absent pour les menus de lecture. */
+  action?: ContextMenuActionKey;
 }
 
-/** Premier lot V2-58 : deux menus membre et deux menus message. */
+/**
+ * Socle V2-58 : quatre menus de lecture. Lot V2-76 : quatre actions moderees.
+ * Discord autorise 5 menus membre et 5 menus message par application ; ces menus
+ * restent hors du plan de comptage des commandes slash.
+ */
 export const CONTEXT_MENUS: readonly ContextMenuDefinition[] = [
   { name: 'Fiche membre', type: 2, description: 'Affiche une fiche courte du membre cible.' },
   { name: 'Roles du membre', type: 2, description: 'Liste les roles du membre cible.' },
+  { name: 'Dossier membre', type: 2, description: 'Affiche le dossier de sanctions du membre cible.', action: 'dossier' },
+  { name: 'Avertir', type: 2, description: 'Avertit le membre cible et enregistre la sanction.', action: 'avertir' },
   { name: 'Infos message', type: 3, description: 'Affiche les metadonnees du message cible.' },
   { name: 'Citer le message', type: 3, description: 'Renvoie le message cible en citation.' },
+  { name: 'Signaler le message', type: 3, description: 'Signale le message cible au staff du serveur.', action: 'signaler' },
+  { name: 'Supprimer et avertir', type: 3, description: 'Supprime le message cible et avertit son auteur.', action: 'supprimer-avertir' },
 ];
 
 /** Payloads Discord minimaux : un menu contextuel n'a ni description ni options. */
