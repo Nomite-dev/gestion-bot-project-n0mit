@@ -18,6 +18,8 @@ Piloter les bannissements sur tous les serveurs ou un bot Nomite est connecte, d
 ## Panneau admin
 La vue **Bannissements** est ajoutee dans le SPA embarque via `MULTI_BAN_PANEL_JS` : filtres, pagination, formulaires bannir/debannir, confirmation explicite, dry-run, resultat par serveur et journal d'audit recent. Les onglets existants, dont Blacklist, restent inchanges.
 
+Bilan migrations et commandes : 435 / 223 / 23 et 25 inchangees.
+
 ## Tests
 Tests Vitest dedies dans `v289-multi-guild-bans.test.ts` :
 - marqueurs de la vue et absence de secret ;

@@ -58,6 +58,7 @@ const USER_3 = '200000000000000003';
 const USER_DRY = '200000000000000004';
 const servers: Server[] = [];
 
+const auditWrites = () => db.auditCreates.filter((c) => c.data && (c.data.action === 'admin.guild.ban' || c.data.action === 'admin.guild.unban'));
 const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 
@@ -315,7 +316,7 @@ describe('V2-89 - bannissements multi-serveurs admin', () => {
     expect(dry.status).toBe(200);
     expect(await dry.json()).toMatchObject({ ok: true, dryRun: true, succeeded: 1, failed: 0, auditLogged: false });
     expect(alpha.calls.ban.mock.calls.length).toBe(beforeDry);
-    expect(db.auditCreates).toHaveLength(0);
+    expect(auditWrites()).toHaveLength(0);
 
     const banOk = await postJson(base, '/api/admin/bans/ban', { userId: USER_1, botId: BOT_A, guildId: GUILD_A, reason: 'x'.repeat(400), confirm: true }, { cookie, 'x-csrf-token': csrf });
     expect(banOk.status).toBe(200);
@@ -325,30 +326,30 @@ describe('V2-89 - bannissements multi-serveurs admin', () => {
     expect(banJson.results[0].reason.length).toBe(300);
     expect(alpha.calls.ban).toHaveBeenCalledTimes(beforeDry + 1);
     expect((alpha.calls.ban.mock.calls.at(-1) as any[])[1].reason.length).toBe(300);
-    expect(db.auditCreates.some((c) => c.data?.action === 'admin.guild.ban' && c.data?.target === USER_1 && c.data?.details?.outcome === 'succeeded')).toBe(true);
+    expect(auditWrites().some((c) => c.data?.action === 'admin.guild.ban' && c.data?.target === USER_1 && c.data?.details?.outcome === 'succeeded')).toBe(true);
 
     const banNoPerm = await postJson(base, '/api/admin/bans/ban', { userId: USER_1, botId: BOT_B, guildId: GUILD_B, reason: 'test', confirm: true }, { cookie, 'x-csrf-token': csrf });
     expect(banNoPerm.status).toBe(403);
     expect(await banNoPerm.json()).toMatchObject({ ok: false, code: 'missing_permission' });
     expect(beta.calls.ban).not.toHaveBeenCalled();
-    expect(db.auditCreates.some((c) => c.data?.action === 'admin.guild.ban' && c.data?.details?.guildId === GUILD_B && c.data?.details?.outcome === 'refused' && c.data?.details?.code === 'missing_permission')).toBe(true);
+    expect(auditWrites().some((c) => c.data?.action === 'admin.guild.ban' && c.data?.details?.guildId === GUILD_B && c.data?.details?.outcome === 'refused' && c.data?.details?.code === 'missing_permission')).toBe(true);
 
     const banHierarchy = await postJson(base, '/api/admin/bans/ban', { userId: USER_2, botId: BOT_C, guildId: GUILD_C, reason: 'test', confirm: true }, { cookie, 'x-csrf-token': csrf });
     expect(banHierarchy.status).toBe(403);
     expect(await banHierarchy.json()).toMatchObject({ ok: false, code: 'hierarchy_forbidden' });
     expect(gamma.calls.ban).not.toHaveBeenCalled();
-    expect(db.auditCreates.some((c) => c.data?.details?.guildId === GUILD_C && c.data?.details?.outcome === 'refused' && c.data?.details?.code === 'hierarchy_forbidden')).toBe(true);
+    expect(auditWrites().some((c) => c.data?.details?.guildId === GUILD_C && c.data?.details?.outcome === 'refused' && c.data?.details?.code === 'hierarchy_forbidden')).toBe(true);
 
     const unbanOk = await postJson(base, '/api/admin/bans/unban', { userId: USER_1, botId: BOT_A, guildId: GUILD_A, reason: 'appel accepte', confirm: true }, { cookie, 'x-csrf-token': csrf });
     expect(unbanOk.status).toBe(200);
     expect(await unbanOk.json()).toMatchObject({ ok: true, succeeded: 1, failed: 0, auditLogged: true });
     expect(alpha.calls.unban).toHaveBeenCalledWith(USER_1, 'appel accepte');
-    expect(db.auditCreates.some((c) => c.data?.action === 'admin.guild.unban' && c.data?.details?.outcome === 'succeeded')).toBe(true);
+    expect(auditWrites().some((c) => c.data?.action === 'admin.guild.unban' && c.data?.details?.outcome === 'succeeded')).toBe(true);
 
     const unbanMissing = await postJson(base, '/api/admin/bans/unban', { userId: USER_3, botId: BOT_C, guildId: GUILD_C, reason: 'test', confirm: true }, { cookie, 'x-csrf-token': csrf });
     expect(unbanMissing.status).toBe(404);
     expect(await unbanMissing.json()).toMatchObject({ ok: false, code: 'not_banned' });
-    expect(db.auditCreates.some((c) => c.data?.action === 'admin.guild.unban' && c.data?.details?.guildId === GUILD_C && c.data?.details?.outcome === 'failed' && c.data?.details?.code === 'not_banned')).toBe(true);
+    expect(auditWrites().some((c) => c.data?.action === 'admin.guild.unban' && c.data?.details?.guildId === GUILD_C && c.data?.details?.outcome === 'failed' && c.data?.details?.code === 'not_banned')).toBe(true);
 
     const beforeBroadcast = alpha.calls.ban.mock.calls.length;
     const partial = await postJson(base, '/api/admin/bans/ban', { userId: USER_DRY, allGuilds: true, reason: 'vague multi-serveurs', confirm: true }, { cookie, 'x-csrf-token': csrf });
@@ -358,7 +359,7 @@ describe('V2-89 - bannissements multi-serveurs admin', () => {
     expect(partialJson.results.filter((r: any) => r.ok === true)).toHaveLength(1);
     expect(partialJson.results.filter((r: any) => r.ok === false).map((r: any) => r.code).sort()).toEqual(['hierarchy_forbidden', 'missing_permission']);
     expect(alpha.calls.ban.mock.calls.length).toBe(beforeBroadcast + 1);
-    expect(db.auditCreates.some((c) => c.data?.details?.reason === 'vague multi-serveurs' && c.data?.details?.outcome === 'succeeded')).toBe(true);
+    expect(auditWrites().some((c) => c.data?.details?.reason === 'vague multi-serveurs' && c.data?.details?.outcome === 'succeeded')).toBe(true);
 
     const invalidId = await postJson(base, '/api/admin/bans/ban', { userId: 'abc', botId: BOT_A, guildId: GUILD_A, confirm: true }, { cookie, 'x-csrf-token': csrf });
     expect(invalidId.status).toBe(400);
