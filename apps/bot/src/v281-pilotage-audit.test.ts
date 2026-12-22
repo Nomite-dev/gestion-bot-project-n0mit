@@ -217,8 +217,9 @@ describe('V2-81 - contrat de pilotage unifie et auditabilite', () => {
   });
 
   it('publie 0.3.17, documente la livraison et garde les compteurs et migrations', () => {
-    expect(VERSION).toBe('0.3.17');
-    expect(CHANGELOG[0]?.version).toBe('0.3.17');
+    expect(VERSION).toBe(CHANGELOG[0]?.version);
+    expect(CHANGELOG.some((entry) => entry.version === '0.3.17')).toBe(true);
+    expect(read('apps/bot/src/changelog.ts')).toContain("version: '0.3.17'");
     expect(CHANGELOG.some((entry) => entry.version === '0.3.16')).toBe(true);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.15')).toBe(true);
     const note = read('docs/v2-81-pilotage-audit.md');

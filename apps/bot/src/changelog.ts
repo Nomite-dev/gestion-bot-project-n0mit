@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.17';
+export const VERSION = '0.3.18';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.18',
+    date: '2026-12-22',
+    titre: 'Qualite reelle des commandes de moderation et tickets',
+    points: [
+      'Retours Discord bornes et exploitables : permissions, hierarchie, cible introuvable, limite de debit et repli generique sans message brut.',
+      'Moderation (bannir, renvoyer, debannir, exclusion-temp, fin-exclusion) : echec honnete, aucune sanction enregistree si l action Discord echoue.',
+      'Tickets (ticket-ajouter, ticket-retirer, ticket-renommer) : validation de cible, nom assaini, confirmation reelle et erreur claire.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.17',
     date: '2026-12-22',
