@@ -1,3 +1,5 @@
+import { redactSecrets } from './observability';
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 const order: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 
@@ -12,7 +14,8 @@ export interface Logger {
 export function createLogger(level: LogLevel = 'info', scope = 'bot'): Logger {
   const log = (lvl: LogLevel, msg: string, meta?: Record<string, unknown>) => {
     if (order[lvl] < order[level]) return;
-    const line = JSON.stringify({ t: new Date().toISOString(), level: lvl, scope, msg, ...meta });
+    const safeMeta = meta ? redactSecrets(meta) : {};
+    const line = JSON.stringify({ ...safeMeta, t: new Date().toISOString(), level: lvl, scope, msg: redactSecrets(msg) });
     (lvl === 'error' ? console.error : console.log)(line);
   };
   return {

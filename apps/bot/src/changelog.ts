@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.8';
+export const VERSION = '0.3.9';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.9',
+    date: '2026-12-22',
+    titre: 'Sécurité continue : rotation idempotente, journaux et permissions durcis',
+    points: [
+      'Ré-chiffrement idempotent BOT_ENCRYPTION_KEY via reencryptSecret et procédure de rotation complétée sans exposition des secrets.',
+      'Journal d’audit et logger structuré : masquage des clés sensibles et assainissement des chaînes (Bearer, URL avec identifiants, jetons préfixés).',
+      'Limiteur POST borné en mémoire, cookie CSRF encodé et validé, permissions d’invitation sans Administrateur, MentionEveryone ni ManageWebhooks.',
+      'Tests Vitest dédiés ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration.'
+    ],
+  },
   {
     version: '0.3.8',
     date: '2026-12-22',

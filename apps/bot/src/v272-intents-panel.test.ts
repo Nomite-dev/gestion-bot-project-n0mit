@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { VERSION } from './changelog';
+import { CHANGELOG, VERSION } from './changelog';
 import { summarizePrivilegedIntents } from './intent-notices';
 import { buildServerHealthSummary } from './server-summary';
 
@@ -51,8 +51,9 @@ describe('V2-72 — intents privilegies visibles au journal et au panneau', () =
     expect(doc).toContain('Alerte intents aux proprietaires non envoyee');
   });
 
-  it('publie une version 0.3.8 documentee en tete du changelog', () => {
-    expect(VERSION).toBe('0.3.8');
+  it('conserve la version 0.3.8 documentee dans le changelog', () => {
+    expect(CHANGELOG.some((note) => note.version === '0.3.8')).toBe(true);
+    expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(read('apps/bot/src/changelog.ts')).toContain("version: '0.3.8'");
     expect(read('docs/v2-72-intents-panel.md')).toContain('V2-72');
   });

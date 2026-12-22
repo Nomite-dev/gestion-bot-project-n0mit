@@ -51,6 +51,19 @@ describe('securite HTTP panneau V2-55', () => {
     expect(csrfTokenValid('abc123', ['abc123'])).toBe(false);
     expect(buildCsrfCookie('tok', 60, true)).toBe('nt_csrf=tok; Path=/; SameSite=Strict; Max-Age=60; Secure');
     expect(buildCsrfCookie('tok', 0, false)).not.toContain('Secure');
+    expect(buildCsrfCookie('a;b', -5, true)).toBe('nt_csrf=a%3Bb; Path=/; SameSite=Strict; Max-Age=0; Secure');
+    expect(buildCsrfCookie('tok', Number.NaN, false)).toContain('Max-Age=0');
+  });
+
+  it('borne la memoire du limiteur POST et evince le plus ancien bucket', () => {
+    const limiter = new PanelPostRateLimiter({ limit: 1, windowMs: 1000 }, 2);
+    expect(limiter.check('1.1.1.1', 0).allowed).toBe(true);
+    expect(limiter.check('2.2.2.2', 0).allowed).toBe(true);
+    expect(limiter.check('3.3.3.3', 0).allowed).toBe(true);
+    expect(limiter.size).toBe(2);
+    expect(limiter.check('3.3.3.3', 10).allowed).toBe(false);
+    expect(limiter.check('2.2.2.2', 10).allowed).toBe(false);
+    expect(limiter.check('1.1.1.1', 10).allowed).toBe(true);
   });
 
   it('limite les POST par IP avec Retry-After', () => {
