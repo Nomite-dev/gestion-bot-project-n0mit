@@ -18,6 +18,7 @@ export const CHANGELOG: ReleaseNote[] = [
       'Repli silencieux pour les mentions et le triage automatique, repli explicite pour le triage manuel, sans bloquer le bot ni l ouverture des tickets.',
       'Compteur d usage et etat de coupure exposes dans /api/admin/ai et dans la vue #ia, sans cle API ni contenu sensible.',
       'Triage prive et journal detaille des executions (EXECUTED / DENIED / FAILED) conserves, sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).',
+      'V2-96 : compteurs journaliers IA persistes dans la table module_settings existante, restauration apres redemarrage Render, repli memoire silencieux, seuils 80 % et 100 % visibles dans /api/admin/ai et la vue #ia, sans migration ni secret.',
     ],
   },
   {
