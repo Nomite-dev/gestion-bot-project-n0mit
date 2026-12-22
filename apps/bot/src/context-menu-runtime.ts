@@ -145,7 +145,7 @@ export function createPrismaContextMenuStore(input: {
         const channel = channelId ? input.guild?.channels?.cache?.get?.(channelId) : null;
         if (channel && typeof channel.send === 'function' && (typeof channel.isTextBased !== 'function' || channel.isTextBased())) {
           const sentMessage = await channel.send({
-            content: 'Signalement de message par <@' + args.actorId + '> : message ' + args.messageId + (args.authorId ? ' de <@' + args.authorId + '>' : '') + (args.channelId ? ' dans <#' + args.channelId + '>' : '') + (args.url ? ' (' + args.url + ')' : '') + '.',
+            content: 'Signalement de message par <@' + args.actorId + '> : message ' + args.messageId + (args.messageAuthorId ? ' de <@' + args.messageAuthorId + '>' : '') + (args.channelId ? ' dans <#' + args.channelId + '>' : '') + (args.url ? ' (' + args.url + ')' : '') + '.',
             allowedMentions: { parse: [] },
           }).catch(() => null);
           sent = Boolean(sentMessage);
