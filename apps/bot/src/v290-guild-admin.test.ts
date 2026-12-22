@@ -492,7 +492,7 @@ describe('V2-90 - salons et roles dans le panneau admin', () => {
   });
 
   it('conserve slash 435/223/23, 25 migrations et publie 0.3.26', async () => {
-    expect(VERSION).toBe('0.3.28');
+    expect(VERSION).toBe('0.3.29');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.25')).toBe(true);
     expect(CHANGELOG.find((entry) => entry.version === '0.3.26')?.points.join(' ')).toContain('21600');

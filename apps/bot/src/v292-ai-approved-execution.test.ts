@@ -187,11 +187,11 @@ describe('V2-92 execution IA bornee et memoire courte', () => {
     expect(bots).toContain('missing_target_permission');
   });
 
-  it('conserve slash 435/223/23, 25 migrations et publie 0.3.28', () => {
-    expect(VERSION).toBe('0.3.28');
+  it('conserve slash 435/223/23, 25 migrations et publie 0.3.29', () => {
+    expect(VERSION).toBe('0.3.29');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG.find((entry) => entry.version === '0.3.27')?.points.join(' ')).toContain('BYOK');
-    expect(CHANGELOG[0]?.points.join(' ')).toContain('Execution');
+    expect(CHANGELOG.find((entry) => entry.version === '0.3.28')?.points.join(' ')).toContain('Execution');
     const note = read('docs/v2-92-execution-ia-memoire.md');
     expect(note).toContain('V2-92');
     expect(note).toContain('435 / 223 / 23');

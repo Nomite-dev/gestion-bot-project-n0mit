@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.28';
+export const VERSION = '0.3.29';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.29',
+    date: '2026-12-22',
+    titre: 'Triage IA prive a l ouverture des tickets et journal detaille des executions IA',
+    points: [
+      'Triage IA prive pour le staff genere a l ouverture d un ticket, strictement opt-in par serveur et desactive sans cle API ou si l option est desactivee.',
+      'Contexte borne (historique limite, doublons signales, messages tronques) avec filtrage anti-injection basique, masquage des secrets et repli silencieux en cas d erreur ou de timeout.',
+      'Journal d audit detaille des propositions approuvees avec resultats EXECUTED, DENIED et FAILED, motif borne sans cle ni contenu sensible, et aucune fausse reussite.',
+      'Vue Assistant IA enrichie : option de triage a l ouverture, triages prives recents et audit des executions, sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).',
+    ],
+  },
   {
     version: '0.3.28',
     date: '2026-12-22',
