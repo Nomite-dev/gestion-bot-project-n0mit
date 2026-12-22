@@ -212,7 +212,7 @@ describe('V2-88 - Help synchronise et vue Admin Blacklist', () => {
     expect(dryApprove.status).toBe(200);
     const dryJson = await dryApprove.json() as { dryRun: boolean; wouldCreateEntry: boolean };
     expect(dryJson).toMatchObject({ dryRun: true, wouldCreateEntry: true });
-    let state = mem.snapshot() as { reports: Array<{ id: string; status: string }>; entries: unknown[] };
+    let state: any = mem.snapshot();
     expect(state.reports[0]?.status).toBe('PENDING');
     expect(state.entries).toHaveLength(0);
 
