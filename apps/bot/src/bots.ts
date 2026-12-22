@@ -41,7 +41,7 @@ import { routePrefixMessage } from './prefix-router';
 import { BlacklistBotGuard, loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
 import { BanOperationError, executeGuildBan, executeGuildUnban, listGuildBansForPanel, type BanGuildRef, type GuildBanListing, type GuildBanMutation } from './multi-guild-bans';
 import { GuildAdminError, GUILD_CHANNEL_LIST_MAX, GUILD_ROLE_LIST_MAX, executeChannelUpdate, executeRoleCreate, executeRoleUpdate, listGuildChannelsForPanel, listGuildRolesForPanel, type GuildAdminGuildRef, type GuildAdminMutation, type GuildChannelListing, type GuildRoleListing } from './guild-admin';
-import { AI_MENTION_MEMORY, AI_OPEN_TRIAGES, AI_PROPOSALS, AI_PROVIDERS, AiRequestLimiter, FALLBACK_MENTION_TEXT, buildMentionMessages, callAiProvider, isAiActive, loadStoredAiConfig, revealAiKey, triageTicketWithAi, type AiExecutionOutcome, type AiGuildRef, type AiPrismaLike, type AiProposedAction, type AiTriageResult } from './ai-assistant';
+import { AI_MENTION_MEMORY, AI_OPEN_TRIAGES, AI_PROPOSALS, AI_PROVIDERS, AI_USAGE_BUDGET, AiRequestLimiter, FALLBACK_MENTION_TEXT, buildMentionMessages, callAiProvider, isAiActive, loadStoredAiConfig, revealAiKey, triageTicketWithAi, type AiExecutionOutcome, type AiGuildRef, type AiPrismaLike, type AiProposedAction, type AiTriageResult } from './ai-assistant';
 import {
   buildLicenceBlockPanel,
   buildLicenceNoticePanel,
@@ -854,7 +854,7 @@ export class BotRunner {
     if (!question) return;
     const memoryKey = AI_MENTION_MEMORY.key(bot.id, msg.guild.id, msg.channelId);
     const history = AI_MENTION_MEMORY.history(memoryKey);
-    const res = await callAiProvider({ config, apiKey: key, messages: buildMentionMessages(config, { guildName: msg.guild.name, channelName: (msg.channel as any).name ?? 'salon', authorName: msg.author.username, question }, history) }).catch(() => null);
+    const res = await callAiProvider({ config, apiKey: key, messages: buildMentionMessages(config, { guildName: msg.guild.name, channelName: (msg.channel as any).name ?? 'salon', authorName: msg.author.username, question }, history), usage: { botId: bot.id, guildId: msg.guild.id } }).catch(() => null);
     if (res && res.ok) {
       const text = res.text.replace(/@(everyone|here)/gi, '[$1]').slice(0, 1200).trim();
       if (text) {
@@ -864,6 +864,7 @@ export class BotRunner {
       }
       return;
     }
+    if (res && !res.ok && res.code === 'quota_exceeded') return;
     await msg.reply({ content: FALLBACK_MENTION_TEXT, allowedMentions: { parse: [] } }).catch(() => {});
   }
 
@@ -890,7 +891,7 @@ export class BotRunner {
     if (!isAiActive(config) || !key) {
       return { ok: false, ticketId, subject: ticket.subject, channelId: ticket.channelId, messageCount: messages.length, triage: { summary: 'IA non configuree.', category: 'autre', priority: 'normale', needsStaff: true, suggestedReply: null, proposedAction: null }, error: { code: 'not_configured', message: 'IA non configuree' } };
     }
-    const res = await triageTicketWithAi({ config, apiKey: key, ticket: { id: ticket.id, subject: ticket.subject ?? '', status: ticket.status ?? 'open', messages } });
+    const res = await triageTicketWithAi({ config, apiKey: key, ticket: { id: ticket.id, subject: ticket.subject ?? '', status: ticket.status ?? 'open', messages }, usage: { botId, guildId } });
     let proposalId: string | null = null;
     if (res.triage.proposedAction) {
       const proposed = AI_PROPOSALS.propose({ botId, guildId, ticketId: ticket.id, action: res.triage.proposedAction, actor: { userId: 'staff-panel', canManageChannels: true } });
@@ -932,7 +933,7 @@ export class BotRunner {
   /** V2-91 - etat IA borne pour /health, sans cle ni secret. */
   aiHealthSnapshot(): Record<string, unknown> {
     const mem = AI_MENTION_MEMORY.stats();
-    return { enabledByDefault: false, providers: [...AI_PROVIDERS], pendingProposals: AI_PROPOSALS.list({ status: 'pending' }).length, openTriages: AI_OPEN_TRIAGES.size(), executionAudits: AI_PROPOSALS.executions({}).length, memory: { entries: mem.entries, maxEntries: mem.maxEntries, ttlMs: mem.ttlMs } };
+    return { enabledByDefault: false, providers: [...AI_PROVIDERS], pendingProposals: AI_PROPOSALS.list({ status: 'pending' }).length, openTriages: AI_OPEN_TRIAGES.size(), executionAudits: AI_PROPOSALS.executions({}).length, usageTracked: AI_USAGE_BUDGET.list().length, memory: { entries: mem.entries, maxEntries: mem.maxEntries, ttlMs: mem.ttlMs } };
   }
 
   private buildClient(flags: { content: boolean; members: boolean }) {

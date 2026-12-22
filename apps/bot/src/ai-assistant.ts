@@ -15,6 +15,7 @@ export const AI_DEFAULT_MODELS: Record<AiProvider, string> = {
 export const AI_LIMITS = {
   maxTokensPerRequest: { min: 50, max: 2048, default: 400 },
   maxRequestsPerDay: { min: 1, max: 5000, default: 100 },
+  maxTokensPerDay: { min: 1000, max: 5_000_000, default: 50_000 },
   rateLimitPerMinute: { min: 1, max: 120, default: 10 },
   systemPromptMax: 2000,
   questionMax: 1000,
@@ -101,6 +102,7 @@ export interface StoredAiConfig {
   systemPrompt: string | null;
   maxTokensPerRequest: number;
   maxRequestsPerDay: number;
+  maxTokensPerDay: number;
   rateLimitPerMinute: number;
   apiKeyEncrypted: string | null;
   apiKeyMasked: string | null;
@@ -116,6 +118,7 @@ export interface PublicAiConfig {
   systemPrompt: string | null;
   maxTokensPerRequest: number;
   maxRequestsPerDay: number;
+  maxTokensPerDay: number;
   rateLimitPerMinute: number;
   configured: boolean;
   active: boolean;
@@ -139,7 +142,7 @@ export type AiFetch = (
   init: { method: string; headers: Record<string, string>; body: string },
 ) => Promise<AiFetchResponseLike>;
 
-export type AiCallFailureCode = 'not_configured' | 'timeout' | 'provider_error' | 'invalid_response';
+export type AiCallFailureCode = 'not_configured' | 'timeout' | 'provider_error' | 'invalid_response' | 'quota_exceeded';
 
 export type AiCallResult =
   | { ok: true; text: string; provider: AiProvider; model: string; status: number }
@@ -155,6 +158,7 @@ export function defaultStoredAiConfig(): StoredAiConfig {
     systemPrompt: null,
     maxTokensPerRequest: AI_LIMITS.maxTokensPerRequest.default,
     maxRequestsPerDay: AI_LIMITS.maxRequestsPerDay.default,
+    maxTokensPerDay: AI_LIMITS.maxTokensPerDay.default,
     rateLimitPerMinute: AI_LIMITS.rateLimitPerMinute.default,
     apiKeyEncrypted: null,
     apiKeyMasked: null,
@@ -188,6 +192,7 @@ export function parseStoredAiConfig(raw: unknown): StoredAiConfig {
     systemPrompt: typeof r.systemPrompt === 'string' && r.systemPrompt.trim() ? r.systemPrompt.trim().slice(0, AI_LIMITS.systemPromptMax) : null,
     maxTokensPerRequest: clampInt(r.maxTokensPerRequest, AI_LIMITS.maxTokensPerRequest.default, AI_LIMITS.maxTokensPerRequest.min, AI_LIMITS.maxTokensPerRequest.max),
     maxRequestsPerDay: clampInt(r.maxRequestsPerDay, AI_LIMITS.maxRequestsPerDay.default, AI_LIMITS.maxRequestsPerDay.min, AI_LIMITS.maxRequestsPerDay.max),
+    maxTokensPerDay: clampInt(r.maxTokensPerDay, AI_LIMITS.maxTokensPerDay.default, AI_LIMITS.maxTokensPerDay.min, AI_LIMITS.maxTokensPerDay.max),
     rateLimitPerMinute: clampInt(r.rateLimitPerMinute, AI_LIMITS.rateLimitPerMinute.default, AI_LIMITS.rateLimitPerMinute.min, AI_LIMITS.rateLimitPerMinute.max),
     apiKeyEncrypted: typeof r.apiKeyEncrypted === 'string' && r.apiKeyEncrypted ? r.apiKeyEncrypted : null,
     apiKeyMasked: typeof r.apiKeyMasked === 'string' && r.apiKeyMasked ? r.apiKeyMasked : null,
@@ -209,6 +214,7 @@ export function publicAiConfig(config: StoredAiConfig): PublicAiConfig {
     systemPrompt: config.systemPrompt,
     maxTokensPerRequest: config.maxTokensPerRequest,
     maxRequestsPerDay: config.maxRequestsPerDay,
+    maxTokensPerDay: config.maxTokensPerDay,
     rateLimitPerMinute: config.rateLimitPerMinute,
     configured: Boolean(config.apiKeyEncrypted),
     active: isAiActive(config),
@@ -232,7 +238,7 @@ export function validatePublicBaseUrl(input: unknown): string | null {
   return (url.origin + url.pathname).replace(/\/+$/, '');
 }
 
-function requiredInt(input: Record<string, unknown>, key: 'maxTokensPerRequest' | 'maxRequestsPerDay' | 'rateLimitPerMinute', previous: StoredAiConfig): number {
+function requiredInt(input: Record<string, unknown>, key: 'maxTokensPerRequest' | 'maxRequestsPerDay' | 'maxTokensPerDay' | 'rateLimitPerMinute', previous: StoredAiConfig): number {
   const spec = AI_LIMITS[key];
   const raw = input[key];
   if (raw === undefined || raw === null || raw === '') return previous[key] ?? spec.default;
@@ -266,6 +272,7 @@ export function normalizeAiConfigInput(input: Record<string, unknown>, previous:
   }
   const maxTokensPerRequest = requiredInt(input, 'maxTokensPerRequest', previous);
   const maxRequestsPerDay = requiredInt(input, 'maxRequestsPerDay', previous);
+  const maxTokensPerDay = requiredInt(input, 'maxTokensPerDay', previous);
   const rateLimitPerMinute = requiredInt(input, 'rateLimitPerMinute', previous);
   let apiKeyEncrypted = previous.apiKeyEncrypted;
   let apiKeyMasked = previous.apiKeyMasked;
@@ -288,6 +295,7 @@ export function normalizeAiConfigInput(input: Record<string, unknown>, previous:
     systemPrompt,
     maxTokensPerRequest,
     maxRequestsPerDay,
+    maxTokensPerDay,
     rateLimitPerMinute,
     apiKeyEncrypted,
     apiKeyMasked,
@@ -334,6 +342,7 @@ export async function callAiProvider(input: {
   messages: AiMessage[];
   fetchImpl?: AiFetch;
   timeoutMs?: number;
+  usage?: AiUsageContext;
 }): Promise<AiCallResult> {
   const config = input.config;
   if (!config.enabled || !config.apiKeyEncrypted || !input.apiKey || !config.model) {
@@ -344,6 +353,19 @@ export async function callAiProvider(input: {
   const fetchImpl = input.fetchImpl ?? ((globalThis as any).fetch as AiFetch);
   if (typeof fetchImpl !== 'function') return { ok: false, code: 'provider_error', message: 'fournisseur IA indisponible' };
   const timeoutMs = Math.max(50, Math.min(30000, input.timeoutMs ?? 12000));
+  if (input.usage) {
+    const budget = input.usage.budget ?? AI_USAGE_BUDGET;
+    const estimate = estimateAiTokens(input.messages, config.maxTokensPerRequest);
+    const reservation = budget.reserve({
+      botId: input.usage.botId,
+      guildId: input.usage.guildId,
+      requestsCap: config.maxRequestsPerDay,
+      tokensCap: config.maxTokensPerDay,
+      estimatedTokens: estimate,
+      now: input.usage.now,
+    });
+    if (!reservation.ok) return { ok: false, code: 'quota_exceeded', message: 'quota journalier IA atteint' };
+  }
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
@@ -506,9 +528,10 @@ export async function triageTicketWithAi(input: {
   messagesOverride?: AiMessage[];
   fetchImpl?: AiFetch;
   timeoutMs?: number;
+  usage?: AiUsageContext;
 }): Promise<{ ok: boolean; triage: AiTicketTriage; error: { code: string; message: string } | null }> {
   const messages = input.messagesOverride ?? buildTicketTriageMessages(input.config, input.ticket);
-  const res = await callAiProvider({ config: input.config, apiKey: input.apiKey, messages, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
+  const res = await callAiProvider({ config: input.config, apiKey: input.apiKey, messages, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs, usage: input.usage });
   if (!res.ok) return { ok: false, triage: fallbackTicketTriage(res.message), error: { code: res.code, message: res.message } };
   const triage = parseTicketTriageResponse(res.text);
   const failed = /^Resume indisponible/.test(triage.summary);
@@ -535,6 +558,184 @@ export class AiRequestLimiter {
   }
   reset(): void { this.hits.clear(); }
 }
+
+/** V2-94 - budget journalier par serveur, en memoire, sans migration ni secret. */
+export const AI_USAGE_LIMITS = { maxEntries: 500 };
+export type AiUsageCutoffReason = 'requests' | 'tokens' | null;
+
+export interface AiUsageSnapshot {
+  botId: string;
+  guildId: string;
+  dayKey: string;
+  requests: number;
+  tokens: number;
+  requestsCap: number;
+  tokensCap: number;
+  cutoff: boolean;
+  cutoffReason: AiUsageCutoffReason;
+  resetAt: string;
+  updatedAt: string;
+}
+
+export interface AiUsageContext {
+  botId: string;
+  guildId: string;
+  budget?: AiUsageBudget;
+  now?: number;
+}
+
+export interface AiUsageReserveInput {
+  botId: string;
+  guildId: string;
+  requestsCap: number;
+  tokensCap: number;
+  estimatedTokens: number;
+  now?: number;
+}
+
+export type AiUsageReservation =
+  | { ok: true; estimate: number; state: AiUsageSnapshot }
+  | { ok: false; code: 'quota_exceeded'; reason: 'requests' | 'tokens'; state: AiUsageSnapshot };
+
+export function estimateAiTokens(messages: AiMessage[], maxOutput = 0): number {
+  const chars = Array.isArray(messages)
+    ? messages.reduce((sum, message) => sum + String(message && message.content ? message.content : '').length, 0)
+    : 0;
+  return Math.max(1, Math.ceil(chars / 4) + Math.max(0, Math.trunc(Number(maxOutput) || 0)));
+}
+
+interface AiUsageEntry {
+  botId: string;
+  guildId: string;
+  dayKey: string;
+  requests: number;
+  tokens: number;
+  requestsCap: number;
+  tokensCap: number;
+  updatedAt: number;
+}
+
+export class AiUsageBudget {
+  private entries = new Map<string, AiUsageEntry>();
+  constructor(private readonly nowFn: () => number = () => Date.now()) {}
+
+  private key(botId: string, guildId: string): string {
+    return botId + ':' + guildId;
+  }
+
+  private dayKey(now: number): string {
+    return new Date(now).toISOString().slice(0, 10);
+  }
+
+  private resetAt(now: number): string {
+    const d = new Date(now);
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toISOString();
+  }
+
+  private sweep(now = this.nowFn()): void {
+    const day = this.dayKey(now);
+    for (const [key, entry] of this.entries) {
+      if (entry.dayKey !== day) this.entries.delete(key);
+    }
+    while (this.entries.size > AI_USAGE_LIMITS.maxEntries) {
+      const first = this.entries.keys().next();
+      if (first.done) break;
+      const oldest = first.value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
+  }
+
+  private state(entry: AiUsageEntry, now: number): AiUsageSnapshot {
+    const cutoffReason: AiUsageCutoffReason = entry.requests >= entry.requestsCap
+      ? 'requests'
+      : entry.tokens >= entry.tokensCap ? 'tokens' : null;
+    return {
+      botId: entry.botId,
+      guildId: entry.guildId,
+      dayKey: entry.dayKey,
+      requests: entry.requests,
+      tokens: entry.tokens,
+      requestsCap: entry.requestsCap,
+      tokensCap: entry.tokensCap,
+      cutoff: cutoffReason !== null,
+      cutoffReason,
+      resetAt: this.resetAt(now),
+      updatedAt: new Date(entry.updatedAt).toISOString(),
+    };
+  }
+
+  snapshot(botId: string, guildId: string, requestsCap: number, tokensCap: number, now = this.nowFn()): AiUsageSnapshot {
+    this.sweep(now);
+    const reqCap = Math.max(1, Math.trunc(Number(requestsCap) || 1));
+    const tokCap = Math.max(1, Math.trunc(Number(tokensCap) || 1));
+    const existing = this.entries.get(this.key(botId, guildId));
+    const entry: AiUsageEntry = existing ?? {
+      botId,
+      guildId,
+      dayKey: this.dayKey(now),
+      requests: 0,
+      tokens: 0,
+      requestsCap: reqCap,
+      tokensCap: tokCap,
+      updatedAt: now,
+    };
+    entry.requestsCap = reqCap;
+    entry.tokensCap = tokCap;
+    if (existing) this.entries.set(this.key(botId, guildId), entry);
+    return this.state(entry, now);
+  }
+
+  reserve(input: AiUsageReserveInput): AiUsageReservation {
+    const now = input.now ?? this.nowFn();
+    this.sweep(now);
+    const key = this.key(input.botId, input.guildId);
+    const reqCap = Math.max(1, Math.trunc(Number(input.requestsCap) || 1));
+    const tokCap = Math.max(1, Math.trunc(Number(input.tokensCap) || 1));
+    const estimate = Math.max(0, Math.ceil(Number(input.estimatedTokens) || 0));
+    const current = this.entries.get(key) ?? {
+      botId: input.botId,
+      guildId: input.guildId,
+      dayKey: this.dayKey(now),
+      requests: 0,
+      tokens: 0,
+      requestsCap: reqCap,
+      tokensCap: tokCap,
+      updatedAt: now,
+    };
+    current.requestsCap = reqCap;
+    current.tokensCap = tokCap;
+    if (current.requests >= reqCap) {
+      this.entries.set(key, current);
+      return { ok: false, code: 'quota_exceeded', reason: 'requests', state: this.state(current, now) };
+    }
+    if (current.tokens + estimate > tokCap) {
+      this.entries.set(key, current);
+      return { ok: false, code: 'quota_exceeded', reason: 'tokens', state: this.state(current, now) };
+    }
+    current.requests += 1;
+    current.tokens += estimate;
+    current.updatedAt = now;
+    this.entries.set(key, current);
+    return { ok: true, estimate, state: this.state(current, now) };
+  }
+
+  list(now = this.nowFn()): AiUsageSnapshot[] {
+    this.sweep(now);
+    return [...this.entries.values()].map((entry) => this.state(entry, now));
+  }
+
+  size(): number {
+    this.sweep();
+    return this.entries.size;
+  }
+
+  clear(): void {
+    this.entries.clear();
+  }
+}
+
+export const AI_USAGE_BUDGET = new AiUsageBudget();
 
 export interface AiProposalActor {
   userId: string;
@@ -738,6 +939,7 @@ export async function autoTriageTicketOnOpen(input: {
   timeoutMs?: number;
   store?: AiOpenTriageStore;
   limiter?: AiRequestLimiter;
+  budget?: AiUsageBudget;
   now?: number;
 }): Promise<AiAutoTriageResult> {
   try {
@@ -750,7 +952,7 @@ export async function autoTriageTicketOnOpen(input: {
     if (store.find(input.botId, input.guildId, input.ticket.id)) return { attempted: false, ok: false, skipped: 'already_triaged' };
     const limiter = input.limiter ?? AI_AUTO_TRIAGE_LIMITER;
     const quota = limiter.consume(input.botId + ':' + input.guildId + ':ticket-open', config, input.now ?? Date.now());
-    if (!quota.ok) return { attempted: false, ok: false, skipped: quota.code };
+    if (!quota.ok) return { attempted: false, ok: false, skipped: quota.code, code: quota.code, silent: true };
     const messagesOverride = buildTicketOpenTriageMessages(config, input.ticket);
     const ticketForAi: AiTicketContext = {
       id: neutralizePromptInjection(input.ticket.id, 60),
@@ -762,7 +964,7 @@ export async function autoTriageTicketOnOpen(input: {
       })),
     };
     const timeoutMs = Math.max(50, Math.min(AI_TICKET_OPEN_LIMITS.timeoutMs, input.timeoutMs ?? AI_TICKET_OPEN_LIMITS.timeoutMs));
-    const res = await triageTicketWithAi({ config, apiKey: key, ticket: ticketForAi, messagesOverride, fetchImpl: input.fetchImpl, timeoutMs });
+    const res = await triageTicketWithAi({ config, apiKey: key, ticket: ticketForAi, messagesOverride, fetchImpl: input.fetchImpl, timeoutMs, usage: { botId: input.botId, guildId: input.guildId, budget: input.budget, now: input.now } });
     if (!res.ok) return { attempted: true, ok: false, code: res.error ? res.error.code : 'fallback', message: 'triage indisponible', silent: true, record: null };
     const triage: AiTicketTriage = {
       summary: redactSecrets(res.triage.summary, AI_TICKET_OPEN_LIMITS.summaryMax),
@@ -1013,6 +1215,7 @@ export const AI_PUBLIC_DEFAULTS = {
   model: AI_DEFAULT_MODELS.groq,
   maxTokensPerRequest: AI_LIMITS.maxTokensPerRequest.default,
   maxRequestsPerDay: AI_LIMITS.maxRequestsPerDay.default,
+  maxTokensPerDay: AI_LIMITS.maxTokensPerDay.default,
   rateLimitPerMinute: AI_LIMITS.rateLimitPerMinute.default,
   enabledByDefault: false,
 };
@@ -1118,7 +1321,7 @@ export async function handleAiAdminRequest(deps: AiAdminDeps): Promise<AiAdminRe
   const guildExists = (botId: string, guildId: string) => runtime.aiGuilds().some((g) => g.botId === botId && g.guildId === guildId);
   try {
     if (method === 'GET' && path === '/api/admin/ai') {
-      return { status: 200, body: { ok: true, guilds: runtime.aiGuilds(), providers: [...AI_PROVIDERS], defaults: AI_PUBLIC_DEFAULTS, limits: AI_LIMITS, proposals: queue.list({}).slice(-50), executions: queue.executions({}).slice(-50), openTriages: AI_OPEN_TRIAGES.list({}).slice(-20) } };
+      return { status: 200, body: { ok: true, guilds: runtime.aiGuilds(), providers: [...AI_PROVIDERS], defaults: AI_PUBLIC_DEFAULTS, limits: AI_LIMITS, proposals: queue.list({}).slice(-50), executions: queue.executions({}).slice(-50), openTriages: AI_OPEN_TRIAGES.list({}).slice(-20), usage: AI_USAGE_BUDGET.list() } };
     }
     if (method === 'GET' && path === '/api/admin/ai/config') {
       const botId = String(query.get('botId') ?? '');
@@ -1126,7 +1329,7 @@ export async function handleAiAdminRequest(deps: AiAdminDeps): Promise<AiAdminRe
       if (!botId || !guildId) return { status: 400, body: { error: 'botId et guildId requis', code: 'invalid_input' } };
       if (!guildExists(botId, guildId)) return { status: 404, body: { error: 'serveur introuvable pour ce bot', code: 'guild_not_found' } };
       const stored = await loadStoredAiConfig(prisma, botId, guildId);
-      return { status: 200, body: { ok: true, config: publicAiConfig(stored), active: isAiActive(stored) } };
+      return { status: 200, body: { ok: true, config: publicAiConfig(stored), active: isAiActive(stored), usage: AI_USAGE_BUDGET.snapshot(botId, guildId, stored.maxRequestsPerDay, stored.maxTokensPerDay) } };
     }
     if (method === 'POST' && path === '/api/admin/ai/config') {
       const body = (await deps.readBody().catch(() => ({}))) as Record<string, unknown>;
@@ -1140,9 +1343,9 @@ export async function handleAiAdminRequest(deps: AiAdminDeps): Promise<AiAdminRe
       await saveStoredAiConfig(prisma, botId, guildId, next);
       const keyChanged = Boolean(typeof body.apiKey === 'string' && body.apiKey.trim()) || body.clearKey === true;
       if (prisma.auditLog) {
-        await prisma.auditLog.create({ data: { actorId: 'admin-panel', action: 'admin.ai.config.update', target: botId + ':' + guildId, details: { provider: next.provider, model: next.model, enabled: next.enabled, ticketTriageOnOpen: next.ticketTriageOnOpen, active: isAiActive(next), keyChanged, keyMasked: next.apiKeyEncrypted ? next.apiKeyMasked : null } } }).catch(() => {});
+        await prisma.auditLog.create({ data: { actorId: 'admin-panel', action: 'admin.ai.config.update', target: botId + ':' + guildId, details: { provider: next.provider, model: next.model, enabled: next.enabled, ticketTriageOnOpen: next.ticketTriageOnOpen, maxRequestsPerDay: next.maxRequestsPerDay, maxTokensPerDay: next.maxTokensPerDay, active: isAiActive(next), keyChanged, keyMasked: next.apiKeyEncrypted ? next.apiKeyMasked : null } } }).catch(() => {});
       }
-      return { status: 200, body: { ok: true, config: publicAiConfig(next), active: isAiActive(next) } };
+      return { status: 200, body: { ok: true, config: publicAiConfig(next), active: isAiActive(next), usage: AI_USAGE_BUDGET.snapshot(botId, guildId, next.maxRequestsPerDay, next.maxTokensPerDay) } };
     }
     if (method === 'POST' && path === '/api/admin/ai/tickets/triage') {
       const body = (await deps.readBody().catch(() => ({}))) as Record<string, unknown>;

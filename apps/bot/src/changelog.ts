@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.29';
+export const VERSION = '0.3.30';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.30',
+    date: '2026-12-22',
+    titre: 'Plafonds journaliers de requetes et de tokens IA par serveur',
+    points: [
+      'Budget journalier par serveur avec plafond de requetes et plafond de tokens estimes, compteur en memoire, coupure automatique au seuil et reinitialisation propre chaque jour sans migration Prisma.',
+      'Repli silencieux pour les mentions et le triage automatique, repli explicite pour le triage manuel, sans bloquer le bot ni l ouverture des tickets.',
+      'Compteur d usage et etat de coupure exposes dans /api/admin/ai et dans la vue #ia, sans cle API ni contenu sensible.',
+      'Triage prive et journal detaille des executions (EXECUTED / DENIED / FAILED) conserves, sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).',
+    ],
+  },
   {
     version: '0.3.29',
     date: '2026-12-22',
