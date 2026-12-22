@@ -60,12 +60,14 @@ describe('V2-77 — autocompletion bornee des commandes cles', () => {
     expect(raw('delrole')?.options?.[0]?.autocomplete).toBe(true);
     expect(raw('renamerole')?.options?.[0]?.autocomplete).toBe(true);
     expect(raw('couper-module')?.options?.[0]?.autocomplete).toBe(true);
-    expect(raw('supprimer-role')?.options?.[0]?.autocomplete).toBe(true);
+    expect(raw('rolecolor')?.options?.[0]?.autocomplete).toBe(true);
+    expect(raw('rolehoist')?.options?.[0]?.autocomplete).toBe(true);
+    expect(raw('rolemention')?.options?.[0]?.autocomplete).toBe(true);
     expect(raw('ticket-fermer2')?.options?.[0]?.autocomplete).toBe(true);
     const all = [...plan.global, ...plan.perGuild] as any[];
-    const gestion = all.find((payload) => payload?.name === 'gestion-roles');
-    const supprimer = gestion?.options?.find((option: any) => option?.name === 'supprimer-role');
-    expect(supprimer?.options?.[0]?.autocomplete).toBe(true);
+    const tickets = all.find((payload) => payload?.name === 'gestion-tickets');
+    const fermer = tickets?.options?.find((option: any) => option?.name === 'ticket-fermer2');
+    expect(fermer?.options?.[0]?.autocomplete).toBe(true);
     expect(read('modules/sanctions/src/index.ts')).toContain('.setAutocomplete(true)');
     expect(read('modules/suggestions/src/index.ts')).toContain('.setAutocomplete(true)');
     expect(read('modules/sondages/src/index.ts')).toContain('.setAutocomplete(true)');
