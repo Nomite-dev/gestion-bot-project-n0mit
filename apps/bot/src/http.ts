@@ -487,13 +487,19 @@ export function startServer(opts: ServerOptions) {
       }
       if (path.startsWith(EXTENSION_ADMIN_PATH)) {
         const extensionBody = req.method === 'POST' ? await readJson(req) : {};
+        const extensionSid = cookies(req)['nt'];
+        const extensionSession = validSession(extensionSid);
+        const extensionExpected = extensionSid ? sessionCsrf.get(extensionSid) : undefined;
+        const extensionCsrf = Boolean(extensionExpected
+          && csrfTokenValid(extensionExpected, req.headers[CSRF_HEADER])
+          && csrfTokenValid(extensionExpected, cookies(req)[CSRF_COOKIE]));
         const extensionAdmin = await handleExtensionAdminRequest({
           method: req.method ?? 'GET',
           path,
           query: url.searchParams,
           body: extensionBody,
-          session: validSession(cookies(req)['nt']),
-          csrf: true,
+          session: extensionSession,
+          csrf: extensionCsrf,
           runtime: EXTENSION_RUNTIME,
           prisma: prisma as unknown as ExtensionAdminPrismaLike,
         });

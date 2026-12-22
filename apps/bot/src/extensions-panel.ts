@@ -62,6 +62,7 @@ export function buildExtensionsPanel(runtime: ExtensionRuntime, options: Extensi
   const entries = runtime.snapshot(options.scope);
   const quota = runtime.quota(options.plan ?? 'free', options.scope);
   const installed = entries.filter((entry) => entry.status === 'installed_default');
+  const toggleable = entries.filter((entry) => entry.installed);
   const available = entries.filter((entry) => entry.status === 'available');
   const coming = entries.filter((entry) => entry.status === 'coming_soon');
   const invalid = entries.filter((entry) => entry.status === 'invalid');
@@ -114,7 +115,7 @@ export function buildExtensionsPanel(runtime: ExtensionRuntime, options: Extensi
 
   const rows: PanelButtonInput[][] = [];
   let row: PanelButtonInput[] = [];
-  for (const entry of installed) {
+  for (const entry of toggleable) {
     row.push({
       id: extensionToggleId(entry.id),
       label: toggleButtonLabel(entry),

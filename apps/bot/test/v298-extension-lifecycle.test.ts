@@ -7,14 +7,14 @@ vi.mock('@nomite/database', () => ({
   sanctionEvents: { on: () => {} },
 }));
 
-import { ExtensionRuntime, ExtensionRegistry, type ExtensionScope } from './extension-registry';
-import { MemoryExtensionStateStore } from './extension-state-store';
-import { applyExtensionAdminAction, handleExtensionAdminRequest, listExtensionLifecycle, type ExtensionAdminPrismaLike } from './extension-lifecycle';
-import { buildExtensionsPanel, canManageExtensions } from './extensions-panel';
-import { botApiStatusText, collectBotApiStatus } from './bot-api-status';
-import { CHANGELOG, VERSION } from './changelog';
-import { REGISTRY, SLASH_JSON } from './commands';
-import { planSlashSync } from './slash-sync';
+import { ExtensionRuntime, ExtensionRegistry, type ExtensionScope } from '../src/extension-registry';
+import { MemoryExtensionStateStore } from '../src/extension-state-store';
+import { applyExtensionAdminAction, handleExtensionAdminRequest, listExtensionLifecycle, type ExtensionAdminPrismaLike } from '../src/extension-lifecycle';
+import { buildExtensionsPanel, canManageExtensions } from '../src/extensions-panel';
+import { botApiStatusText, collectBotApiStatus } from '../src/bot-api-status';
+import { CHANGELOG, VERSION } from '../src/changelog';
+import { REGISTRY, SLASH_JSON } from '../src/commands';
+import { planSlashSync } from '../src/slash-sync';
 
 const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
