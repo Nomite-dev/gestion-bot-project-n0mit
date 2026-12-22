@@ -22,6 +22,27 @@ export function decryptSecret(payload: string, secret: string): string {
   return Buffer.concat([decipher.update(Buffer.from(dataB64, 'base64')), decipher.final()]).toString('utf8');
 }
 
+/**
+ * Re-chiffre un secret existant avec une nouvelle cle, sans jamais exposer le clair.
+ * Idempotent : un secret deja chiffre avec la nouvelle cle est retourne tel quel.
+ */
+export function reencryptSecret(payload: string, oldSecret: string, newSecret: string): string {
+  if (!oldSecret || !newSecret) throw new Error('Cles de rotation manquantes');
+  if (oldSecret === newSecret) throw new Error('Nouvelle cle identique a l ancienne');
+  let plain: string;
+  try {
+    plain = decryptSecret(payload, oldSecret);
+  } catch {
+    try {
+      decryptSecret(payload, newSecret);
+      return payload;
+    } catch {
+      throw new Error('Dechiffrement impossible avec l ancienne ou la nouvelle cle');
+    }
+  }
+  return encryptSecret(plain, newSecret);
+}
+
 /** Apercu sans secret : quatre caracteres, des points, quatre caracteres. */
 export function maskToken(token: string): string {
   if (token.length <= 10) return '****';

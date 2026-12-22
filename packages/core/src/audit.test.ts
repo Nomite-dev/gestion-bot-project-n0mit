@@ -10,6 +10,37 @@ describe('manager — journal d’audit admin', () => {
     expect((out.nested as Record<string, unknown>).visible).toBe('ok');
     expect((out.list as Array<Record<string, unknown>>)[0]?.secretValue).toBe('[masqué]');
   });
+  it('assainit aussi les chaines sensibles des metadonnees, listes et champs', () => {
+    const metadata = redactAuditMetadata({
+      note: 'Authorization: Bearer abc.def.ghi',
+      url: 'postgresql://user:motdepasse@host/db',
+      list: ['vhp_partner12345678', { deeper: 'ghp_abcdefgh12345678' }],
+      encryptionKey: 'valeur-de-cle',
+      partnerKey: 'valeur-partenaire',
+    });
+    const flat = JSON.stringify(metadata);
+    expect(flat).not.toContain('abc.def');
+    expect(flat).not.toContain('motdepasse');
+    expect(flat).not.toContain('vhp_partner');
+    expect(flat).not.toContain('ghp_abcdef');
+    expect(flat).not.toContain('valeur-de-cle');
+    expect((metadata as Record<string, unknown>).encryptionKey).toBe('[masqué]');
+    expect((metadata as Record<string, unknown>).partnerKey).toBe('[masqué]');
+    const entry = createAdminAuditEntry({
+      actorId: 'Bearer acteur-secret',
+      action: 'token=action-secret',
+      target: 'vhp_cible12345678',
+      guildId: 'postgresql://user:guildpass@host/db',
+      metadata: { message: 'password=motdepasse-audit' },
+    }, 0);
+    const rendered = JSON.stringify(entry) + '\n' + formatAuditLine(entry);
+    expect(rendered).not.toContain('acteur-secret');
+    expect(rendered).not.toContain('action-secret');
+    expect(rendered).not.toContain('vhp_cible');
+    expect(rendered).not.toContain('guildpass');
+    expect(rendered).not.toContain('motdepasse-audit');
+  });
+
   it('crée une entrée horodatée et formatée', () => {
     const entry = createAdminAuditEntry({ actorId: 'u1', action: 'module.restart', target: 'tickets', metadata: { authorization: 'Bearer x' } }, 0);
     expect(entry.id).toHaveLength(36);

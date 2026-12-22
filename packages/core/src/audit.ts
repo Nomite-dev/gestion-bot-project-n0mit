@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { redactSecrets } from './observability';
 
 export type AuditSeverity = 'info' | 'warning' | 'critical';
 
@@ -13,7 +14,14 @@ export interface AdminAuditEntry {
   metadata: Record<string, unknown>;
 }
 
-const SENSITIVE_KEY = /(token|secret|password|passwd|api[-_]?key|authorization|cookie|session|credential|private[-_]?key)/i;
+const SENSITIVE_KEY = /(token|secret|password|passwd|pwd|api[-_]?key|authorization|cookie|session|credential|private[-_]?key|encryption[-_]?key|licen[cs]e[-_]?key|partner[-_]?key|access[-_]?key)/i;
+
+function redactAuditValue(value: unknown, depth: number): unknown {
+  if (typeof value === 'string') return redactSecrets(value);
+  if (Array.isArray(value)) return value.map((item) => redactAuditValue(item, depth));
+  if (value !== null && typeof value === 'object') return redactAuditMetadata(value, depth + 1);
+  return value;
+}
 
 /** Retire toute valeur sensible avant stockage ou affichage dans le journal d’audit. */
 export function redactAuditMetadata(input: unknown, depth: number = 0): Record<string, unknown> {
@@ -24,13 +32,7 @@ export function redactAuditMetadata(input: unknown, depth: number = 0): Record<s
       out[key] = '[masqué]';
       continue;
     }
-    if (Array.isArray(value)) {
-      out[key] = value.map((item) => (item !== null && typeof item === 'object' ? redactAuditMetadata(item, depth + 1) : item));
-    } else if (value !== null && typeof value === 'object') {
-      out[key] = redactAuditMetadata(value, depth + 1);
-    } else {
-      out[key] = value;
-    }
+    out[key] = redactAuditValue(value, depth);
   }
   return out;
 }
@@ -57,12 +59,14 @@ export function createAdminAuditEntry(
   const action = input.action.trim();
   if (!actorId) throw new AuditEntryError('actorId obligatoire');
   if (!action) throw new AuditEntryError('action obligatoire');
+  const target = input.target?.trim() || null;
+  const guildId = input.guildId?.trim() || null;
   return {
     id: randomUUID(),
-    actorId,
-    action,
-    target: input.target?.trim() || null,
-    guildId: input.guildId?.trim() || null,
+    actorId: redactSecrets(actorId),
+    action: redactSecrets(action),
+    target: target ? redactSecrets(target) : null,
+    guildId: guildId ? redactSecrets(guildId) : null,
     severity: input.severity ?? 'info',
     createdAt: new Date(now).toISOString(),
     metadata: redactAuditMetadata(input.metadata ?? {}),
@@ -70,9 +74,9 @@ export function createAdminAuditEntry(
 }
 
 export function formatAuditLine(entry: AdminAuditEntry): string {
-  const parts = [entry.createdAt, '[' + entry.severity + ']', entry.actorId, entry.action];
-  if (entry.target) parts.push('cible=' + entry.target);
-  if (entry.guildId) parts.push('serveur=' + entry.guildId);
+  const parts = [entry.createdAt, '[' + entry.severity + ']', redactSecrets(entry.actorId), redactSecrets(entry.action)];
+  if (entry.target) parts.push('cible=' + redactSecrets(entry.target));
+  if (entry.guildId) parts.push('serveur=' + redactSecrets(entry.guildId));
   return parts.join(' ');
 }
 

@@ -1,6 +1,6 @@
 import { PermissionFlagsBits } from 'discord.js';
 
-/** Permissions utiles au bot, sans la permission Administrateur (bit 8). */
+/** Permissions strictement utilisees par les modules, sans Administrateur (bit 8), MentionEveryone ni ManageWebhooks. */
 export const BOT_INVITE_PERMISSIONS = [
   PermissionFlagsBits.ViewChannel,
   PermissionFlagsBits.SendMessages,
@@ -17,9 +17,7 @@ export const BOT_INVITE_PERMISSIONS = [
   PermissionFlagsBits.ManageGuild,
   PermissionFlagsBits.ViewAuditLog,
   PermissionFlagsBits.ManageNicknames,
-  PermissionFlagsBits.ManageWebhooks,
   PermissionFlagsBits.CreateInstantInvite,
-  PermissionFlagsBits.MentionEveryone,
 ] as const;
 
 export function botInvitePermissionBits(): bigint {
