@@ -41,13 +41,13 @@ export interface HealthPayload {
   revision?: string | null;
   startedAt?: string;
   uptimeSec?: number;
-  /** Ãtat et audit du centre admin des automatisations. */
+  /** État et audit du centre admin des automatisations. */
   automations?: unknown;
-  /** TÃ©lÃ©mÃ©trie sÃ»re de l'intÃ©gration Partenariats (clÃ© toujours masquÃ©e). */
+  /** Télémétrie sûre de l'intégration Partenariats (clé toujours masquée). */
   partners?: unknown;
-  /** SynthÃ¨se lisible et sure de l'Ã©tat serveur, partagÃ©e avec les commandes et le panel. */
+  /** Synthèse lisible et sure de l'état serveur, partagée avec les commandes et le panel. */
   summary?: ServerHealthSummary;
-  /** Ãtat des connecteurs externes SDK (V2-53), sans aucun secret. */
+  /** État des connecteurs externes SDK (V2-53), sans aucun secret. */
   externalConnectors?: unknown;
   /** Synthese des intents privilegies (V2-72) : manquants par bot, exposee au panneau. */
   intents?: unknown;
@@ -64,7 +64,7 @@ export interface ServerOptions {
   automations?: () => unknown;
   /** Etat lecture seule de l'integration Partenariats (opt-in). */
   partners?: () => unknown;
-  /** Ãtat santÃ© des connecteurs externes SDK, relu Ã  chaque /health. */
+  /** État santé des connecteurs externes SDK, relu à chaque /health. */
   connectors?: () => unknown;
   /** Socle blacklist anti-raideurs : operations admin uniquement (V2-86). */
   blacklist?: BlacklistService;
@@ -75,7 +75,7 @@ export interface ServerOptions {
 }
 
 interface Ev { at: number; level: 'info' | 'ok' | 'error'; text: string }
-/** PortÃ©e sentinelle : le propriÃ©taire attribuÃ© Ã  un bot est stockÃ© hors serveur. */
+/** Portée sentinelle : le propriétaire attribué à un bot est stocké hors serveur. */
 const OWNER_SCOPE = '__owner__';
 const events: Ev[] = [];
 function log(level: Ev['level'], text: string) {
@@ -248,7 +248,7 @@ const LOGIN = '<div class="login"><div class="card"><h1>n0mit GestionBot -Ext</h
   + '<p class="sub">Choisis un nom de session et colle la cle d administration (ADMIN_TOKEN).</p>'
   + '<form id="f"><input id="k" type="password" placeholder="Cle administrateur" autocomplete="current-password">'
   + '<div class="row"><button class="primary" type="submit">Entrer</button></div><div class="err" id="e"></div></form>'
-  + '<p class="sub"><a href="/confidentialite" style="color:#7da2ff">ConfidentialitÃ©</a> Â· <a href="/conditions" style="color:#7da2ff">Conditions</a> Â· <a href="/blacklist-doc" style="color:#7da2ff">Documentation Blacklist</a></p>'
+  + '<p class="sub"><a href="/confidentialite" style="color:#7da2ff">Confidentialité</a> · <a href="/conditions" style="color:#7da2ff">Conditions</a> · <a href="/blacklist-doc" style="color:#7da2ff">Documentation Blacklist</a></p>'
   + '</div></div>'
   + '<script>document.getElementById("f").onsubmit=function(ev){ev.preventDefault();'
   + 'fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:document.getElementById("k").value})})'
@@ -275,7 +275,7 @@ export function startServer(opts: ServerOptions) {
         const v = (r.settings ?? {}) as any;
         if (v && typeof v.discordId === 'string') owners.set(r.moduleId, { discordId: v.discordId, tag: typeof v.tag === 'string' ? v.tag : null, at: Number(v.at) || 0 });
       }
-    } catch { /* base indisponible : aucun propriÃ©taire affichÃ© */ }
+    } catch { /* base indisponible : aucun propriétaire affiché */ }
     const list = await Promise.all(rows.map(async (b) => {
       const r = live.get(b.id);
       const invite = opts.encryptionKey && b.tokenEncrypted ? inviteUrl(decryptSecret(b.tokenEncrypted, opts.encryptionKey)) : null;
@@ -528,7 +528,7 @@ export function startServer(opts: ServerOptions) {
         return send(res, 200, out);
       }
       if (path === '/api/automations' && req.method === 'GET') {
-        if (!opts.automations) return send(res, 200, redactSecrets({ title: 'Centre admin â Automatisations', enabled: false, status: null, journal: [] }));
+        if (!opts.automations) return send(res, 200, redactSecrets({ title: 'Centre admin — Automatisations', enabled: false, status: null, journal: [] }));
         try { return send(res, 200, redactSecrets(opts.automations())); } catch (err) { return send(res, 500, { error: sanitizeErrorText(err) }); }
       }
 
@@ -864,12 +864,12 @@ export function startServer(opts: ServerOptions) {
         if (!bot) return send(res, 404, { error: 'bot inconnu' });
         if (req.method === 'DELETE') {
           await prisma.moduleSettings.delete({ where: { guildId_moduleId: { guildId: OWNER_SCOPE, moduleId: id } } }).catch(() => {});
-          log('info', 'propriÃ©taire retirÃ© de ' + bot.name);
+          log('info', 'propriétaire retiré de ' + bot.name);
           return send(res, 200, { owner: null });
         }
         const body = (await readJson(req).catch(() => ({}))) as Record<string, unknown>;
         const raw = String((body as Record<string, unknown>).discordId ?? url.searchParams.get('discordId') ?? '').replace(/[^0-9]/g, '');
-        if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 Ã  20 chiffres de la personne' });
+        if (!(raw.length >= 15 && raw.length <= 21)) return send(res, 400, { error: 'identifiant Discord invalide : colle les 17 à 20 chiffres de la personne' });
         const tag = String((body as Record<string, unknown>).tag ?? url.searchParams.get('tag') ?? '').trim().slice(0, 64) || null;
         const owner = { discordId: raw, tag, at: Date.now() };
         await prisma.moduleSettings.upsert({
@@ -877,7 +877,7 @@ export function startServer(opts: ServerOptions) {
           update: { settings: owner as any, enabled: true },
           create: { guildId: OWNER_SCOPE, moduleId: id, enabled: true, settings: owner as any },
         });
-        log('ok', 'propriÃ©taire de ' + bot.name + ' : ' + (tag ? tag + ' ' : '') + raw);
+        log('ok', 'propriétaire de ' + bot.name + ' : ' + (tag ? tag + ' ' : '') + raw);
         return send(res, 200, { owner });
       }
 
