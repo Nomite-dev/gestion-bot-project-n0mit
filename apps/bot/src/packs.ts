@@ -245,12 +245,12 @@ PACKS.push(
       if (!ctx.guild) return boundedNotice('Serveur uniquement', 'Change la couleur d un role depuis un serveur.');
       const key = (ctx.args[0] || '').trim().toLowerCase();
       const parsed = parseRoleColor(ctx.args[1] || '#2f62f0');
-      if (!parsed.ok) return boundedNotice('Couleur invalide', parsed.description);
+      if (!parsed.ok) return boundedNotice('Usage', parsed.description);
       const role = [...g(ctx).roles.cache.values()].find((x: any) => String(x.name).toLowerCase() === key || x.id === key);
       if (!role) return boundedNotice('Role introuvable', 'Donne le nom exact du role en premier.');
       const changed = await attemptDiscordAction(() => role.setColor(parsed.color, 'Couleur par commande'));
       if (!changed.ok) return failureEmbed('Couleur impossible', changed.error, { action: 'Changer la couleur du role', target: role.name });
-      return successEmbed('Couleur changee', role.name + ' en ' + parsed.color + '.', [
+      return successEmbed('Couleur mise a jour', role.name, [
         { name: 'Role', value: role.name, inline: true },
         { name: 'Couleur', value: parsed.color, inline: true },
       ]);

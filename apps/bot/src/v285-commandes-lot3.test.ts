@@ -151,11 +151,11 @@ describe('V2-85 - troisieme lot de commandes historiques', () => {
     const setColor = vi.fn(async () => undefined);
     const guild = { id: 'g1', roles: { cache: new Map([['r1', { id: 'r1', name: 'Citoyens', setColor }]]) } };
     const out: any = await cmd!.run(ctx({ guild, args: ['Citoyens', '#ABC'] }), undefined);
-    expect(out.title).toBe('Couleur changee');
+    expect(out.title).toBe('Couleur mise a jour');
     expect(out.fields?.[1]).toEqual({ name: 'Couleur', value: '#aabbcc', inline: true });
     expect(setColor).toHaveBeenCalledWith('#aabbcc', 'Couleur par commande');
     const invalid: any = await cmd!.run(ctx({ guild, args: ['Citoyens', 'rouge'] }), undefined);
-    expect(invalid.title).toBe('Couleur invalide');
+    expect(invalid.title).toBe('Usage');
     const missing: any = await cmd!.run(ctx({ guild, args: ['Absent', '#fff'] }), undefined);
     expect(missing.title).toBe('Role introuvable');
     setColor.mockRejectedValueOnce({ code: 50013 });
