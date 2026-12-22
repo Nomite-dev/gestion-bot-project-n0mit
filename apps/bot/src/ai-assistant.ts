@@ -965,7 +965,11 @@ export async function autoTriageTicketOnOpen(input: {
     };
     const timeoutMs = Math.max(50, Math.min(AI_TICKET_OPEN_LIMITS.timeoutMs, input.timeoutMs ?? AI_TICKET_OPEN_LIMITS.timeoutMs));
     const res = await triageTicketWithAi({ config, apiKey: key, ticket: ticketForAi, messagesOverride, fetchImpl: input.fetchImpl, timeoutMs, usage: { botId: input.botId, guildId: input.guildId, budget: input.budget, now: input.now } });
-    if (!res.ok) return { attempted: true, ok: false, code: res.error ? res.error.code : 'fallback', message: 'triage indisponible', silent: true, record: null };
+    if (!res.ok) {
+      const code = res.error ? res.error.code : 'fallback';
+      if (code === 'quota_exceeded') return { attempted: false, ok: false, skipped: 'quota_exceeded', code, message: 'quota journalier IA atteint', silent: true, record: null };
+      return { attempted: true, ok: false, code, message: 'triage indisponible', silent: true, record: null };
+    }
     const triage: AiTicketTriage = {
       summary: redactSecrets(res.triage.summary, AI_TICKET_OPEN_LIMITS.summaryMax),
       category: res.triage.category,
