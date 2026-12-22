@@ -63,10 +63,10 @@ describe('V2-77 — autocompletion bornee des commandes cles', () => {
     expect(raw('rolecolor')?.options?.[0]?.autocomplete).toBe(true);
     expect(raw('rolehoist')?.options?.[0]?.autocomplete).toBe(true);
     expect(raw('rolemention')?.options?.[0]?.autocomplete).toBe(true);
-    expect(raw('ticket-fermer2')?.options?.[0]?.autocomplete).toBe(true);
+    expect(raw('close')?.options?.[0]?.autocomplete).toBe(true);
     const all = [...plan.global, ...plan.perGuild] as any[];
     const tickets = all.find((payload) => payload?.name === 'gestion-tickets');
-    const fermer = tickets?.options?.find((option: any) => option?.name === 'ticket-fermer2');
+    const fermer = tickets?.options?.find((option: any) => option?.name === 'close');
     expect(fermer?.options?.[0]?.autocomplete).toBe(true);
     expect(read('modules/sanctions/src/index.ts')).toContain('.setAutocomplete(true)');
     expect(read('modules/suggestions/src/index.ts')).toContain('.setAutocomplete(true)');
@@ -76,6 +76,7 @@ describe('V2-77 — autocompletion bornee des commandes cles', () => {
       expect.objectContaining({ command: 'supprimer-role', option: 'role', source: 'roles' }),
       expect.objectContaining({ command: 'dossiers', subcommand: 'retirer', option: 'identifiant', source: 'sanctions' }),
       expect.objectContaining({ command: 'couper-module', option: 'module', source: 'modules' }),
+      expect.objectContaining({ command: 'close', option: 'identifiant', source: 'tickets' }),
       expect.objectContaining({ command: 'ticket-fermer2', option: 'identifiant', source: 'tickets' }),
     ]));
   });

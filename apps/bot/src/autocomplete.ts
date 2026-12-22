@@ -31,6 +31,7 @@ export const AUTOCOMPLETE_TARGETS: readonly AutocompleteTarget[] = [
   { command: 'renommer-role', option: 'role', source: 'roles' },
   { command: 'couleur-role', option: 'role', source: 'roles' },
   { command: 'couper-module', option: 'module', source: 'modules' },
+  { command: 'close', option: 'identifiant', source: 'tickets' },
   { command: 'ticket-fermer2', option: 'identifiant', source: 'tickets' },
   { command: 'dossiers', subcommand: 'retirer', option: 'identifiant', source: 'sanctions' },
   { command: 'suggestions', subcommand: 'traiter', option: 'identifiant', source: 'suggestions' },
