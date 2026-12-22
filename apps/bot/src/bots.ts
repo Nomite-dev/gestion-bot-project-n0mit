@@ -7,6 +7,7 @@ import { commandCardPayload } from './command-cards';
 import { discoverModules } from './discover';
 import { ModuleManager, type FaultReport } from './manager';
 import { mergeModuleHealthReports, type ModuleHealthReport } from './module-health';
+import { BoundedCache } from './cache-policy';
 import { AlertThrottle, deliverModuleAlert } from './module-alerts';
 import { buildIntentNoticeModel, intentJournalWarning, mergeNotifiedIntents, newlyMissingPrivilegedIntents, summarizePrivilegedIntents } from './intent-notices';
 import { SettingsStore } from './settings';
@@ -92,16 +93,16 @@ interface RunningBot {
 
 const LICENCE_EXEMPT = new Set(['licence', 'aide', 'help', 'prefixe', 'config', 'setup']);
 
-const moduleStore = new SettingsStore();
+const moduleStore = new SettingsStore({ name: 'settings.bots' });
 
 let giveawayTimer: ReturnType<typeof setInterval> | null = null;
 let retentionTimer: ReturnType<typeof setInterval> | null = null;
-const prefixCache = new Map<string, string>();
+const prefixCache = new BoundedCache<string>({ name: 'bots.prefix', ttlMs: 60_000, maxEntries: 5000 });
 const prefixPreviewSchema = z.object({ prefix: z.string().min(1).max(3) });
-const prefixPreviews = new Map<string, { botId: string; guildId: string; userId: string; expiresAt: number; preview: ConfigPreview<{ prefix: string }> }>();
-const automodCache = new Map<string, { automod: boolean; at: number }>();
-const moduleCache = new Map<string, { on: boolean; at: number }>();
-const ownerCache = new Map<string, { id: string | null; at: number }>();
+const prefixPreviews = new BoundedCache<{ botId: string; guildId: string; userId: string; expiresAt: number; preview: ConfigPreview<{ prefix: string }> }>({ name: 'bots.prefixPreviews', ttlMs: 120_000, maxEntries: 500 });
+const automodCache = new BoundedCache<{ automod: boolean; at: number }>({ name: 'bots.automod', ttlMs: 60_000, maxEntries: 5000 });
+const moduleCache = new BoundedCache<{ on: boolean; at: number }>({ name: 'bots.modules', ttlMs: 60_000, maxEntries: 5000 });
+const ownerCache = new BoundedCache<{ id: string | null; at: number }>({ name: 'bots.owner', ttlMs: 15_000, maxEntries: 2000 });
 /** Propriétaire attribué au bot depuis le panneau (portée sentinelle, hors serveur). */
 async function botOwner(botId: string): Promise<string | null> {
   const hit = ownerCache.get(botId);
@@ -114,7 +115,7 @@ async function botOwner(botId: string): Promise<string | null> {
 }
 export function clearBotOwnerCache(botId?: string) { if (botId) ownerCache.delete(botId); else ownerCache.clear(); }
 
-const logRoutesCache = new Map<string, { routes: LogRoutes; at: number }>();
+const logRoutesCache = new BoundedCache<{ routes: LogRoutes; at: number }>({ name: 'bots.logRoutes', ttlMs: 60_000, maxEntries: 5000 });
 async function logRoutesFor(botId: string, guildId: string): Promise<LogRoutes> {
   const key = botId + ':' + guildId;
   const hit = logRoutesCache.get(key);
@@ -146,7 +147,7 @@ export interface AutomodRules {
 }
 
 const DEFAULT_AUTOMOD: AutomodRules = { invites: true, links: false, mentions: 6, words: [], exemptRoles: [], dryRun: false };
-const ruleCache = new Map<string, { rules: AutomodRules; at: number }>();
+const ruleCache = new BoundedCache<{ rules: AutomodRules; at: number }>({ name: 'bots.automodRules', ttlMs: 60_000, maxEntries: 5000 });
 
 function normalizeRules(raw: unknown): AutomodRules {
   const r = (raw ?? {}) as Partial<AutomodRules>;
@@ -183,7 +184,7 @@ async function saveAutomodRules(botId: string, guildId: string, rules: AutomodRu
   ruleCache.set(botId + ':' + guildId, { rules, at: Date.now() });
 }
 
-const ticketCache = new Map<string, { categoryId: string | null; at: number }>();
+const ticketCache = new BoundedCache<{ categoryId: string | null; at: number }>({ name: 'bots.tickets', ttlMs: 15_000, maxEntries: 5000 });
 
 /** Réglages du module tickets, stockés dans ModuleSettings pour éviter une migration. */
 async function ticketSettings(botId: string, guildId: string): Promise<{ categoryId: string | null }> {
@@ -201,7 +202,7 @@ async function ticketSettings(botId: string, guildId: string): Promise<{ categor
 
 export interface LevelsConfig { min: number; max: number }
 const DEFAULT_LEVELS: LevelsConfig = { min: 5, max: 15 };
-const levelsCache = new Map<string, { cfg: LevelsConfig; at: number }>();
+const levelsCache = new BoundedCache<{ cfg: LevelsConfig; at: number }>({ name: 'bots.levels', ttlMs: 60_000, maxEntries: 5000 });
 
 function normalizeLevels(raw: unknown): LevelsConfig {
   const r = (raw ?? {}) as Partial<LevelsConfig>;
@@ -244,7 +245,7 @@ export interface JournalFlags {
 }
 
 const DEFAULT_JOURNAL: JournalFlags = { messages: true, members: true, salons: true, moderation: true };
-const journalCache = new Map<string, { flags: JournalFlags; at: number }>();
+const journalCache = new BoundedCache<{ flags: JournalFlags; at: number }>({ name: 'bots.journal', ttlMs: 60_000, maxEntries: 5000 });
 
 function normalizeJournal(raw: unknown): JournalFlags {
   const r = (raw ?? {}) as Partial<JournalFlags>;
@@ -290,7 +291,7 @@ export interface AntiraidState {
 }
 
 const DEFAULT_ANTIRAID: AntiraidState = { enabled: false, joinsPerMinute: 8 };
-const antiraidCache = new Map<string, { state: AntiraidState; at: number }>();
+const antiraidCache = new BoundedCache<{ state: AntiraidState; at: number }>({ name: 'bots.antiraid', ttlMs: 60_000, maxEntries: 5000 });
 const joinTracker = new Map<string, number[]>();
 
 async function antiraidState(botId: string, guildId: string): Promise<AntiraidState> {

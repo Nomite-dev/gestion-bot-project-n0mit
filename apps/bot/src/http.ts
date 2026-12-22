@@ -22,6 +22,8 @@ export interface HealthPayload {
   modules: Array<{ id: string; version: string; cut: boolean }>;
   /** Rapport de sante borne des modules (V2-79), sans message d erreur brut ni secret. */
   moduleHealth?: unknown;
+  /** Rapport borne des caches memoire P1 (V2-80), sans cle ni valeur ni secret. */
+  cacheHealth?: unknown;
   starting?: boolean;
   status?: 'starting' | 'ok' | 'degraded';
   /** Version applicative reelle et repere de deploiement, exposes au panneau. */

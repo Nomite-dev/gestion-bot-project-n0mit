@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.15';
+export const VERSION = '0.3.16';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.16',
+    date: '2026-12-22',
+    titre: 'Caches memoire P1 bornes et observabilite des evictions',
+    points: [
+      'Garde-fou BoundedCache unifie : TTL, taille maximale, eviction LRU et compteurs hits, misses, evictions expirees et evictions par taille.',
+      'Branchement cible des caches P1 de bots, reglages, extensions, partenariats et alertes sans reecriture globale ni nouvelle commande slash (435 / 223 / 23 inchanges).',
+      'Rapport borne cacheHealth expose dans /health, sans cle ni valeur ni secret, avec totaux et details par cache.',
+      'Tests Vitest dedies ; aucune nouvelle migration (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.15',
     date: '2026-12-22',

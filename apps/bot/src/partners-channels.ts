@@ -1,6 +1,7 @@
 import type { Guild } from 'discord.js';
 import { prisma } from '@nomite/database';
 import type { ShardIsolationGuard } from './sharding';
+import { BoundedCache } from './cache-policy';
 import {
   neutralizeMassMentions,
   type PartnerEvent,
@@ -100,8 +101,14 @@ export function createPrismaPartnerChannelSettingsStore(
 }
 
 export class MemoryPartnerChannelSettingsStore implements PartnerChannelSettingsStore {
-  private readonly rows = new Map<string, PartnerChannelSettings>();
-  constructor(initial: Record<string, unknown> = {}) {
+  private readonly rows: BoundedCache<PartnerChannelSettings>;
+  constructor(initial: Record<string, unknown> = {}, options: { name?: string; maxEntries?: number; register?: boolean } = {}) {
+    this.rows = new BoundedCache<PartnerChannelSettings>({
+      name: options.name ?? 'partners.channels.memory',
+      ttlMs: 10 * 60_000,
+      maxEntries: options.maxEntries ?? 5000,
+      register: options.register,
+    });
     for (const [guildId, raw] of Object.entries(initial)) {
       this.rows.set(guildId, normalizePartnerChannelSettings(raw));
     }

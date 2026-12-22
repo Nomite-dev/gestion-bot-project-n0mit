@@ -1,4 +1,5 @@
 import { redactSecrets, sanitizeErrorText } from '@nomite/core';
+import { BoundedCache } from './cache-policy';
 
 /** Rapport transmis par ModuleManager quand un module leve une erreur ou est coupe. */
 export interface ModuleAlertInput {
@@ -22,16 +23,31 @@ export type AlertFetch = (
   init: { method: string; headers: Record<string, string>; body: string },
 ) => Promise<{ ok: boolean }>;
 
+export interface AlertThrottleOptions {
+  name?: string;
+  maxEntries?: number;
+  register?: boolean;
+}
+
 /** Anti-spam simple : un envoi maximum par cle pendant la fenetre de refroidissement. */
 export class AlertThrottle {
-  private readonly sentAt = new Map<string, number>();
+  private readonly sentAt: BoundedCache<number>;
+  private readonly cooldownMs: number;
 
-  constructor(private readonly cooldownMs: number = 5 * 60_000) {}
+  constructor(cooldownMs: number = 5 * 60_000, options: AlertThrottleOptions = {}) {
+    this.cooldownMs = Math.max(1, Math.floor(cooldownMs));
+    this.sentAt = new BoundedCache<number>({
+      name: options.name ?? 'alerts.throttle',
+      ttlMs: this.cooldownMs,
+      maxEntries: options.maxEntries ?? 2000,
+      register: options.register,
+    });
+  }
 
   allow(key: string, now: number = Date.now()): boolean {
-    const last = this.sentAt.get(key);
+    const last = this.sentAt.get(key, now);
     if (last !== undefined && now - last < this.cooldownMs) return false;
-    this.sentAt.set(key, now);
+    this.sentAt.set(key, now, now);
     return true;
   }
 
@@ -64,7 +80,7 @@ export async function deliverModuleAlert(input: {
   if (!validWebhook && !input.sendOwnerDm) {
     return { sent: false, webhook: false, ownerDm: false, throttled: false, skipped: true };
   }
-  const throttle = input.throttle ?? new AlertThrottle();
+  const throttle = input.throttle ?? new AlertThrottle(5 * 60_000, { name: 'alerts.throttle.ephemeral', maxEntries: 100, register: false });
   const key = input.alert.botId + ':' + input.alert.moduleId + ':' + (input.alert.disabled ? 'cut' : 'fault');
   if (!throttle.allow(key, input.now ?? Date.now())) {
     return { sent: false, webhook: false, ownerDm: false, throttled: true };
