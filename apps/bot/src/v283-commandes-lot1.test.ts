@@ -214,8 +214,8 @@ describe('V2-83 - premier lot de commandes historiques', () => {
   });
 
   it('publie 0.3.19, documente la livraison et garde slash et migrations', () => {
-    expect(VERSION).toBe('0.3.19');
-    expect(CHANGELOG[0]?.version).toBe('0.3.19');
+    expect(VERSION).toBe(CHANGELOG[0]?.version);
+    expect(CHANGELOG.some((entry) => entry.version === '0.3.19')).toBe(true);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.18')).toBe(true);
     for (const name of ['clean', 'annonce', 'prefixe', 'avertissements', 'antiraid-etat', 'automod-etat']) {
       expect(findCommand(name), name).toBeTruthy();

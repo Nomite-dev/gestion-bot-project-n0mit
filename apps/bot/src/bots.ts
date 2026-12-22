@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { commandCardPayload } from './command-cards';
-import { checkPrefixInput, saveGuildPrefix, storageFailureEmbed } from './command-quality';
+import { boundedNotice, checkPrefixInput, saveGuildPrefix, storageFailureEmbed } from './command-quality';
+import { attemptDiscordAction, failureEmbed, successEmbed } from './action-feedback';
 import { discoverModules } from './discover';
 import { ModuleManager, type FaultReport } from './manager';
 import { mergeModuleHealthReports, type ModuleHealthReport } from './module-health';
@@ -1352,15 +1353,35 @@ export class BotRunner {
         const member = i.member as GuildMember;
         const staff = member.permissions.has(PermissionFlagsBits.ManageChannels);
         await i.deferReply(staff ? {} : { ephemeral: true }).catch(() => {});
-        const row = await (prisma as any).ticket.findFirst({ where: { botId: bot.id, channelId: i.channelId, status: 'open' } }).catch(() => null);
-        if (!staff && row && row.userId !== member.id) {
+        const rowAttempt = await attemptDiscordAction(() => (prisma as any).ticket.findFirst({ where: { botId: bot.id, channelId: i.channelId, status: 'open' } }));
+        if (!rowAttempt.ok) {
+          await i.editReply({ embeds: [toEmbed(storageFailureEmbed('Fermeture impossible', 'Le ticket n a pas pu etre verifie. Reessaie dans un instant.'))] }).catch(() => {});
+          return;
+        }
+        const row = rowAttempt.value as { id: string; userId?: string } | null;
+        if (!row) {
+          await i.editReply({ embeds: [toEmbed(boundedNotice('Pas un ticket', 'Ce salon ne correspond a aucun ticket ouvert.'))] }).catch(() => {});
+          return;
+        }
+        if (!staff && row.userId !== member.id) {
           await i.editReply({ content: 'Seul l auteur du ticket ou le staff peut le fermer.' }).catch(() => {});
           return;
         }
-        if (row) await (prisma as any).ticket.update({ where: { id: row.id }, data: { status: 'closed' } }).catch(() => {});
-        await i.editReply({ content: 'Ticket ferme. Le salon sera conserve 24 heures puis archive.' }).catch(() => {});
+        const updated = await attemptDiscordAction(() => (prisma as any).ticket.update({ where: { id: row.id }, data: { status: 'closed' } }));
+        if (!updated.ok) {
+          await i.editReply({ embeds: [toEmbed(storageFailureEmbed('Fermeture impossible', 'Le statut du ticket n a pas pu etre enregistre. Reessaie dans un instant.'))] }).catch(() => {});
+          return;
+        }
         const ch = i.channel;
-        if (ch && 'setName' in ch) await (ch as any).setName('ferme-' + (ch as any).name.replace(/^ferme-/, '').slice(0, 80)).catch(() => {});
+        let renamed = false;
+        if (ch && 'setName' in ch) {
+          const renamedAttempt = await attemptDiscordAction(() => (ch as any).setName('ferme-' + (ch as any).name.replace(/^ferme-/, '').slice(0, 80)));
+          renamed = renamedAttempt.ok;
+        }
+        await i.editReply({ embeds: [toEmbed(successEmbed('Ticket ferme', renamed ? 'Le salon sera conserve 24 heures puis archive.' : 'Le ticket est ferme ; le salon n a pas pu etre renomme.', [
+          { name: 'Statut', value: 'Ferme', inline: true },
+          { name: 'Salon', value: '<#' + i.channelId + '>', inline: true },
+        ]))] }).catch(() => {});
         return;
       }
       if (i.isStringSelectMenu() && i.customId === 'rr:pick' && i.guild && i.member) {
@@ -1395,7 +1416,11 @@ export class BotRunner {
           await i.reply({ content: 'Permission insuffisante.', ephemeral: true }).catch(() => {});
           return;
         }
-        const target = String(i.values[0] ?? '');
+        const target = String(i.values[0] ?? '').trim();
+        if (!/^\d{5,25}$/.test(target)) {
+          await i.reply({ embeds: [toEmbed(failureEmbed('Cible invalide', { code: 10007 }, { action: 'Choisir un membre du panneau' }))], ephemeral: true }).catch(() => {});
+          return;
+        }
         await i.reply({
           content: 'Sanction pour <@' + target + '> :',
           ephemeral: true,
@@ -1405,36 +1430,63 @@ export class BotRunner {
       }
       if (i.isButton() && i.customId.startsWith('mod:act:') && i.guild && i.member) {
         const [, , action, userId] = i.customId.split(':');
+        const allowedActions = new Set(['ban', 'kick', 'timeout', 'warn']);
         if (!(i.member as GuildMember).permissions.has(PermissionFlagsBits.ModerateMembers)) {
           await i.reply({ content: 'Permission insuffisante.', ephemeral: true }).catch(() => {});
           return;
         }
         await i.deferReply({ ephemeral: true }).catch(() => {});
-        const reason = 'Panneau de moderation';
-        let done = '';
-        try {
-          const member = await i.guild.members.fetch(String(userId));
-          if (action === 'ban') { await member.ban({ reason }); done = 'banni'; }
-          else if (action === 'kick') { await member.kick(reason); done = 'expulse'; }
-          else if (action === 'timeout') { await member.timeout(600000, reason); done = 'en timeout 10 minutes'; }
-          else if (action === 'warn') { done = 'averti'; }
-          if (action === 'warn' || action === 'ban' || action === 'kick' || action === 'timeout') {
-            await (prisma as any).sanction.create({ data: { botId: bot.id, guildId: i.guild.id, userId, moderatorId: (i.member as any).id, type: action, reason } }).catch(() => {});
-            try {
-              const cfg2 = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } });
-              if (cfg2?.logChannelId && (await journalOn(bot.id, i.guild.id, 'moderation'))) {
-                const lch = i.guild.channels.cache.get(cfg2.logChannelId);
-                if (lch && lch.isTextBased()) {
-                  await (lch as any).send({ embeds: [toEmbed({ title: 'Sanction', description: '<@' + userId + '> ' + done + ' par <@' + (i.member as any).id + '> (' + action + ')', footer: 'Journal moderation' })] }).catch(() => {});
-                }
-              }
-            } catch { /* journal indisponible */ }
-          }
-        } catch {
-          await i.editReply({ content: 'Action impossible sur ce membre (role trop haut ou membre absent).' }).catch(() => {});
+        if (!action || !userId || !/^\d{5,25}$/.test(userId) || !allowedActions.has(action)) {
+          await i.editReply({ embeds: [toEmbed(failureEmbed('Action impossible', { code: 50035 }, { action: 'Panneau de moderation' }))] }).catch(() => {});
           return;
         }
-        await i.editReply({ content: '<@' + userId + '> ' + done + '.' }).catch(() => {});
+        const reason = 'Panneau de moderation';
+        let done = '';
+        if (action === 'warn') {
+          done = 'averti';
+        } else {
+          const memberAttempt = await attemptDiscordAction(() => i.guild!.members.fetch(String(userId)));
+          if (!memberAttempt.ok) {
+            await i.editReply({ embeds: [toEmbed(failureEmbed('Action impossible', memberAttempt.error, { action: 'Appliquer une sanction', target: '<@' + userId + '>' }))] }).catch(() => {});
+            return;
+          }
+          const member = memberAttempt.value;
+          const actionAttempt = await attemptDiscordAction(async () => {
+            if (action === 'ban') { await member.ban({ reason }); return 'banni'; }
+            if (action === 'kick') { await member.kick(reason); return 'expulse'; }
+            await member.timeout(600000, reason);
+            return 'en timeout 10 minutes';
+          });
+          if (!actionAttempt.ok) {
+            await i.editReply({ embeds: [toEmbed(failureEmbed('Action impossible', actionAttempt.error, { action: 'Appliquer une sanction', target: '<@' + userId + '>' }))] }).catch(() => {});
+            return;
+          }
+          done = actionAttempt.value;
+        }
+        const recorded = await attemptDiscordAction(() => prisma.sanction.create({
+          data: { botId: bot.id, guildId: i.guild!.id, userId: String(userId), moderatorId: (i.member as any).id, type: action, reason },
+        }));
+        if (!recorded.ok) {
+          if (action === 'warn') {
+            await i.editReply({ embeds: [toEmbed(failureEmbed('Avertissement impossible', recorded.error, { action: 'Enregistrer un avertissement', target: '<@' + userId + '>' }))] }).catch(() => {});
+            return;
+          }
+          await i.editReply({ embeds: [toEmbed(storageFailureEmbed('Sanction appliquee, historique non enregistre', '<@' + userId + '> a ete ' + done + ', mais la sanction n a pas pu etre enregistree.'))] }).catch(() => {});
+          return;
+        }
+        try {
+          const cfg2 = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } });
+          if (cfg2?.logChannelId && (await journalOn(bot.id, i.guild.id, 'moderation'))) {
+            const lch = i.guild.channels.cache.get(cfg2.logChannelId);
+            if (lch && lch.isTextBased()) {
+              await (lch as any).send({ embeds: [toEmbed({ title: 'Sanction', description: '<@' + userId + '> ' + done + ' par <@' + (i.member as any).id + '> (' + action + ')', footer: 'Journal moderation' })] }).catch(() => {});
+            }
+          }
+        } catch { /* journal indisponible */ }
+        await i.editReply({ embeds: [toEmbed(successEmbed('Sanction appliquee', '<@' + userId + '> ' + done + '.', [
+          { name: 'Action', value: action, inline: true },
+          { name: 'Moderateur', value: '<@' + (i.member as any).id + '>', inline: true },
+        ]))] }).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId === 'cfg:ar:toggle' && i.guild) {
