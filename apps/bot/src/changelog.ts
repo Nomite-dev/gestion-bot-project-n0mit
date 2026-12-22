@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.14';
+export const VERSION = '0.3.15';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.15',
+    date: '2026-12-22',
+    titre: 'Sante bornee des modules et resilience du pilotage',
+    points: [
+      'Rapport de sante des modules expose dans /health sous moduleHealth : executions, latence bornee, erreurs recentes et modules coupes.',
+      'Compteurs par module bornes par une fenetre glissante, un plafond de modules, un plafond de compteurs et une latence maximale, sans message d erreur brut ni secret.',
+      'Branchement dans ModuleManager sur les commandes et evenements, fusion multi-bots dans BotRunner et /health, sans nouvelle commande slash (435 / 223 / 23 inchanges).',
+      'Tests Vitest dedies et aucune nouvelle migration (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.14',
     date: '2026-12-22',

@@ -9,6 +9,7 @@ import { BotRunner } from './bots';
 import { startServer } from './http';
 import { moduleHealth } from './diagnostics';
 import { computeHealthState } from './health-policy';
+import { mergeModuleHealthReports } from './module-health';
 import { summarizePrivilegedIntents } from './intent-notices';
 import { VERSION } from './changelog';
 import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@nomite/automations';
@@ -100,6 +101,10 @@ async function main() {
           ? Math.round(legacy.client.ws.ping)
           : managed.reduce((best, b) => Math.max(best, b.ready ? b.pingMs : 0), 0),
         modules: legacy ? legacy.manager.list() : await moduleHealth(runner),
+        moduleHealth: mergeModuleHealthReports([
+          runner.moduleHealthReport(),
+          ...(legacy ? [legacy.manager.healthReport()] : []),
+        ]),
         // Intents privilegies reellement accordes : alerte claire dans le panneau via le resume /health.
         intents: summarizePrivilegedIntents(managed),
         prefixe: managed.every((b) => b.prefixEnabled !== false),

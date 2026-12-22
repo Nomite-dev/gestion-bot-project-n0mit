@@ -9,6 +9,7 @@ import {
 import type { SettingsStore } from './settings';
 import { canActivateRpExtension, isPremiumPlan, isRpExtension } from './licence-admin';
 import { resolveGroupedSlashCommand } from './slash-groups';
+import { ModuleHealthMonitor } from './module-health';
 
 const FAULT_LIMIT = 5;
 const FAULT_WINDOW_MS = 60_000;
@@ -37,6 +38,7 @@ export class ModuleManager {
   private commands = new Map<string, { module: ModuleManifest; command: CommandDefinition }>();
   private faults = new Map<string, number[]>();
   private cut = new Set<string>();
+  private readonly moduleHealth = new ModuleHealthMonitor();
 
   constructor(
     private client: Client,
@@ -53,6 +55,7 @@ export class ModuleManager {
 
     for (const m of order) {
       this.modules.set(m.id, m);
+      this.moduleHealth.track(m.id);
       for (const command of m.commands) {
         const name = command.data.name;
         if (this.options.reserved?.(name)) {
@@ -82,6 +85,11 @@ export class ModuleManager {
     return [...this.modules.values()].map((m) => ({ id: m.id, version: m.version, cut: this.cut.has(m.id) }));
   }
 
+  /** Rapport de sante borne des modules, sans message d erreur brut ni secret. */
+  healthReport(now: number = Date.now()) {
+    return this.moduleHealth.snapshot(now, this.cut);
+  }
+
   commandsJson() {
     return [...this.commands.values()].map((c) => c.command.data.toJSON());
   }
@@ -102,6 +110,7 @@ export class ModuleManager {
     const recent = (this.faults.get(m.id) ?? []).filter((t) => now - t < FAULT_WINDOW_MS);
     recent.push(now);
     this.faults.set(m.id, recent);
+    this.moduleHealth.recordFault(m.id, now);
 
     const disabled = recent.length >= FAULT_LIMIT;
     if (disabled) this.cut.add(m.id);
@@ -138,13 +147,16 @@ export class ModuleManager {
     const entry = this.commands.get(interaction.commandName) ?? (resolved ? this.commands.get(resolved) : undefined);
     if (!entry) return;
 
+    const startedAt = Date.now();
     try {
       if (!(await this.active(interaction.guildId, entry.module))) {
         await interaction.reply({ content: 'Ce module est désactivé sur ce serveur, ou réservé à Premium (quota extensions RP).', ephemeral: true });
         return;
       }
       await entry.command.execute(interaction, this.context(entry.module));
+      this.moduleHealth.recordExecution(entry.module.id, Date.now() - startedAt);
     } catch (err) {
+      this.moduleHealth.recordExecution(entry.module.id, Date.now() - startedAt);
       this.fault(entry.module, err);
       const msg = { content: 'Une erreur est survenue dans ce module.', ephemeral: true };
       if (interaction.deferred || interaction.replied) await interaction.followUp(msg).catch(() => {});
@@ -164,10 +176,13 @@ export class ModuleManager {
 
         for (const m of this.modules.values()) {
           for (const e of m.events.filter((x) => x.event === name)) {
+            const startedAt = Date.now();
             try {
               if (!(await this.active(guildId, m))) continue;
               await (e.execute as (...a: unknown[]) => unknown)(this.context(m), ...args);
+              this.moduleHealth.recordExecution(m.id, Date.now() - startedAt);
             } catch (err) {
+              this.moduleHealth.recordExecution(m.id, Date.now() - startedAt);
               this.fault(m, err);
             }
           }

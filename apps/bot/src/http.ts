@@ -20,6 +20,8 @@ export interface HealthPayload {
   guilds: number;
   pingMs: number;
   modules: Array<{ id: string; version: string; cut: boolean }>;
+  /** Rapport de sante borne des modules (V2-79), sans message d erreur brut ni secret. */
+  moduleHealth?: unknown;
   starting?: boolean;
   status?: 'starting' | 'ok' | 'degraded';
   /** Version applicative reelle et repere de deploiement, exposes au panneau. */
