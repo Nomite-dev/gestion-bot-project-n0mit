@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.25';
+export const VERSION = '0.3.26';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,18 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.26',
+    date: '2026-12-22',
+    titre: 'Gestion et depannage des salons et roles dans le panneau admin',
+    points: [
+      'Routes admin protegees session + CSRF pour lister les salons et les roles d un serveur connecte, modifier un salon (nom, sujet, slowmode) et creer ou modifier un role (nom, couleur, position, permissions explicites).',
+      'Garde-fous stricts : bornes refusees hors limite (nom 100, sujet 1024, slowmode 21600 secondes, position 250, couleur 0xFFFFFF), permissions Discord et hierarchie controlees, @everyone et roles integres refuses, liste blanche de permissions sans Administrator.',
+      'Dry-run sans ecriture ni audit, confirmation explicite obligatoire, repli propre sans faux succes, erreurs Discord mappees et journalisation audit_logs des modifications reelles.',
+      'Vue Salons et roles dediee dans le panneau admin embarque : selection du serveur, editeurs de salon et de role, creation de role, dry-run, confirmation et journal d audit recent.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.25',
     date: '2026-12-22',
@@ -134,169 +146,169 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     version: '0.3.14',
     date: '2026-12-22',
-    titre: 'Référentiel et garde-fous catalogue',
+    titre: 'RÃ©fÃ©rentiel et garde-fous catalogue',
     points: [
-      'Référentiel des commandes recalé sur les 415 commandes natives, les 12 catégories, les permissions, les statuts et les alias canoniques.',
-      'Garde-fous Vitest dédiés sur les compteurs slash 435 / 223 / 23, la liste figée des 23 commandes ignorées et l’intégrité des alias.',
-      'Contrôle de cohérence du référentiel, de la couverture de l’aide et des limites de 25 sous-commandes par parent.',
-      'Aucune nouvelle commande slash, aucune nouvelle migration et aucune réécriture globale des fichiers sensibles.'
+      'RÃ©fÃ©rentiel des commandes recalÃ© sur les 415 commandes natives, les 12 catÃ©gories, les permissions, les statuts et les alias canoniques.',
+      'Garde-fous Vitest dÃ©diÃ©s sur les compteurs slash 435 / 223 / 23, la liste figÃ©e des 23 commandes ignorÃ©es et lâintÃ©gritÃ© des alias.',
+      'ContrÃ´le de cohÃ©rence du rÃ©fÃ©rentiel, de la couverture de lâaide et des limites de 25 sous-commandes par parent.',
+      'Aucune nouvelle commande slash, aucune nouvelle migration et aucune rÃ©Ã©criture globale des fichiers sensibles.'
     ],
   },
   {
     version: '0.3.13',
     date: '2026-12-22',
-    titre: 'Autocomplétion bornée des commandes clés',
+    titre: 'AutocomplÃ©tion bornÃ©e des commandes clÃ©s',
     points: [
-      'Handlers d’autocomplétion bornés à 25 choix et 800 ms sur les rôles, tags, identifiants de sanctions et tickets, noms de modules, suggestions et sondages.',
-      'Repli propre sur liste vide en cas de délai dépassé, d’erreur de source ou d’interaction expirée ; aucune exception ne remonte au routeur Discord.',
-      'Options autocomplétées déclarées dans les payloads slash existants sans nouvelle commande : compteurs 435 / 223 / 23 inchangés et 25 migrations inchangées.',
-      'Tests Vitest dédiés sur filtrage, déduplication, bornage, timeout, erreurs et routage des interactions.'
+      'Handlers dâautocomplÃ©tion bornÃ©s Ã  25 choix et 800 ms sur les rÃ´les, tags, identifiants de sanctions et tickets, noms de modules, suggestions et sondages.',
+      'Repli propre sur liste vide en cas de dÃ©lai dÃ©passÃ©, dâerreur de source ou dâinteraction expirÃ©e ; aucune exception ne remonte au routeur Discord.',
+      'Options autocomplÃ©tÃ©es dÃ©clarÃ©es dans les payloads slash existants sans nouvelle commande : compteurs 435 / 223 / 23 inchangÃ©s et 25 migrations inchangÃ©es.',
+      'Tests Vitest dÃ©diÃ©s sur filtrage, dÃ©duplication, bornage, timeout, erreurs et routage des interactions.'
     ],
   },
   {
     version: '0.3.12',
     date: '2026-12-22',
-    titre: 'Menus contextuels : actions de modération modulaires et contrôlées',
+    titre: 'Menus contextuels : actions de modÃ©ration modulaires et contrÃ´lÃ©es',
     points: [
       'Quatre nouveaux menus contextuels : Dossier membre, Avertir (membre) et Signaler le message, Supprimer et avertir (message), en plus des quatre menus de lecture existants.',
-      'Contrôles de permissions Discord (Modérer les membres, Gérer les messages) et de hiérarchie avant toute action : cible non bot, non propriétaire, différente de l’auteur et strictement sous le rôle le plus haut du modérateur.',
-      'Actions tracées : lecture bornée du dossier de sanctions hors sanctions révoquées, avertissement enregistré au casier, signalement inscrit au journal d’audit et transmis au salon de journalisation configuré.',
-      'Huit menus contextuels au total (4 membre / 4 message), sous les limites Discord séparées de 5 par type ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration Prisma.',
+      'ContrÃ´les de permissions Discord (ModÃ©rer les membres, GÃ©rer les messages) et de hiÃ©rarchie avant toute action : cible non bot, non propriÃ©taire, diffÃ©rente de lâauteur et strictement sous le rÃ´le le plus haut du modÃ©rateur.',
+      'Actions tracÃ©es : lecture bornÃ©e du dossier de sanctions hors sanctions rÃ©voquÃ©es, avertissement enregistrÃ© au casier, signalement inscrit au journal dâaudit et transmis au salon de journalisation configurÃ©.',
+      'Huit menus contextuels au total (4 membre / 4 message), sous les limites Discord sÃ©parÃ©es de 5 par type ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration Prisma.',
     ],
   },
   {
     version: '0.3.11',
     date: '2026-12-22',
-    titre: 'Sharding : branchement du garde-fou et partition des états mémoire P0',
+    titre: 'Sharding : branchement du garde-fou et partition des Ã©tats mÃ©moire P0',
     points: [
-      'ShardIsolationGuard et shardOwnershipForGuild branchés sur le relais d’événements Partenariats, les balayages de rôles temporaires, les minuteurs giveaways, la reprise des sondages et les événements ciblés du bot.',
-      'Balayage de rétention global limité au shard coordinateur (shard 0) en multi-shard, avec repli explicite et testable en mode single (shardCount = 1 par défaut).',
-      'États mémoire P0 bornés et partitionnés par shardId et guildId : anti-spam automod, compteurs et mode raid anti-raid, onboarding en attente ; contrôle de cohérence sans valeur ni secret exposé.',
-      'Tests Vitest dédiés sur logique pure et faux contexte d’exécution ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration.',
+      'ShardIsolationGuard et shardOwnershipForGuild branchÃ©s sur le relais dâÃ©vÃ©nements Partenariats, les balayages de rÃ´les temporaires, les minuteurs giveaways, la reprise des sondages et les Ã©vÃ©nements ciblÃ©s du bot.',
+      'Balayage de rÃ©tention global limitÃ© au shard coordinateur (shard 0) en multi-shard, avec repli explicite et testable en mode single (shardCount = 1 par dÃ©faut).',
+      'Ãtats mÃ©moire P0 bornÃ©s et partitionnÃ©s par shardId et guildId : anti-spam automod, compteurs et mode raid anti-raid, onboarding en attente ; contrÃ´le de cohÃ©rence sans valeur ni secret exposÃ©.',
+      'Tests Vitest dÃ©diÃ©s sur logique pure et faux contexte dâexÃ©cution ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration.',
     ],
   },
   {
     version: '0.3.10',
     date: '2026-12-22',
-    titre: 'Sharding : inventaire des états mémoire et garde-fou d’isolation par shard',
+    titre: 'Sharding : inventaire des Ã©tats mÃ©moire et garde-fou dâisolation par shard',
     points: [
-      'Garde-fou d’isolation ShardIsolationGuard et shardOwnershipForGuild : décision pure single, owned, foreign-shard ou invalid-guild, sans exception, avec exécution conditionnelle par guild.',
-      'Inventaire détaillé des états mémoire à externaliser vers PostgreSQL/Redis avant le multi-shard : minuteurs, compteurs anti-raid, sessions HTTP, caches et disjoncteurs.',
-      'Variables SHARD_COUNT et SHARD_IDS documentées avec repli sûr en mode single ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration.',
-      'Tests Vitest dédiés sur le routage, l’isolation, le filtrage des guildes et l’absence d’exécution sur un shard étranger.'
+      'Garde-fou dâisolation ShardIsolationGuard et shardOwnershipForGuild : dÃ©cision pure single, owned, foreign-shard ou invalid-guild, sans exception, avec exÃ©cution conditionnelle par guild.',
+      'Inventaire dÃ©taillÃ© des Ã©tats mÃ©moire Ã  externaliser vers PostgreSQL/Redis avant le multi-shard : minuteurs, compteurs anti-raid, sessions HTTP, caches et disjoncteurs.',
+      'Variables SHARD_COUNT et SHARD_IDS documentÃ©es avec repli sÃ»r en mode single ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration.',
+      'Tests Vitest dÃ©diÃ©s sur le routage, lâisolation, le filtrage des guildes et lâabsence dâexÃ©cution sur un shard Ã©tranger.'
     ],
   },
   {
     version: '0.3.9',
     date: '2026-12-22',
-    titre: 'Sécurité continue : rotation idempotente, journaux et permissions durcis',
+    titre: 'SÃ©curitÃ© continue : rotation idempotente, journaux et permissions durcis',
     points: [
-      'Ré-chiffrement idempotent BOT_ENCRYPTION_KEY via reencryptSecret et procédure de rotation complétée sans exposition des secrets.',
-      'Journal d’audit et logger structuré : masquage des clés sensibles et assainissement des chaînes (Bearer, URL avec identifiants, jetons préfixés).',
-      'Limiteur POST borné en mémoire, cookie CSRF encodé et validé, permissions d’invitation sans Administrateur, MentionEveryone ni ManageWebhooks.',
-      'Tests Vitest dédiés ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration.'
+      'RÃ©-chiffrement idempotent BOT_ENCRYPTION_KEY via reencryptSecret et procÃ©dure de rotation complÃ©tÃ©e sans exposition des secrets.',
+      'Journal dâaudit et logger structurÃ© : masquage des clÃ©s sensibles et assainissement des chaÃ®nes (Bearer, URL avec identifiants, jetons prÃ©fixÃ©s).',
+      'Limiteur POST bornÃ© en mÃ©moire, cookie CSRF encodÃ© et validÃ©, permissions dâinvitation sans Administrateur, MentionEveryone ni ManageWebhooks.',
+      'Tests Vitest dÃ©diÃ©s ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration.'
     ],
   },
   {
     version: '0.3.8',
     date: '2026-12-22',
-    titre: 'Intents privilégiés : alerte claire dans le journal et le panneau',
+    titre: 'Intents privilÃ©giÃ©s : alerte claire dans le journal et le panneau',
     points: [
-      'Synthèse des intents Message Content et Server Members réellement accordés, exposée dans /health et reprise par le résumé partagé avec le panneau et les commandes.',
-      'Le panneau affiche une alerte explicite et le statut Opérationnel avec avertissements quand un intent manque, avec les conséquences et les bots concernés.',
-      'Journal de démarrage : message précis pour chaque intent refusé, échec d’envoi aux propriétaires journalisé sans être masqué, absence de propriétaire joignable signalée.',
-      'Documentation de vérification Discord complétée ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration, tests Vitest dédiés.'
+      'SynthÃ¨se des intents Message Content et Server Members rÃ©ellement accordÃ©s, exposÃ©e dans /health et reprise par le rÃ©sumÃ© partagÃ© avec le panneau et les commandes.',
+      'Le panneau affiche une alerte explicite et le statut OpÃ©rationnel avec avertissements quand un intent manque, avec les consÃ©quences et les bots concernÃ©s.',
+      'Journal de dÃ©marrage : message prÃ©cis pour chaque intent refusÃ©, Ã©chec dâenvoi aux propriÃ©taires journalisÃ© sans Ãªtre masquÃ©, absence de propriÃ©taire joignable signalÃ©e.',
+      'Documentation de vÃ©rification Discord complÃ©tÃ©e ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration, tests Vitest dÃ©diÃ©s.'
     ],
   },
   {
     version: '0.3.7',
     date: '2026-12-22',
-    titre: 'RGPD : purge serveur complétée et liens légaux dans /infos',
+    titre: 'RGPD : purge serveur complÃ©tÃ©e et liens lÃ©gaux dans /infos',
     points: [
-      'Purge GuildDelete étendue aux recours et notes de sanctions, événements de tickets, actions anti-raid, écritures économiques et compteurs de dossiers, sans migration.',
-      'Export membre enrichi des recours de sanctions ; suppression et anonymisation complétées pour les recours et les tickets pris en charge.',
-      'Commande /infos : liens directs vers Confidentialité et Conditions via PUBLIC_URL, sans nouvelle commande ni changement des compteurs slash 435 / 223 / 23.',
-      'Tests Vitest dédiés sur la rétention planifiée, la purge serveur, les liens légaux et l’absence de mojibake UTF-8.'
+      'Purge GuildDelete Ã©tendue aux recours et notes de sanctions, Ã©vÃ©nements de tickets, actions anti-raid, Ã©critures Ã©conomiques et compteurs de dossiers, sans migration.',
+      'Export membre enrichi des recours de sanctions ; suppression et anonymisation complÃ©tÃ©es pour les recours et les tickets pris en charge.',
+      'Commande /infos : liens directs vers ConfidentialitÃ© et Conditions via PUBLIC_URL, sans nouvelle commande ni changement des compteurs slash 435 / 223 / 23.',
+      'Tests Vitest dÃ©diÃ©s sur la rÃ©tention planifiÃ©e, la purge serveur, les liens lÃ©gaux et lâabsence de mojibake UTF-8.'
     ],
   },
   {
     version: '0.3.6',
     date: '2026-12-21',
-    titre: 'Deuxième lot de contrôle des actions réelles et hygiène des commandes',
+    titre: 'DeuxiÃ¨me lot de contrÃ´le des actions rÃ©elles et hygiÃ¨ne des commandes',
     points: [
-      'Vérification et documentation de huit commandes à action réelle supplémentaires (retrait de timeout, embed, sondage, rôles, rôle temporaire, liste des bannis), sans nouvelle commande slash.',
-      'Alias historiques couleur-role, renommer-role et supprimer-role confirmés vers leur handler canonique unique ; registre sans doublon ni conflit et plan slash stable à 435 disponibles, 223 uniques et 23 ignorées.',
-      'Tests Vitest dédiés et contrôles explicites d’absence de mojibake UTF-8 et de collision d’alias.'
+      'VÃ©rification et documentation de huit commandes Ã  action rÃ©elle supplÃ©mentaires (retrait de timeout, embed, sondage, rÃ´les, rÃ´le temporaire, liste des bannis), sans nouvelle commande slash.',
+      'Alias historiques couleur-role, renommer-role et supprimer-role confirmÃ©s vers leur handler canonique unique ; registre sans doublon ni conflit et plan slash stable Ã  435 disponibles, 223 uniques et 23 ignorÃ©es.',
+      'Tests Vitest dÃ©diÃ©s et contrÃ´les explicites dâabsence de mojibake UTF-8 et de collision dâalias.'
     ],
   },
   {
     version: '0.3.5',
     date: '2026-12-21',
-    titre: 'Export borné du rapport de modération et contrôle des actions réelles',
+    titre: 'Export bornÃ© du rapport de modÃ©ration et contrÃ´le des actions rÃ©elles',
     points: [
-      'Sous-commande /dossiers rapport : nouvelle option facultative format (texte par défaut, compact ou CSV), toujours bornée à 1 800 caractères et sans nouvelle commande slash.',
-      'Export CSV structuré par modérateur et type, avec neutralisation des cellules commençant par un caractère de formule et note explicite des modérateurs non affichés.',
-      'Documentation et tests Vitest dédiés sur un sous-ensemble ciblé de commandes à action réelle (verrouillage, purge, mode lent, envoi de message, débannissement).',
+      'Sous-commande /dossiers rapport : nouvelle option facultative format (texte par dÃ©faut, compact ou CSV), toujours bornÃ©e Ã  1 800 caractÃ¨res et sans nouvelle commande slash.',
+      'Export CSV structurÃ© par modÃ©rateur et type, avec neutralisation des cellules commenÃ§ant par un caractÃ¨re de formule et note explicite des modÃ©rateurs non affichÃ©s.',
+      'Documentation et tests Vitest dÃ©diÃ©s sur un sous-ensemble ciblÃ© de commandes Ã  action rÃ©elle (verrouillage, purge, mode lent, envoi de message, dÃ©bannissement).',
     ],
   },
   {
     version: '0.3.4',
     date: '2026-12-21',
-    titre: 'Rapport de modération réutilisable par période',
+    titre: 'Rapport de modÃ©ration rÃ©utilisable par pÃ©riode',
     points: [
-      'Nouvelle sous-commande /dossiers rapport : synthèse texte copiable des sanctions par période (24 heures, 7, 30, 90 jours ou tout l’historique), avec filtre facultatif sur un modérateur.',
-      'Rapport borné à 1 800 caractères, calcul agrégé à la demande sans minuterie ; détail complet par type, top 10 des modérateurs et mention explicite des modérateurs non affichés.',
-      'Aucune nouvelle commande slash : la sous-commande est rattachée au parent existant dossiers et le plan reste à 435 disponibles, 223 uniques et 23 ignorées ; tests Vitest dédiés.',
+      'Nouvelle sous-commande /dossiers rapport : synthÃ¨se texte copiable des sanctions par pÃ©riode (24 heures, 7, 30, 90 jours ou tout lâhistorique), avec filtre facultatif sur un modÃ©rateur.',
+      'Rapport bornÃ© Ã  1 800 caractÃ¨res, calcul agrÃ©gÃ© Ã  la demande sans minuterie ; dÃ©tail complet par type, top 10 des modÃ©rateurs et mention explicite des modÃ©rateurs non affichÃ©s.',
+      'Aucune nouvelle commande slash : la sous-commande est rattachÃ©e au parent existant dossiers et le plan reste Ã  435 disponibles, 223 uniques et 23 ignorÃ©es ; tests Vitest dÃ©diÃ©s.',
     ],
   },
   {
     version: '0.3.3',
     date: '2026-12-21',
-    titre: 'Statistiques de modération par modérateur et période',
+    titre: 'Statistiques de modÃ©ration par modÃ©rateur et pÃ©riode',
     points: [
-      'Commande /dossiers stats : résumé léger des sanctions par modérateur et par période (24 heures, 7, 30, 90 jours ou tout l’historique), avec filtre facultatif sur un modérateur.',
-      'Calcul agrégé unique à la demande, sans minuterie ni boucle de fond ; affichage plafonné aux 10 modérateurs les plus actifs, avec total et nombre de modérateurs complets.',
-      'Aucune nouvelle commande slash : la sous-commande est rattachée au parent existant dossiers et le plan reste à 435 disponibles, 223 uniques et 23 ignorées ; tests Vitest dédiés.',
+      'Commande /dossiers stats : rÃ©sumÃ© lÃ©ger des sanctions par modÃ©rateur et par pÃ©riode (24 heures, 7, 30, 90 jours ou tout lâhistorique), avec filtre facultatif sur un modÃ©rateur.',
+      'Calcul agrÃ©gÃ© unique Ã  la demande, sans minuterie ni boucle de fond ; affichage plafonnÃ© aux 10 modÃ©rateurs les plus actifs, avec total et nombre de modÃ©rateurs complets.',
+      'Aucune nouvelle commande slash : la sous-commande est rattachÃ©e au parent existant dossiers et le plan reste Ã  435 disponibles, 223 uniques et 23 ignorÃ©es ; tests Vitest dÃ©diÃ©s.',
     ],
   },
   {
     version: '0.3.2',
     date: '2026-12-21',
-    titre: 'Garde-fou anti-farm des sondages et stabilité slash',
+    titre: 'Garde-fou anti-farm des sondages et stabilitÃ© slash',
     points: [
-      'Sondages : garde-fou anti-farm et de statut borné, sans minuterie ni boucle : vérification du cycle de vie réel (planifié, actif, terminé, annulé), de l’option, de l’unicité du votant, des doublons et d’un cooldown court par membre et par sondage.',
-      'Suivi mémoire limité à 500 entrées avec éviction des plus anciennes ; un vote sur un sondage expiré est refusé et le statut est clôturé.',
-      'Vérification slash : outils-finance et outils-nombres restent documentés dans les 23 commandes ignorées, calculs étant déjà à 25/25 sous-commandes ; les tests dédiés confirment que le total ne remonte pas.',
+      'Sondages : garde-fou anti-farm et de statut bornÃ©, sans minuterie ni boucle : vÃ©rification du cycle de vie rÃ©el (planifiÃ©, actif, terminÃ©, annulÃ©), de lâoption, de lâunicitÃ© du votant, des doublons et dâun cooldown court par membre et par sondage.',
+      'Suivi mÃ©moire limitÃ© Ã  500 entrÃ©es avec Ã©viction des plus anciennes ; un vote sur un sondage expirÃ© est refusÃ© et le statut est clÃ´turÃ©.',
+      'VÃ©rification slash : outils-finance et outils-nombres restent documentÃ©s dans les 23 commandes ignorÃ©es, calculs Ã©tant dÃ©jÃ  Ã  25/25 sous-commandes ; les tests dÃ©diÃ©s confirment que le total ne remonte pas.',
     ],
   },
   {
     version: '0.3.1',
     date: '2026-12-21',
-    titre: 'Rappels bornés et contrôle des parents slash',
+    titre: 'Rappels bornÃ©s et contrÃ´le des parents slash',
     points: [
-      'Nouveau module isolé rappels : commande /outils-dates rappel pour créer, lister ou annuler des rappels personnels, avec un maximum de 25 rappels actifs par serveur, 5 par membre, une durée bornée de 30 secondes à 7 jours et un texte limité à 280 caractères.',
-      'Persistance dans les réglages de module sans migration Prisma ; une seule minuterie réarmée par serveur, reprise au démarrage et retrait des rappels échus ou en échec pour éviter toute boucle infinie.',
-      'Contrôle de cohérence des parents slash outils-finance, outils-dates et outils-nombres : outils-dates devient publié via la sous-commande rappel, les 23 commandes ignorées restent documentées sous le seuil de 30, et des tests Vitest dédiés couvrent rappels et cohérence.',
+      'Nouveau module isolÃ© rappels : commande /outils-dates rappel pour crÃ©er, lister ou annuler des rappels personnels, avec un maximum de 25 rappels actifs par serveur, 5 par membre, une durÃ©e bornÃ©e de 30 secondes Ã  7 jours et un texte limitÃ© Ã  280 caractÃ¨res.',
+      'Persistance dans les rÃ©glages de module sans migration Prisma ; une seule minuterie rÃ©armÃ©e par serveur, reprise au dÃ©marrage et retrait des rappels Ã©chus ou en Ã©chec pour Ã©viter toute boucle infinie.',
+      'ContrÃ´le de cohÃ©rence des parents slash outils-finance, outils-dates et outils-nombres : outils-dates devient publiÃ© via la sous-commande rappel, les 23 commandes ignorÃ©es restent documentÃ©es sous le seuil de 30, et des tests Vitest dÃ©diÃ©s couvrent rappels et cohÃ©rence.',
     ],
   },
   {
     version: '0.3.0',
     date: '2026-12-21',
-    titre: 'Catalogue slash allégé et suggestions enrichies',
+    titre: 'Catalogue slash allÃ©gÃ© et suggestions enrichies',
     points: [
-      'Catalogue slash : regroupement des commandes outils orphelines sous les parents outils-finance, outils-dates et outils-nombres, faisant repasser les commandes ignorées sous 30 sans retirer l’accès préfixe ni les alias.',
-      'Suggestions : nouveau statut « en cours », commande /suggestions commenter pour associer un commentaire et un statut à une suggestion, mise à jour de l’embed publié et garde-fou anti-farm (doublons récents et cooldown par auteur).',
-      'Tests Vitest dédiés au regroupement slash et au cycle statut/commentaire/anti-farm des suggestions.',
+      'Catalogue slash : regroupement des commandes outils orphelines sous les parents outils-finance, outils-dates et outils-nombres, faisant repasser les commandes ignorÃ©es sous 30 sans retirer lâaccÃ¨s prÃ©fixe ni les alias.',
+      'Suggestions : nouveau statut Â« en cours Â», commande /suggestions commenter pour associer un commentaire et un statut Ã  une suggestion, mise Ã  jour de lâembed publiÃ© et garde-fou anti-farm (doublons rÃ©cents et cooldown par auteur).',
+      'Tests Vitest dÃ©diÃ©s au regroupement slash et au cycle statut/commentaire/anti-farm des suggestions.',
     ],
   },
   {
     version: '0.2.9',
     date: '2026-12-21',
-    titre: 'Salons vocaux temporaires et garde ciblée AntiRaid',
+    titre: 'Salons vocaux temporaires et garde ciblÃ©e AntiRaid',
     points: [
-      'Nouveau module isolé vocal-temp : rejoindre un salon hub crée automatiquement un salon vocal temporaire au nom du membre, avec limite de places, modèle de nom configurable, suppression automatique après 60 s de vide, durée maximale de 12 h et réserve bornée à 50 salons.',
-      'Garde ciblée AntiRaid : détection et alerte de création/modification de webhooks, rôles et salons avec permissions ou overwrites dangereux, liste blanche existante, mode alerte ou sécurisé avec retrait des rôles dangereux (désactivable, compatible simulation).',
-      'Commandes /vocal-temp configurer, statut, desactiver, nettoyer et /antiraid garde ; tests Vitest dédiés aux états vocaux et à la classification des événements sensibles.',
+      'Nouveau module isolÃ© vocal-temp : rejoindre un salon hub crÃ©e automatiquement un salon vocal temporaire au nom du membre, avec limite de places, modÃ¨le de nom configurable, suppression automatique aprÃ¨s 60 s de vide, durÃ©e maximale de 12 h et rÃ©serve bornÃ©e Ã  50 salons.',
+      'Garde ciblÃ©e AntiRaid : dÃ©tection et alerte de crÃ©ation/modification de webhooks, rÃ´les et salons avec permissions ou overwrites dangereux, liste blanche existante, mode alerte ou sÃ©curisÃ© avec retrait des rÃ´les dangereux (dÃ©sactivable, compatible simulation).',
+      'Commandes /vocal-temp configurer, statut, desactiver, nettoyer et /antiraid garde ; tests Vitest dÃ©diÃ©s aux Ã©tats vocaux et Ã  la classification des Ã©vÃ©nements sensibles.',
     ],
   },
   {
@@ -304,42 +316,42 @@ export const CHANGELOG: ReleaseNote[] = [
     date: '2026-12-21',
     titre: 'Transcripts de tickets, prise en charge, starboard et correctif /verification-arrivee',
     points: [
-      'Tickets : génération et envoi d’un transcript texte borné (100 messages, 20 000 caractères) à la fermeture, secrets masqués, conservation RGPD 1 à 90 jours (30 par défaut) et purge planifiée toutes les 6 heures.',
-      'Tickets : prise en charge par le staff (/tickets prendre) et libération (/tickets liberer), réattribution possible par un gestionnaire et événements journalisés.',
-      'Nouveau module communautaire isolé starboard : seuil 1 à 20 étoiles (3 par défaut), emoji configurable, anti-farm (bots, auto-étoiles, doublons) et commandes de configuration, statut et retrait.',
-      'Correctif de collision : la commande du module de vérification devient /verification-arrivee pour ne plus être ignorée face à la commande historique /verification.',
+      'Tickets : gÃ©nÃ©ration et envoi dâun transcript texte bornÃ© (100 messages, 20 000 caractÃ¨res) Ã  la fermeture, secrets masquÃ©s, conservation RGPD 1 Ã  90 jours (30 par dÃ©faut) et purge planifiÃ©e toutes les 6 heures.',
+      'Tickets : prise en charge par le staff (/tickets prendre) et libÃ©ration (/tickets liberer), rÃ©attribution possible par un gestionnaire et Ã©vÃ©nements journalisÃ©s.',
+      'Nouveau module communautaire isolÃ© starboard : seuil 1 Ã  20 Ã©toiles (3 par dÃ©faut), emoji configurable, anti-farm (bots, auto-Ã©toiles, doublons) et commandes de configuration, statut et retrait.',
+      'Correctif de collision : la commande du module de vÃ©rification devient /verification-arrivee pour ne plus Ãªtre ignorÃ©e face Ã  la commande historique /verification.',
     ],
   },
   {
     version: '0.2.7',
     date: '2026-12-21',
-    titre: 'Journaux multi-salons, modes simulation et vérification à l’arrivée',
+    titre: 'Journaux multi-salons, modes simulation et vÃ©rification Ã  lâarrivÃ©e',
     points: [
-      'Journaux routés par catégorie (modération, messages, membres, vocal) avec salon dédié ou repli sur le salon général, garde anti-boucle et purge bornée configurable de 7 à 365 jours.',
-      'Mode simulation (dry-run) sur Automod et AntiRaid : détections et actions journalisées [SIMULATION] sans suppression, rôle, exclusion ni incident réel.',
-      'Socle persistant de vérification à l’arrivée : bouton ou rôle temporaire, validation par le membre, expiration rattrapée au redémarrage et expulsion optionnelle.',
-      'Tests Vitest dédiés routage journaux, anti-boucle, purge bornée, dry-run et vérification persistante.',
+      'Journaux routÃ©s par catÃ©gorie (modÃ©ration, messages, membres, vocal) avec salon dÃ©diÃ© ou repli sur le salon gÃ©nÃ©ral, garde anti-boucle et purge bornÃ©e configurable de 7 Ã  365 jours.',
+      'Mode simulation (dry-run) sur Automod et AntiRaid : dÃ©tections et actions journalisÃ©es [SIMULATION] sans suppression, rÃ´le, exclusion ni incident rÃ©el.',
+      'Socle persistant de vÃ©rification Ã  lâarrivÃ©e : bouton ou rÃ´le temporaire, validation par le membre, expiration rattrapÃ©e au redÃ©marrage et expulsion optionnelle.',
+      'Tests Vitest dÃ©diÃ©s routage journaux, anti-boucle, purge bornÃ©e, dry-run et vÃ©rification persistante.',
     ],
   },
   {
     version: '0.2.6',
     date: '2026-12-21',
-    titre: 'Cas de modération numérotés, expirations rattrapées et socle de recours',
+    titre: 'Cas de modÃ©ration numÃ©rotÃ©s, expirations rattrapÃ©es et socle de recours',
     points: [
-      'Numérotation de cas par serveur (#1, #2…) avec compteur atomique, reprise des sanctions existantes et affichage dans les dossiers.',
-      'Bannissements temporaires persistés et rattrapage au démarrage des expirations de bans et de rôles temporaires, avec conservation des entrées différées.',
-      'Socle de recours rattaché au numéro de cas : ouverture par le membre, liste et décision staff avec révocation de la sanction acceptée.',
-      'Tests manquants ping et reglement avec faux contexte et faux stockage, plus non-régression UTF-8.',
+      'NumÃ©rotation de cas par serveur (#1, #2â¦) avec compteur atomique, reprise des sanctions existantes et affichage dans les dossiers.',
+      'Bannissements temporaires persistÃ©s et rattrapage au dÃ©marrage des expirations de bans et de rÃ´les temporaires, avec conservation des entrÃ©es diffÃ©rÃ©es.',
+      'Socle de recours rattachÃ© au numÃ©ro de cas : ouverture par le membre, liste et dÃ©cision staff avec rÃ©vocation de la sanction acceptÃ©e.',
+      'Tests manquants ping et reglement avec faux contexte et faux stockage, plus non-rÃ©gression UTF-8.',
     ],
   },
   {
     version: '0.2.5',
     date: '2026-12-21',
-    titre: 'Panel UTF-8, gestion complète des extensions et tri des commandes informatives',
+    titre: 'Panel UTF-8, gestion complÃ¨te des extensions et tri des commandes informatives',
     points: [
-      'Encodage UTF-8 garanti : meta charset web, en-têtes JSON charset utf-8 et test Vitest anti-mojibake sources et assets embarqués.',
-      'Extensions manager complètes : déclarer, autoriser, ajouter, activer/désactiver, essayer, isoler et retirer, avec garde-fou installed_default et audit de chaque mutation.',
-      'Commandes guides et informatives repliées hors vue principale sans casser les alias ; référentiel web régénéré à 415 commandes et tests dédiés.',
+      'Encodage UTF-8 garanti : meta charset web, en-tÃªtes JSON charset utf-8 et test Vitest anti-mojibake sources et assets embarquÃ©s.',
+      'Extensions manager complÃ¨tes : dÃ©clarer, autoriser, ajouter, activer/dÃ©sactiver, essayer, isoler et retirer, avec garde-fou installed_default et audit de chaque mutation.',
+      'Commandes guides et informatives repliÃ©es hors vue principale sans casser les alias ; rÃ©fÃ©rentiel web rÃ©gÃ©nÃ©rÃ© Ã  415 commandes et tests dÃ©diÃ©s.',
     ],
   },
   {
@@ -365,17 +377,17 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     version: '0.2.2',
     date: '2026-12-21',
-    titre: 'RGPD, rétention planifiée et socle de sharding',
+    titre: 'RGPD, rÃ©tention planifiÃ©e et socle de sharding',
     points: [
-      'Balayage de rétention planifié, export et suppression/anonymisation des données d un membre via service et routes protégées.',
-      'Purge complète des données de serveur sur GuildDelete, pages publiques Confidentialité et Conditions.',
+      'Balayage de rÃ©tention planifiÃ©, export et suppression/anonymisation des donnÃ©es d un membre via service et routes protÃ©gÃ©es.',
+      'Purge complÃ¨te des donnÃ©es de serveur sur GuildDelete, pages publiques ConfidentialitÃ© et Conditions.',
       'Note de conception sharding et premier socle pur pour le routage guild vers shard.',
     ],
   },
   {
     version: '0.2.1',
     date: '2026-12-21',
-    titre: 'Alertes modules, intents privilégiés et hygiène sécurité',
+    titre: 'Alertes modules, intents privilÃ©giÃ©s et hygiÃ¨ne sÃ©curitÃ©',
     points: [
       'Alertes de module branchees sur webhook ou MP proprietaire optionnel, avec anti-spam et masquage strict des secrets.',
       'Alerte de demarrage etendue aux intents Message Content et Server Members manquants, avec justification de verification Discord.',
