@@ -6,6 +6,7 @@ import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed
 import { commandCardPayload } from './command-cards';
 import { discoverModules } from './discover';
 import { ModuleManager, type FaultReport } from './manager';
+import { mergeModuleHealthReports, type ModuleHealthReport } from './module-health';
 import { AlertThrottle, deliverModuleAlert } from './module-alerts';
 import { buildIntentNoticeModel, intentJournalWarning, mergeNotifiedIntents, newlyMissingPrivilegedIntents, summarizePrivilegedIntents } from './intent-notices';
 import { SettingsStore } from './settings';
@@ -424,6 +425,13 @@ export class BotRunner {
       }
     }
     return out;
+  }
+
+  /** Rapport de sante borne des modules charges par les gestionnaires des bots en ligne. */
+  moduleHealthReport(now: number = Date.now()): ModuleHealthReport {
+    const reports: ModuleHealthReport[] = [];
+    for (const b of this.running.values()) if (b.modules) reports.push(b.modules.healthReport(now));
+    return mergeModuleHealthReports(reports);
   }
 
   isRunning(id: string) {
