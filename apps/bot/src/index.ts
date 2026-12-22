@@ -91,6 +91,7 @@ async function main() {
     connectors: () => connectorRuntime.snapshot(),
     blacklist: blacklistService,
     blacklistApiKey: env.BLACKLIST_API_KEY,
+    ai: () => runner.aiHealthSnapshot(),
     blacklistHmacSecret: env.BLACKLIST_API_HMAC_SECRET,
     health: async () => {
       const managed = runner.list();
@@ -135,6 +136,7 @@ async function main() {
         startedAt: new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString(),
         uptimeSec: Math.round(process.uptime()),
         automations: automationCenter.snapshot(5),
+        ai: runner.aiHealthSnapshot(),
         blacklist: {
           ...(await blacklistService.healthSnapshot()),
           api: blacklistApiStatus({ apiKey: env.BLACKLIST_API_KEY, hmacSecret: env.BLACKLIST_API_HMAC_SECRET }),

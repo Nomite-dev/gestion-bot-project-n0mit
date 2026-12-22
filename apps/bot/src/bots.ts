@@ -41,6 +41,7 @@ import { routePrefixMessage } from './prefix-router';
 import { BlacklistBotGuard, loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
 import { BanOperationError, executeGuildBan, executeGuildUnban, listGuildBansForPanel, type BanGuildRef, type GuildBanListing, type GuildBanMutation } from './multi-guild-bans';
 import { GuildAdminError, GUILD_CHANNEL_LIST_MAX, GUILD_ROLE_LIST_MAX, executeChannelUpdate, executeRoleCreate, executeRoleUpdate, listGuildChannelsForPanel, listGuildRolesForPanel, type GuildAdminGuildRef, type GuildAdminMutation, type GuildChannelListing, type GuildRoleListing } from './guild-admin';
+import { AI_PROPOSALS, AI_PROVIDERS, AiRequestLimiter, FALLBACK_MENTION_TEXT, buildMentionMessages, callAiProvider, isAiActive, loadStoredAiConfig, revealAiKey, triageTicketWithAi, type AiGuildRef, type AiPrismaLike, type AiTriageResult } from './ai-assistant';
 import {
   buildLicenceBlockPanel,
   buildLicenceNoticePanel,
@@ -106,6 +107,7 @@ let retentionTimer: ReturnType<typeof setInterval> | null = null;
 const prefixCache = new BoundedCache<string>({ name: 'bots.prefix', ttlMs: 60_000, maxEntries: 5000 });
 const prefixPreviewSchema = z.object({ prefix: z.string().min(1).max(3) });
 const prefixPreviews = new BoundedCache<{ botId: string; guildId: string; userId: string; expiresAt: number; preview: ConfigPreview<{ prefix: string }> }>({ name: 'bots.prefixPreviews', ttlMs: 120_000, maxEntries: 500 });
+const aiLimiter = new AiRequestLimiter();
 const automodCache = new BoundedCache<{ automod: boolean; at: number }>({ name: 'bots.automod', ttlMs: 60_000, maxEntries: 5000 });
 const moduleCache = new BoundedCache<{ on: boolean; at: number }>({ name: 'bots.modules', ttlMs: 60_000, maxEntries: 5000 });
 const ownerCache = new BoundedCache<{ id: string | null; at: number }>({ name: 'bots.owner', ttlMs: 15_000, maxEntries: 2000 });
@@ -838,6 +840,64 @@ export class BotRunner {
     return out;
   }
 
+  /** V2-91 - reponse IA opt-in aux mentions du bot, bornee et sans secret. */
+  private async handleAiMention(bot: RunningBot, msg: Message): Promise<void> {
+    if (!msg.guild) return;
+    const config = await loadStoredAiConfig(prisma as unknown as AiPrismaLike, bot.id, msg.guild.id);
+    if (!isAiActive(config)) return;
+    const limiterKey = bot.id + ':' + msg.guild.id + ':' + msg.author.id;
+    if (!aiLimiter.consume(limiterKey, config).ok) return;
+    const key = revealAiKey(config, process.env.BOT_ENCRYPTION_KEY);
+    if (!key) return;
+    const botId = bot.client.user?.id ?? '';
+    const question = String(msg.content ?? '').replace(new RegExp('<@!?' + botId + '>', 'g'), '').trim();
+    if (!question) return;
+    const res = await callAiProvider({ config, apiKey: key, messages: buildMentionMessages(config, { guildName: msg.guild.name, channelName: (msg.channel as any).name ?? 'salon', authorName: msg.author.username, question }) }).catch(() => null);
+    if (res && res.ok) {
+      const text = res.text.replace(/@(everyone|here)/gi, '[$1]').slice(0, 1200).trim();
+      if (text) await msg.reply({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
+      return;
+    }
+    await msg.reply({ content: FALLBACK_MENTION_TEXT, allowedMentions: { parse: [] } }).catch(() => {});
+  }
+
+  /** V2-91 - liste bornee des serveurs disponibles pour la configuration IA. */
+  aiGuilds(): AiGuildRef[] {
+    const out: AiGuildRef[] = [];
+    for (const bot of this.running.values()) {
+      for (const guild of bot.client.guilds.cache.values()) {
+        out.push({ botId: bot.id, botName: bot.name, guildId: guild.id, guildName: guild.name, memberCount: guild.memberCount });
+      }
+    }
+    return out.sort((a, b) => (a.guildName ?? '').localeCompare(b.guildName ?? '') || a.guildId.localeCompare(b.guildId));
+  }
+
+  /** V2-91 - triage IA d un ticket pour le staff, avec proposition non executee. */
+  async aiTriageTicket(botId: string, guildId: string, ticketId: string): Promise<AiTriageResult> {
+    const config = await loadStoredAiConfig(prisma as unknown as AiPrismaLike, botId, guildId);
+    const ticket = await (prisma as any).ticket.findFirst({ where: { id: ticketId, botId, guildId }, include: { events: { orderBy: { createdAt: 'asc' }, take: 30 } } }).catch(() => null);
+    if (!ticket) return { ok: false, ticketId, triage: { summary: 'Ticket introuvable.', category: 'autre', priority: 'normale', needsStaff: true, suggestedReply: null, proposedAction: null }, error: { code: 'ticket_not_found', message: 'ticket introuvable' } };
+    const events = Array.isArray(ticket.events) ? ticket.events : [];
+    const messages = events.map((e: any) => ({ author: String(e.actorId ?? e.type ?? 'systeme'), content: String(e.payload && typeof e.payload === 'object' ? (e.payload.content ?? e.payload.text ?? e.type) : e.type ?? '') }));
+    if (messages.length === 0) messages.push({ author: String(ticket.userId ?? 'auteur'), content: String(ticket.subject ?? 'ticket') });
+    const key = revealAiKey(config, process.env.BOT_ENCRYPTION_KEY);
+    if (!isAiActive(config) || !key) {
+      return { ok: false, ticketId, subject: ticket.subject, channelId: ticket.channelId, messageCount: messages.length, triage: { summary: 'IA non configuree.', category: 'autre', priority: 'normale', needsStaff: true, suggestedReply: null, proposedAction: null }, error: { code: 'not_configured', message: 'IA non configuree' } };
+    }
+    const res = await triageTicketWithAi({ config, apiKey: key, ticket: { id: ticket.id, subject: ticket.subject ?? '', status: ticket.status ?? 'open', messages } });
+    let proposalId: string | null = null;
+    if (res.triage.proposedAction) {
+      const proposed = AI_PROPOSALS.propose({ botId, guildId, ticketId: ticket.id, action: res.triage.proposedAction, actor: { userId: 'staff-panel', canManageChannels: true } });
+      if (proposed.ok) proposalId = proposed.entry.id;
+    }
+    return { ok: res.ok, ticketId: ticket.id, subject: ticket.subject, channelId: ticket.channelId, messageCount: messages.length, triage: res.triage, error: res.error, proposalId };
+  }
+
+  /** V2-91 - etat IA borne pour /health, sans cle ni secret. */
+  aiHealthSnapshot(): Record<string, unknown> {
+    return { enabledByDefault: false, providers: [...AI_PROVIDERS], pendingProposals: AI_PROPOSALS.list({ status: 'pending' }).length };
+  }
+
   private buildClient(flags: { content: boolean; members: boolean }) {
     // GuildModeration (bannissements) et GuildVoiceStates (vocal) ne demandent aucune activation dans le portail.
     const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildVoiceStates];
@@ -1180,6 +1240,9 @@ export class BotRunner {
           update: { xp: { increment: gain }, messages: { increment: 1 } },
           create: { botId: bot.id, guildId: msg.guild.id, userId: msg.author.id, xp: gain, messages: 1 },
         }).catch(() => {});
+      }
+      if (msg.guild && !msg.author.bot && msg.mentions.users.has(bot.client.user?.id ?? '')) {
+        await self.handleAiMention(bot, msg).catch(() => {});
       }
       if (!bot.prefixEnabled || msg.author.bot || !msg.guild) return;
       const prefix = await prefixFor(bot.id, msg.guild.id, '!');
