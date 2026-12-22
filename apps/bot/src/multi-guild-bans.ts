@@ -194,24 +194,24 @@ export async function listGuildBansForPanel(guild: any, limit: number = BAN_LIST
   return { items, truncated };
 }
 
-export async function executeGuildBan(guild: any, userId: string, reason: string, options: { dryRun?: boolean } = {}): Promise<{ action: 'ban'; dryRun: boolean; targetTag: string | null; reason: string }> {
+export async function executeGuildBan(guild: any, userId: string, reason: string, options: { dryRun?: boolean } = {}): Promise<{ ok: true; action: 'ban'; dryRun: boolean; targetTag: string | null; reason: string }> {
   const me = await requireBanPermission(guild);
   await assertHierarchy(guild, me, userId);
   const safeReason = normalizeBanReason(reason, 'Bannissement via panneau admin');
-  if (options.dryRun === true) return { action: 'ban', dryRun: true, targetTag: null, reason: safeReason };
+  if (options.dryRun === true) return { ok: true, action: 'ban', dryRun: true, targetTag: null, reason: safeReason };
   if (typeof guild?.members?.ban !== 'function') {
     throw new BanOperationError('discord_error', 'Bannissement indisponible sur ce serveur', 502);
   }
   try {
     const result = await guild.members.ban(userId, { reason: safeReason });
     const tag = typeof result?.tag === 'string' ? result.tag : typeof result?.user?.tag === 'string' ? result.user.tag : null;
-    return { action: 'ban', dryRun: false, targetTag: tag, reason: safeReason };
+    return { ok: true, action: 'ban', dryRun: false, targetTag: tag, reason: safeReason };
   } catch (err) {
     throw mapDiscordError(err, 'Bannissement refuse par Discord');
   }
 }
 
-export async function executeGuildUnban(guild: any, userId: string, reason: string, options: { dryRun?: boolean } = {}): Promise<{ action: 'unban'; dryRun: boolean; targetTag: string | null; reason: string }> {
+export async function executeGuildUnban(guild: any, userId: string, reason: string, options: { dryRun?: boolean } = {}): Promise<{ ok: true; action: 'unban'; dryRun: boolean; targetTag: string | null; reason: string }> {
   await requireBanPermission(guild);
   const safeReason = normalizeBanReason(reason, 'Debannissement via panneau admin');
   if (options.dryRun === true) {
@@ -224,7 +224,7 @@ export async function executeGuildUnban(guild: any, userId: string, reason: stri
     } catch (err) {
       throw mapDiscordError(err, 'Verification du bannissement impossible');
     }
-    return { action: 'unban', dryRun: true, targetTag: null, reason: safeReason };
+    return { ok: true, action: 'unban', dryRun: true, targetTag: null, reason: safeReason };
   }
   if (typeof guild?.members?.unban !== 'function') {
     throw new BanOperationError('discord_error', 'Debannissement indisponible sur ce serveur', 502);
@@ -232,7 +232,7 @@ export async function executeGuildUnban(guild: any, userId: string, reason: stri
   try {
     const result = await guild.members.unban(userId, safeReason);
     const tag = typeof result?.tag === 'string' ? result.tag : typeof result?.user?.tag === 'string' ? result.user.tag : null;
-    return { action: 'unban', dryRun: false, targetTag: tag, reason: safeReason };
+    return { ok: true, action: 'unban', dryRun: false, targetTag: tag, reason: safeReason };
   } catch (err) {
     throw mapDiscordError(err, 'Debannissement refuse par Discord');
   }
