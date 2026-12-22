@@ -306,6 +306,7 @@ export function normalizeAiConfigInput(input: Record<string, unknown>, previous:
 export interface AiPrismaLike {
   moduleSettings: {
     findUnique(args: unknown): Promise<{ settings?: unknown } | null>;
+    findMany?(args: unknown): Promise<AiUsagePersistRow[]>;
     upsert(args: unknown): Promise<unknown>;
   };
   auditLog?: { create(args: unknown): Promise<unknown> };
@@ -315,7 +316,14 @@ export function aiModuleId(botId: string): string {
   return botId + ':ai-assistant';
 }
 
+/** Adapte le client Prisma au port de persistance (table module_settings). */
+export function aiUsagePort(prisma: AiPrismaLike | null | undefined): AiUsagePersistPort | null {
+  const settings = prisma && prisma.moduleSettings ? prisma.moduleSettings : null;
+  return settings ? settings as unknown as AiUsagePersistPort : null;
+}
+
 export async function loadStoredAiConfig(prisma: AiPrismaLike, botId: string, guildId: string): Promise<StoredAiConfig> {
+  AI_USAGE_BUDGET.attachStore(aiUsagePort(prisma));
   const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId, moduleId: aiModuleId(botId) } } }).catch(() => null);
   return parseStoredAiConfig(row?.settings);
 }
@@ -355,6 +363,7 @@ export async function callAiProvider(input: {
   const timeoutMs = Math.max(50, Math.min(30000, input.timeoutMs ?? 12000));
   if (input.usage) {
     const budget = input.usage.budget ?? AI_USAGE_BUDGET;
+    if (typeof budget.hydrate === 'function') await budget.hydrate(undefined, input.usage.now ?? Date.now());
     const estimate = estimateAiTokens(input.messages, config.maxTokensPerRequest);
     const reservation = budget.reserve({
       botId: input.usage.botId,
@@ -559,9 +568,18 @@ export class AiRequestLimiter {
   reset(): void { this.hits.clear(); }
 }
 
-/** V2-94 - budget journalier par serveur, en memoire, sans migration ni secret. */
-export const AI_USAGE_LIMITS = { maxEntries: 500 };
+/** V2-94 - budget journalier par serveur. V2-96 - persistance bornee optionnelle, repli memoire silencieux. */
+export const AI_USAGE_LIMITS = { maxEntries: 500, persistDebounceMs: 1500 };
 export type AiUsageCutoffReason = 'requests' | 'tokens' | null;
+export type AiUsageAlertLevel = 'none' | 'warn' | 'critical';
+
+export const AI_USAGE_THRESHOLDS = { warn: 0.8, critical: 1 } as const;
+
+export interface AiUsagePersistenceState {
+  mode: 'persisted' | 'memory';
+  lastSyncAt: string | null;
+  pending: number;
+}
 
 export interface AiUsageSnapshot {
   botId: string;
@@ -575,6 +593,11 @@ export interface AiUsageSnapshot {
   cutoffReason: AiUsageCutoffReason;
   resetAt: string;
   updatedAt: string;
+  requestsPercent: number;
+  tokensPercent: number;
+  level: AiUsageAlertLevel;
+  alerts: string[];
+  persistence: AiUsagePersistenceState;
 }
 
 export interface AiUsageContext {
@@ -597,11 +620,33 @@ export type AiUsageReservation =
   | { ok: true; estimate: number; state: AiUsageSnapshot }
   | { ok: false; code: 'quota_exceeded'; reason: 'requests' | 'tokens'; state: AiUsageSnapshot };
 
+export interface AiUsagePersistRow {
+  guildId?: string;
+  moduleId?: string;
+  settings?: unknown;
+}
+
+/** Port minimal: reutilise la table module_settings existante, aucune migration. */
+export interface AiUsagePersistPort {
+  findUnique?(args: unknown): Promise<AiUsagePersistRow | null>;
+  findMany?(args: unknown): Promise<AiUsagePersistRow[]>;
+  upsert(args: unknown): Promise<unknown>;
+}
+
+export function aiUsageModuleId(botId: string): string {
+  return botId + ':ai-usage';
+}
+
 export function estimateAiTokens(messages: AiMessage[], maxOutput = 0): number {
   const chars = Array.isArray(messages)
     ? messages.reduce((sum, message) => sum + String(message && message.content ? message.content : '').length, 0)
     : 0;
   return Math.max(1, Math.ceil(chars / 4) + Math.max(0, Math.trunc(Number(maxOutput) || 0)));
+}
+
+function usagePercent(value: number, cap: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(cap) || cap <= 0) return 0;
+  return Math.min(999, Math.round((value / cap) * 1000) / 10);
 }
 
 interface AiUsageEntry {
@@ -617,6 +662,12 @@ interface AiUsageEntry {
 
 export class AiUsageBudget {
   private entries = new Map<string, AiUsageEntry>();
+  private store: AiUsagePersistPort | null = null;
+  private hydrated = false;
+  private storeHealthy = false;
+  private lastSyncAt = 0;
+  private pending = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   constructor(private readonly nowFn: () => number = () => Date.now()) {}
 
   private key(botId: string, guildId: string): string {
@@ -630,6 +681,19 @@ export class AiUsageBudget {
   private resetAt(now: number): string {
     const d = new Date(now);
     return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toISOString();
+  }
+
+  attachStore(port?: AiUsagePersistPort | null): this {
+    if (port && typeof port.upsert === 'function') this.store = port;
+    return this;
+  }
+
+  persistence(): AiUsagePersistenceState {
+    return {
+      mode: this.store && this.storeHealthy ? 'persisted' : 'memory',
+      lastSyncAt: this.lastSyncAt ? new Date(this.lastSyncAt).toISOString() : null,
+      pending: this.pending,
+    };
   }
 
   private sweep(now = this.nowFn()): void {
@@ -650,6 +714,13 @@ export class AiUsageBudget {
     const cutoffReason: AiUsageCutoffReason = entry.requests >= entry.requestsCap
       ? 'requests'
       : entry.tokens >= entry.tokensCap ? 'tokens' : null;
+    const requestsPercent = usagePercent(entry.requests, entry.requestsCap);
+    const tokensPercent = usagePercent(entry.tokens, entry.tokensCap);
+    const alerts: string[] = [];
+    if (requestsPercent >= AI_USAGE_THRESHOLDS.critical * 100) alerts.push('requetes 100 %');
+    else if (requestsPercent >= AI_USAGE_THRESHOLDS.warn * 100) alerts.push('requetes 80 %');
+    if (tokensPercent >= AI_USAGE_THRESHOLDS.critical * 100) alerts.push('tokens 100 %');
+    else if (tokensPercent >= AI_USAGE_THRESHOLDS.warn * 100) alerts.push('tokens 80 %');
     return {
       botId: entry.botId,
       guildId: entry.guildId,
@@ -662,7 +733,110 @@ export class AiUsageBudget {
       cutoffReason,
       resetAt: this.resetAt(now),
       updatedAt: new Date(entry.updatedAt).toISOString(),
+      requestsPercent,
+      tokensPercent,
+      level: cutoffReason !== null ? 'critical' : alerts.length > 0 ? 'warn' : 'none',
+      alerts,
+      persistence: this.persistence(),
     };
+  }
+
+  /** Restaure les compteurs du jour depuis la table existante, une fois par processus. */
+  async hydrate(port?: AiUsagePersistPort | null, now = this.nowFn()): Promise<number> {
+    if (port && typeof port.upsert === 'function') this.store = port;
+    const store = this.store;
+    if (!store || this.hydrated) return 0;
+    const findMany = store.findMany;
+    if (typeof findMany !== 'function') return 0;
+    try {
+      const rows = await findMany({ where: { moduleId: { endsWith: ':ai-usage' } }, take: AI_USAGE_LIMITS.maxEntries });
+      if (!Array.isArray(rows)) return 0;
+      let restored = 0;
+      for (const row of rows.slice(0, AI_USAGE_LIMITS.maxEntries)) {
+        if (this.applyRow(row, now)) restored += 1;
+      }
+      this.hydrated = true;
+      this.storeHealthy = true;
+      this.lastSyncAt = now;
+      this.sweep(now);
+      return restored;
+    } catch {
+      return 0;
+    }
+  }
+
+  private applyRow(row: AiUsagePersistRow | null | undefined, now: number): boolean {
+    if (!row || !row.settings) return false;
+    let parsed: unknown = row.settings;
+    if (typeof parsed === 'string') {
+      try { parsed = JSON.parse(parsed); } catch { return false; }
+    }
+    if (!parsed || typeof parsed !== 'object') return false;
+    const data = parsed as Record<string, unknown>;
+    const dayKey = typeof data.dayKey === 'string' ? data.dayKey : '';
+    if (dayKey !== this.dayKey(now)) return false;
+    const moduleId = typeof row.moduleId === 'string' ? row.moduleId : '';
+    const suffix = ':ai-usage';
+    const botId = typeof data.botId === 'string' && data.botId ? data.botId : moduleId.endsWith(suffix) ? moduleId.slice(0, -suffix.length) : '';
+    const guildId = typeof row.guildId === 'string' && row.guildId ? row.guildId : typeof data.guildId === 'string' ? data.guildId : '';
+    if (!botId || !guildId) return false;
+    const requests = Math.max(0, Math.trunc(Number(data.requests) || 0));
+    const tokens = Math.max(0, Math.trunc(Number(data.tokens) || 0));
+    const updated = Date.parse(typeof data.updatedAt === 'string' ? data.updatedAt : '');
+    this.entries.set(this.key(botId, guildId), {
+      botId,
+      guildId,
+      dayKey,
+      requests,
+      tokens,
+      requestsCap: Math.max(1, Math.trunc(Number(data.requestsCap) || 1)),
+      tokensCap: Math.max(1, Math.trunc(Number(data.tokensCap) || 1)),
+      updatedAt: Number.isFinite(updated) ? updated : now,
+    });
+    return true;
+  }
+
+  /** Ecrit les compteurs du jour, borne a maxEntries ; toute erreur reste silencieuse. */
+  async flush(port?: AiUsagePersistPort | null, now = this.nowFn()): Promise<boolean> {
+    if (port && typeof port.upsert === 'function') this.store = port;
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    const store = this.store;
+    if (!store || typeof store.upsert !== 'function') return false;
+    this.sweep(now);
+    let ok = true;
+    for (const entry of [...this.entries.values()].slice(0, AI_USAGE_LIMITS.maxEntries)) {
+      const settings = {
+        botId: entry.botId,
+        guildId: entry.guildId,
+        dayKey: entry.dayKey,
+        requests: entry.requests,
+        tokens: entry.tokens,
+        requestsCap: entry.requestsCap,
+        tokensCap: entry.tokensCap,
+        updatedAt: new Date(entry.updatedAt).toISOString(),
+      };
+      try {
+        await store.upsert({
+          where: { guildId_moduleId: { guildId: entry.guildId, moduleId: aiUsageModuleId(entry.botId) } },
+          update: { settings },
+          create: { guildId: entry.guildId, moduleId: aiUsageModuleId(entry.botId), settings },
+        });
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) { this.lastSyncAt = now; this.pending = 0; this.storeHealthy = true; }
+    return ok;
+  }
+
+  private scheduleFlush(): void {
+    if (!this.store || this.timer || typeof setTimeout !== 'function') return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.flush().catch(() => false);
+    }, AI_USAGE_LIMITS.persistDebounceMs);
+    const timer = this.timer as unknown as { unref?: () => void };
+    if (typeof timer.unref === 'function') timer.unref();
   }
 
   snapshot(botId: string, guildId: string, requestsCap: number, tokensCap: number, now = this.nowFn()): AiUsageSnapshot {
@@ -707,16 +881,22 @@ export class AiUsageBudget {
     current.tokensCap = tokCap;
     if (current.requests >= reqCap) {
       this.entries.set(key, current);
+      this.pending += 1;
+      this.scheduleFlush();
       return { ok: false, code: 'quota_exceeded', reason: 'requests', state: this.state(current, now) };
     }
     if (current.tokens + estimate > tokCap) {
       this.entries.set(key, current);
+      this.pending += 1;
+      this.scheduleFlush();
       return { ok: false, code: 'quota_exceeded', reason: 'tokens', state: this.state(current, now) };
     }
     current.requests += 1;
     current.tokens += estimate;
     current.updatedAt = now;
     this.entries.set(key, current);
+    this.pending += 1;
+    this.scheduleFlush();
     return { ok: true, estimate, state: this.state(current, now) };
   }
 
@@ -731,7 +911,10 @@ export class AiUsageBudget {
   }
 
   clear(): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     this.entries.clear();
+    this.pending = 0;
+    this.hydrated = false;
   }
 }
 
@@ -944,6 +1127,8 @@ export async function autoTriageTicketOnOpen(input: {
 }): Promise<AiAutoTriageResult> {
   try {
     const config = await loadStoredAiConfig(input.prisma, input.botId, input.guildId);
+    const usageBudget = input.budget ?? AI_USAGE_BUDGET;
+    if (typeof usageBudget.hydrate === 'function') await usageBudget.hydrate(aiUsagePort(input.prisma), input.now ?? Date.now());
     if (!config.enabled || !config.ticketTriageOnOpen) return { attempted: false, ok: false, skipped: 'opt_in_disabled' };
     if (!isAiActive(config)) return { attempted: false, ok: false, skipped: 'not_configured' };
     const key = revealAiKey(config, input.encryptionKey);
@@ -1325,13 +1510,16 @@ export async function handleAiAdminRequest(deps: AiAdminDeps): Promise<AiAdminRe
   const guildExists = (botId: string, guildId: string) => runtime.aiGuilds().some((g) => g.botId === botId && g.guildId === guildId);
   try {
     if (method === 'GET' && path === '/api/admin/ai') {
-      return { status: 200, body: { ok: true, guilds: runtime.aiGuilds(), providers: [...AI_PROVIDERS], defaults: AI_PUBLIC_DEFAULTS, limits: AI_LIMITS, proposals: queue.list({}).slice(-50), executions: queue.executions({}).slice(-50), openTriages: AI_OPEN_TRIAGES.list({}).slice(-20), usage: AI_USAGE_BUDGET.list() } };
+      await AI_USAGE_BUDGET.hydrate(aiUsagePort(prisma));
+      const usage = AI_USAGE_BUDGET.list();
+      return { status: 200, body: { ok: true, guilds: runtime.aiGuilds(), providers: [...AI_PROVIDERS], defaults: AI_PUBLIC_DEFAULTS, limits: AI_LIMITS, proposals: queue.list({}).slice(-50), executions: queue.executions({}).slice(-50), openTriages: AI_OPEN_TRIAGES.list({}).slice(-20), usage, usageThresholds: { warn: 80, critical: 100 }, usageAlerts: usage.filter((u) => u.level !== 'none').map((u) => ({ botId: u.botId, guildId: u.guildId, level: u.level, alerts: u.alerts })), usagePersistence: AI_USAGE_BUDGET.persistence() } };
     }
     if (method === 'GET' && path === '/api/admin/ai/config') {
       const botId = String(query.get('botId') ?? '');
       const guildId = String(query.get('guildId') ?? '');
       if (!botId || !guildId) return { status: 400, body: { error: 'botId et guildId requis', code: 'invalid_input' } };
       if (!guildExists(botId, guildId)) return { status: 404, body: { error: 'serveur introuvable pour ce bot', code: 'guild_not_found' } };
+      await AI_USAGE_BUDGET.hydrate(aiUsagePort(prisma));
       const stored = await loadStoredAiConfig(prisma, botId, guildId);
       return { status: 200, body: { ok: true, config: publicAiConfig(stored), active: isAiActive(stored), usage: AI_USAGE_BUDGET.snapshot(botId, guildId, stored.maxRequestsPerDay, stored.maxTokensPerDay) } };
     }
@@ -1342,6 +1530,7 @@ export async function handleAiAdminRequest(deps: AiAdminDeps): Promise<AiAdminRe
       if (!botId || !guildId) return { status: 400, body: { error: 'botId et guildId requis', code: 'invalid_input' } };
       if (!guildExists(botId, guildId)) return { status: 404, body: { error: 'serveur introuvable pour ce bot', code: 'guild_not_found' } };
       if (body.confirm !== true) return { status: 400, body: { error: 'confirmation explicite requise', code: 'confirmation_required' } };
+      await AI_USAGE_BUDGET.hydrate(aiUsagePort(prisma));
       const previous = await loadStoredAiConfig(prisma, botId, guildId);
       const next = normalizeAiConfigInput(body, previous, deps.encryptionKey);
       await saveStoredAiConfig(prisma, botId, guildId, next);
