@@ -100,11 +100,10 @@ async function main() {
         runner.moduleHealthReport(),
         ...(legacy ? [legacy.manager.healthReport()] : []),
       ]);
-      const cacheSnapshot = cacheHealthReport();
       const revision = process.env.RENDER_GIT_COMMIT ?? null;
       const pilotage = buildPilotageAuditReport({
         moduleHealth: moduleHealthSnapshot,
-        cacheHealth: cacheSnapshot,
+        cacheHealth: cacheHealthReport(),
         modules: modulesList,
         configuration: modulesList.map((m) => ({ id: m.id, version: m.version, enabled: !m.cut, cut: m.cut, configured: !m.cut })),
         audit: runner.pilotageAuditSummary(),
@@ -120,7 +119,7 @@ async function main() {
           : managed.reduce((best, b) => Math.max(best, b.ready ? b.pingMs : 0), 0),
         modules: modulesList,
         moduleHealth: moduleHealthSnapshot,
-        cacheHealth: cacheSnapshot,
+        cacheHealth: cacheHealthReport(),
         pilotage,
         // Intents privilegies reellement accordes : alerte claire dans le panneau via le resume /health.
         intents: summarizePrivilegedIntents(managed),

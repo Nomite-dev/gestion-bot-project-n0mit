@@ -2163,10 +2163,7 @@ export class BotRunner {
     return buildSetupWizard(state, step);
   }
 
-  private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string, channelId: string): Ctx {
-    const guildCount = bot.client.guilds.cache.size;
-    const uptimeSec = Math.round((Date.now() - bot.startedAt) / 1000);
-    const pingMs = Math.round(bot.client.ws.ping);
+  private contextPilotage(bot: RunningBot) {
     const modulesList = bot.modules ? bot.modules.list() : [];
     const moduleHealthSnapshot = bot.modules ? bot.modules.healthReport() : this.moduleHealthReport();
     const cacheSnapshot = cacheHealthReport();
@@ -2180,6 +2177,14 @@ export class BotRunner {
       revision: process.env.RENDER_GIT_COMMIT ?? null,
       generatedAt: new Date().toISOString(),
     });
+    return { modulesList, moduleHealthSnapshot, cacheSnapshot, pilotage };
+  }
+
+  private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string, channelId: string): Ctx {
+    const guildCount = bot.client.guilds.cache.size;
+    const uptimeSec = Math.round((Date.now() - bot.startedAt) / 1000);
+    const pingMs = Math.round(bot.client.ws.ping);
+    const { modulesList, moduleHealthSnapshot, cacheSnapshot, pilotage } = this.contextPilotage(bot);
     const health = buildServerHealthSummary({
       ok: true,
       starting: false,
