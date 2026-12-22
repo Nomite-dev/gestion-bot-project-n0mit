@@ -7,7 +7,7 @@ import { commandCardPayload } from './command-cards';
 import { discoverModules } from './discover';
 import { ModuleManager, type FaultReport } from './manager';
 import { AlertThrottle, deliverModuleAlert } from './module-alerts';
-import { buildIntentNoticeModel, mergeNotifiedIntents, newlyMissingPrivilegedIntents } from './intent-notices';
+import { buildIntentNoticeModel, intentJournalWarning, mergeNotifiedIntents, newlyMissingPrivilegedIntents, summarizePrivilegedIntents } from './intent-notices';
 import { SettingsStore } from './settings';
 import { buildHelp, searchHelp } from './help';
 import { ackReplyThenEdit, ackUpdateThenEdit } from './interaction-ack';
@@ -2112,6 +2112,7 @@ export class BotRunner {
       uptimeSec,
       version: VERSION,
       modules: bot.modules ? bot.modules.list() : [],
+      intents: summarizePrivilegedIntents([{ id: bot.id, name: bot.name, ready: true, prefixEnabled: bot.prefixEnabled, membersEnabled: bot.membersEnabled }]),
     });
     return {
       botId: bot.id,
@@ -2289,14 +2290,18 @@ export class BotRunner {
     this.invalidTokenGuard.clear(id);
     const prefixEnabled = flags.content;
     const membersEnabled = flags.members;
-    if (!prefixEnabled) this.logger.warn('Intent Message Content refuse : commandes prefixe desactivees', { id });
-    if (!membersEnabled) this.logger.warn('Intent Server Members refuse : accueil, autorole et antiraid inactifs', { id });
+    if (!prefixEnabled) this.logger.warn(intentJournalWarning('MessageContent'), { id });
+    if (!membersEnabled) this.logger.warn(intentJournalWarning('ServerMembers'), { id });
 
     await this.ensureManifests();
     const bot: RunningBot = { id, name, client: result.client, startedAt: Date.now(), prefixEnabled, membersEnabled, licence, licenceState, plan };
     this.running.set(id, bot);
     this.attach(bot);
-    if (!prefixEnabled || !membersEnabled) await this.warnIntents(bot).catch(() => {});
+    if (!prefixEnabled || !membersEnabled) {
+      await this.warnIntents(bot).catch((err: unknown) => {
+        this.logger.warn('Alerte intents aux proprietaires non envoyee', { id: bot.id, error: String(err) });
+      });
+    }
     await this.loadModules(id);
     await loadPending(id).catch(() => {});
     this.logger.info('Bot connecte', { id, tag: result.info.tag, guilds: result.info.guilds, prefix: prefixEnabled });
@@ -2308,7 +2313,10 @@ export class BotRunner {
     const moduleId = bot.id + ':intents';
     const row = await (prisma as any).moduleSettings
       .findUnique({ where: { guildId_moduleId: { guildId: 'global', moduleId } } })
-      .catch(() => null);
+      .catch((err: unknown) => {
+        this.logger.warn('Lecture des intents deja notifies impossible', { id: bot.id, error: String(err) });
+        return null;
+      });
     const previous = row?.settings;
     const missing = newlyMissingPrivilegedIntents({ content: bot.prefixEnabled, members: bot.membersEnabled }, previous);
     if (!missing.length) return;
@@ -2326,13 +2334,17 @@ export class BotRunner {
       const ok = await owner.send({ embeds: [embed] }).then(() => true).catch(() => false);
       if (ok) sent += 1;
     }
+    if (sent === 0) {
+      this.logger.warn('Aucun proprietaire joint pour l alerte intents', { id: bot.id, intents: missing.join(',') });
+      return;
+    }
     if (sent > 0) {
       const settings = mergeNotifiedIntents(previous, missing);
       await (prisma as any).moduleSettings.upsert({
         where: { guildId_moduleId: { guildId: 'global', moduleId } },
         update: { settings },
         create: { guildId: 'global', moduleId, settings },
-      }).catch(() => {});
+      }).catch((err: unknown) => this.logger.warn('Enregistrement des intents notifies impossible', { id: bot.id, error: String(err) }));
       this.logger.info('Proprietaires prevenus : intents manquants', { id: bot.id, intents: missing.join(','), sent });
     }
   }

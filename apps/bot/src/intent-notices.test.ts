@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildIntentNoticeModel, mergeNotifiedIntents, missingPrivilegedIntents, newlyMissingPrivilegedIntents, notifiedPrivilegedIntents } from './intent-notices';
+import { buildIntentNoticeModel, intentAlertText, intentJournalWarning, mergeNotifiedIntents, missingPrivilegedIntents, newlyMissingPrivilegedIntents, notifiedPrivilegedIntents, summarizePrivilegedIntents } from './intent-notices';
 
 describe('intents privilegies V2-55', () => {
   it('detecte Message Content et Server Members manquants', () => {
@@ -35,5 +35,54 @@ describe('intents privilegies V2-55', () => {
     const single = buildIntentNoticeModel(['ServerMembers']);
     expect(single.title).toContain('Un reglage');
     expect(single.fields).toHaveLength(1);
+  });
+});
+
+describe('intents privilegies V2-72 — synthese journal, /health et panneau', () => {
+  it('reste sain quand tous les intents sont accordes', () => {
+    const s = summarizePrivilegedIntents([{ id: 'b1', name: 'Bot A', ready: true, prefixEnabled: true, membersEnabled: true }]);
+    expect(s).toEqual({ ok: true, missing: [], bots: [], alerts: [] });
+  });
+
+  it('signale clairement chaque intent manquant, ses consequences et les bots concernes', () => {
+    const s = summarizePrivilegedIntents([
+      { id: 'b1', name: 'Bot A', ready: true, prefixEnabled: false, membersEnabled: true },
+      { id: 'b2', name: 'Bot B', ready: true, prefixEnabled: true, membersEnabled: false },
+    ]);
+    expect(s.ok).toBe(false);
+    expect(s.missing).toEqual(['MessageContent', 'ServerMembers']);
+    expect(s.bots).toEqual([
+      { botId: 'b1', botName: 'Bot A', missing: ['MessageContent'] },
+      { botId: 'b2', botName: 'Bot B', missing: ['ServerMembers'] },
+    ]);
+    expect(s.alerts).toHaveLength(1);
+    expect(s.alerts[0]).toContain('Message Content');
+    expect(s.alerts[0]).toContain('commandes prefixe');
+    expect(s.alerts[0]).toContain('Server Members');
+    expect(s.alerts[0]).toContain('anti-raid');
+    expect(s.alerts[0]).toContain('Bot A, Bot B');
+  });
+
+  it('ignore les bots non prets et ne dedouble pas les intents', () => {
+    const s = summarizePrivilegedIntents([
+      { id: 'b1', name: 'Bot A', ready: false, prefixEnabled: false, membersEnabled: false },
+      { id: 'b2', name: 'Bot B', ready: true, prefixEnabled: false, membersEnabled: false },
+      { id: 'b3', name: 'Bot C', ready: true, prefixEnabled: false, membersEnabled: true },
+    ]);
+    expect(s.missing).toEqual(['MessageContent', 'ServerMembers']);
+    expect(s.bots).toHaveLength(2);
+    expect(s.alerts[0]).toContain('Bot B, Bot C');
+    expect(s.alerts[0]).not.toContain('Bot A');
+    expect(summarizePrivilegedIntents([])).toEqual({ ok: true, missing: [], bots: [], alerts: [] });
+  });
+
+  it('produit des lignes de journal et un texte d alerte explicites', () => {
+    expect(intentJournalWarning('MessageContent')).toContain('Message Content refuse');
+    expect(intentJournalWarning('MessageContent')).toContain('commandes prefixe');
+    expect(intentJournalWarning('MessageContent')).toContain('Portail developpeur Discord');
+    expect(intentJournalWarning('ServerMembers')).toContain('Server Members refuse');
+    expect(intentJournalWarning('ServerMembers')).toContain('accueil');
+    expect(intentAlertText(['ServerMembers'])).toContain('Server Members');
+    expect(intentAlertText([])).toBe('');
   });
 });

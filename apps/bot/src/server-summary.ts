@@ -4,6 +4,7 @@
  * sans jamais recopier de secret ni de détail brut non maîtrisé.
  */
 import { buildServerDigest } from '../../../packages/experience/src/server-digest';
+import { intentAlertText, type PrivilegedIntentId } from './intent-notices';
 
 export type ServerHealthStatus = 'ok' | 'degraded' | 'starting';
 
@@ -25,6 +26,8 @@ export interface ServerHealthSummary {
   modulesTotal: number;
   modulesActive: number;
   modulesCut: string[];
+  /** Intents privilegies manquants sur les bots en ligne (V2-72), jamais supposes par defaut. */
+  intentsMissing: PrivilegedIntentId[];
   automationsAvailable: boolean;
   automationsEnabled: boolean;
   automationsLoaded: number;
@@ -45,6 +48,8 @@ export interface ServerHealthSummaryInput {
   revision?: string | null;
   modules?: readonly unknown[];
   automations?: unknown;
+  /** Synthese des intents privilegies exposee par /health (V2-72). */
+  intents?: unknown;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -84,12 +89,23 @@ function safeModules(raw: readonly unknown[] | undefined): ServerHealthModule[] 
   return out;
 }
 
+
+function safeMissingIntents(raw: unknown): PrivilegedIntentId[] {
+  if (!isRecord(raw) || !Array.isArray(raw.missing)) return [];
+  const out: PrivilegedIntentId[] = [];
+  for (const value of raw.missing) {
+    if ((value === 'MessageContent' || value === 'ServerMembers') && !out.includes(value)) out.push(value);
+  }
+  return out;
+}
+
 /** Construit une synthèse stable à partir du payload /health, même incomplet ou dégradé. */
 export function buildServerHealthSummary(input: ServerHealthSummaryInput): ServerHealthSummary {
   const starting = input.starting === true || input.status === 'starting';
   const status: ServerHealthStatus = starting ? 'starting' : (!input.ok || input.status === 'degraded' ? 'degraded' : 'ok');
   const modules = safeModules(input.modules);
   const modulesCut = modules.filter((module) => module.cut === true).map((module) => module.id);
+  const intentsMissing = safeMissingIntents(input.intents);
   const modulesActive = modules.length - modulesCut.length;
   const rawAutomations = input.automations;
   const automations: Record<string, unknown> = isRecord(rawAutomations) ? rawAutomations : {};
@@ -103,6 +119,7 @@ export function buildServerHealthSummary(input: ServerHealthSummaryInput): Serve
   if (status === 'starting') alerts.push('demarrage en cours');
   if (status === 'degraded') alerts.push('service degrade');
   if (modulesCut.length > 0) alerts.push('module(s) coupe(s) : ' + modulesCut.join(', '));
+  if (intentsMissing.length > 0) alerts.push('intents privilegies manquants : ' + intentAlertText(intentsMissing));
   if (automationFailures > 0) alerts.push(automationFailures + ' echec(s) automatisation');
   if (lastError) alerts.push('derniere erreur automatisation presente');
   if (status === 'ok' && guilds === 0) alerts.push('aucun serveur connecte');
@@ -125,6 +142,7 @@ export function buildServerHealthSummary(input: ServerHealthSummaryInput): Serve
     modulesTotal: modules.length,
     modulesActive,
     modulesCut,
+    intentsMissing,
     automationsAvailable,
     automationsEnabled: automations.enabled === true,
     automationsLoaded,
@@ -187,6 +205,7 @@ export function formatServerHealthForPanel(summary: ServerHealthSummary): Record
     pingMs: summary.pingMs,
     uptimeSec: summary.uptimeSec,
     modules: { total: summary.modulesTotal, active: summary.modulesActive, cut: [...summary.modulesCut] },
+    intents: { missing: [...summary.intentsMissing] },
     automations: { available: summary.automationsAvailable, enabled: summary.automationsEnabled, loaded: summary.automationsLoaded, failures: summary.automationFailures },
     alerts: [...summary.alerts],
     version: summary.version,
