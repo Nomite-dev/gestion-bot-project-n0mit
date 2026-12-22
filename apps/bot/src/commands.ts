@@ -27,6 +27,7 @@ import { buildTicketOpenedPanel } from './tickets-automod-panels';
 import { LEGAL_PAGE_PATHS } from './legal-pages';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, buildSanctionHistoryEmbed, checkPrefixInput, storageFailureEmbed } from './command-quality';
+import { matchOpenTicket } from './command-quality-lot2';
 
 export interface EmbedSpec {
   title: string;
@@ -873,31 +874,62 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ManageChannels,
     options: [{ name: 'identifiant', description: 'Ticket à fermer (vide = ticket courant)', type: 'string', required: false, autocomplete: true }],
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur uniquement' };
+      if (!ctx.guild) return boundedNotice('Serveur uniquement', 'Ferme un ticket depuis un serveur.');
       const guildId = ctx.guild.id;
       const wanted = ctx.args.join(' ').trim();
       let channelId = String(ctx.channelId);
       let ticketId: string | null = null;
       if (wanted) {
-        const rows = await prisma.ticket.findMany({ where: { botId: ctx.botId, guildId, status: 'open' }, orderBy: { createdAt: 'desc' }, take: 200 }).catch(() => []);
-        const clean = wanted.replace(/^#/, '').toLowerCase();
-        const channelWanted = wanted.replace(/[<#>]/g, '').toLowerCase();
-        const hits = rows.filter((r: any) => {
-          const id = String(r.id ?? '').toLowerCase();
-          return id === clean || id.endsWith(clean) || String(r.channelId ?? '').toLowerCase() === channelWanted;
-        });
-        if (hits.length !== 1) return { title: 'Ticket introuvable', description: hits.length ? 'Identifiant ambigu, choisis une suggestion.' : 'Aucun ticket ouvert ne correspond.' };
-        ticketId = String((hits[0] as any).id);
-        channelId = String((hits[0] as any).channelId);
+        const rowsAttempt = await attemptDiscordAction(() => prisma.ticket.findMany({
+          where: { botId: ctx.botId, guildId, status: 'open' },
+          orderBy: { createdAt: 'desc' },
+          take: 200,
+        }));
+        if (!rowsAttempt.ok) return storageFailureEmbed('Fermeture impossible', 'La recherche du ticket a échoué. Le ticket reste ouvert.');
+        const match = matchOpenTicket(rowsAttempt.value, wanted);
+        if (!match.ok) return boundedNotice('Ticket introuvable', match.reason === 'ambiguous' ? 'Identifiant ambigu, choisis une suggestion.' : 'Aucun ticket ouvert ne correspond.');
+        ticketId = String(match.ticket.id ?? '');
+        channelId = String(match.ticket.channelId ?? '');
+        if (!ticketId || !channelId) return boundedNotice('Fermeture impossible', 'Le ticket ne référence pas de salon valide.');
       } else {
-        const ticket = await prisma.ticket.findFirst({ where: { botId: ctx.botId, guildId, channelId: ctx.channelId, status: 'open' } }).catch(() => null);
-        if (!ticket) return { title: 'Pas un ticket', description: 'Ce salon ne correspond à aucun ticket ouvert.' };
-        ticketId = ticket.id;
+        const ticketAttempt = await attemptDiscordAction(() => prisma.ticket.findFirst({
+          where: { botId: ctx.botId, guildId, channelId: ctx.channelId, status: 'open' },
+        }));
+        if (!ticketAttempt.ok) return storageFailureEmbed('Fermeture impossible', 'La vérification du ticket a échoué. Le ticket reste ouvert.');
+        if (!ticketAttempt.value) return boundedNotice('Pas un ticket', 'Ce salon ne correspond à aucun ticket ouvert.');
+        ticketId = String(ticketAttempt.value.id);
+        channelId = String(ticketAttempt.value.channelId ?? ctx.channelId);
       }
-      await prisma.ticket.update({ where: { id: ticketId }, data: { status: 'closed', closedAt: new Date() } }).catch(() => {});
-      const channel = ctx.guild.channels.cache.get(channelId) ?? await (ctx.guild.channels as any).fetch(channelId).catch(() => null);
-      if (channel && String(channelId) === String(ctx.channelId)) setTimeout(() => { void channel.delete('Ticket fermé').catch(() => {}); }, 4000);
-      return { title: 'Ticket fermé', description: channel ? (String(channelId) === String(ctx.channelId) ? 'Le salon sera supprimé dans quelques secondes.' : 'Le ticket a été fermé.') : 'Le salon était déjà introuvable ; statut mis à jour.' };
+      if (!ticketId) return boundedNotice('Fermeture impossible', 'Ticket introuvable.');
+      const updated = await attemptDiscordAction(() => prisma.ticket.update({
+        where: { id: ticketId },
+        data: { status: 'closed', closedAt: new Date() },
+      }));
+      if (!updated.ok) return storageFailureEmbed('Fermeture impossible', 'Le statut du ticket n a pas pu être enregistré. Le ticket reste ouvert.');
+      const channelAttempt = await attemptDiscordAction<unknown>(async () => {
+        const cached = ctx.guild!.channels.cache.get(channelId);
+        if (cached) return cached;
+        return await (ctx.guild!.channels as any).fetch(channelId);
+      });
+      const channel = (channelAttempt.ok ? channelAttempt.value : null) as { delete?: (reason?: string) => Promise<unknown> } | null;
+      const isCurrent = String(channelId) === String(ctx.channelId);
+      const canDelete = Boolean(channel && isCurrent && typeof channel.delete === 'function');
+      if (canDelete) {
+        setTimeout(() => { void Promise.resolve(channel!.delete!('Ticket fermé')).catch(() => {}); }, 4000);
+      }
+      const description = channel
+        ? isCurrent
+          ? canDelete
+            ? 'Le salon sera supprimé dans quelques secondes.'
+            : 'Le ticket est fermé ; la suppression du salon doit être faite manuellement.'
+          : 'Le ticket est fermé. Le salon reste conservé.'
+        : channelAttempt.ok
+          ? 'Le salon était déjà introuvable ; le statut du ticket a été mis à jour.'
+          : 'Le statut du ticket a été mis à jour, mais le salon n a pas pu être récupéré.';
+      return successEmbed('Ticket fermé', description, [
+        { name: 'Ticket', value: '#' + clipActionText(ticketId, 80), inline: true },
+        { name: 'Salon', value: channelId ? '<#' + clipActionText(channelId, 32) + '>' : 'inconnu', inline: true },
+      ]);
     },
   },
   {
@@ -1159,9 +1191,12 @@ export const COMMANDS: Command[] = [
     category: CAT.mod,
     description: 'Ouvre le panneau de sanctions rapides.',
     permission: PermissionFlagsBits.ModerateMembers,
-    run: async (ctx) => ({ title: 'Modération', description: 'Utilise le panneau interactif : /modpanel ou !modpanel.', footer: ctx.botName }),
+    run: async (ctx) => successEmbed('Modération', 'Utilise le panneau interactif : /modpanel ou !modpanel.', [
+      { name: 'Actions disponibles', value: 'Bannir · Expulser · Timeout 10 min · Avertir', inline: false },
+      { name: 'Permissions', value: 'Modérer les membres requis.', inline: true },
+      { name: 'Suivi', value: 'Chaque action réussie est enregistrée dans le dossier du membre.', inline: false },
+    ]),
   },
-
   {
     name: 'base64',
     category: CAT.util,

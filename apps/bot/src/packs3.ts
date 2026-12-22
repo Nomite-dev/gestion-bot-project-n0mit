@@ -6,6 +6,7 @@ import { formatConnectors } from './connector-display';
 import { maskLicenceKey } from './licence-admin';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, storageFailureEmbed } from './command-quality';
+import { buildForbiddenWordsEmbed, buildOpenTicketsEmbed, buildRecentSanctionsEmbed, OPEN_TICKETS_LIMIT, RECENT_SANCTIONS_LIMIT } from './command-quality-lot2';
 
 const U = 'Outils';
 const S = 'Serveur';
@@ -331,18 +332,18 @@ add('dossier', MO, 'Affiche le dossier de sanctions d un membre.', async (ctx) =
   return { title: 'Dossier de ' + m.user.tag, description: rows.map((r) => '#' + ((r as any).caseNumber ?? '?') + ' - ' + new Date(r.createdAt).toLocaleDateString('fr-FR') + ' - ' + r.type + (r.reason ? ' : ' + r.reason : '')).join('\n') };
 });
 add('sanctions-recentes', MO, 'Dernieres sanctions du serveur.', async (ctx) => {
-  const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
-  const rows = await prisma.sanction.findMany({ where: { botId: ctx.botId, guildId: g.id }, orderBy: { createdAt: 'desc' }, take: 15 }).catch(() => []);
-  const fields = [{ name: 'Total', value: String(rows.length), inline: true }];
-  rows.forEach((r, i) => {
-    fields.push({ name: 'Cas #' + ((r as any).caseNumber ?? '?'), value: r.type + ' · <@' + r.userId + '>' + (r.reason ? '\n' + r.reason : ''), inline: false });
+  const g = guild(ctx);
+  if (!g) return boundedNotice('Serveur uniquement', 'Affiche les sanctions récentes depuis un serveur.');
+  const where = { botId: ctx.botId, guildId: g.id };
+  const loaded = await attemptDiscordAction(async () => {
+    const [rows, total] = await Promise.all([
+      prisma.sanction.findMany({ where, orderBy: { createdAt: 'desc' }, take: RECENT_SANCTIONS_LIMIT }),
+      prisma.sanction.count({ where }),
+    ]);
+    return { rows, total };
   });
-  return {
-    title: 'Sanctions récentes',
-    description: rows.length ? 'Dernières sanctions enregistrées sur ce serveur.' : 'Aucune sanction enregistrée.',
-    fields,
-    footer: '15 dernières sanctions maximum',
-  };
+  if (!loaded.ok) return storageFailureEmbed('Sanctions récentes indisponibles', 'La lecture des sanctions a échoué. Réessaie dans un instant.');
+  return buildRecentSanctionsEmbed(loaded.value.rows, loaded.value.total);
 }, { alias: ['dernieres-sanctions'] });
 add('renvoyer', MO, 'Expulse un membre.', async (ctx) => {
   const m = await targetMember(ctx); if (!m) return failureEmbed('Expulsion impossible', { code: 10007 }, { action: 'Expulser' });
@@ -543,9 +544,10 @@ add('mot-interdit', AUTO, 'Ajoute un mot interdit.', async (ctx) => {
 }, { permission: perm.ManageGuild });
 add('mots-interdits', AUTO, 'Liste les mots interdits.', async (ctx) => {
   const g = guild(ctx);
-  const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } } }).catch(() => null);
-  const w = ((row?.settings as any)?.words ?? []) as string[];
-  return { title: 'Mots interdits', description: w.length ? cut(w.join(', ')) : 'Aucun mot interdit.' };
+  if (!g) return boundedNotice('Serveur uniquement', 'Affiche les mots interdits depuis un serveur.');
+  const loaded = await attemptDiscordAction(() => prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } } }));
+  if (!loaded.ok) return storageFailureEmbed('Mots interdits indisponibles', 'La liste des mots interdits n a pas pu être lue. Réessaie dans un instant.');
+  return buildForbiddenWordsEmbed(loaded.value?.settings);
 });
 add('antiraid-etat', AUTO, 'Affiche la protection antiraid.', async (ctx) => {
   const g = guild(ctx); if (!g) return boundedNotice('Serveur uniquement', 'Affiche la protection antiraid depuis un serveur.');
@@ -608,28 +610,18 @@ add('ticket-renommer', TI, 'Renomme le ticket courant.', async (ctx) => {
   return successEmbed('Ticket renomme', '<#' + c.id + '> s appelle maintenant **' + nextName + '**.', [{ name: 'Nom', value: nextName, inline: true }]);
 }, { permission: perm.ManageChannels });
 add('tickets-ouverts', TI, 'Liste les tickets ouverts.', async (ctx) => {
-  const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: 'Liste les tickets depuis un serveur.' };
-  const rows = await prisma.ticket.findMany({ where: { botId: ctx.botId, guildId: g.id, status: 'open' }, orderBy: { createdAt: 'desc' }, take: 20 }).catch(() => []);
-  if (!rows.length) return {
-    title: 'Tickets ouverts',
-    description: 'Aucun ticket ouvert.',
-    fields: [
-      { name: 'Total', value: '0', inline: true },
-      { name: 'Ouvrir', value: ctx.prefix + 'ticket', inline: true },
-    ],
-    footer: 'n0mit GestionBot -Ext · tickets',
-  };
-  const fields = rows.map((r, i) => ({
-    name: 'Ticket ' + (i + 1),
-    value: '<#' + r.channelId + '> · <@' + r.userId + '>' + (r.subject ? '\nSujet : ' + r.subject : ''),
-    inline: false,
-  }));
-  return {
-    title: 'Tickets ouverts',
-    description: rows.length + ' ticket(s) ouvert(s) sur ce serveur.',
-    fields: [{ name: 'Total', value: String(rows.length), inline: true }, ...fields],
-    footer: '20 derniers tickets maximum',
-  };
+  const g = guild(ctx);
+  if (!g) return boundedNotice('Serveur uniquement', 'Liste les tickets depuis un serveur.');
+  const where = { botId: ctx.botId, guildId: g.id, status: 'open' as const };
+  const loaded = await attemptDiscordAction(async () => {
+    const [rows, total] = await Promise.all([
+      prisma.ticket.findMany({ where, orderBy: { createdAt: 'desc' }, take: OPEN_TICKETS_LIMIT }),
+      prisma.ticket.count({ where }),
+    ]);
+    return { rows, total };
+  });
+  if (!loaded.ok) return storageFailureEmbed('Tickets ouverts indisponibles', 'La liste des tickets n a pas pu être lue. Réessaie dans un instant.');
+  return buildOpenTicketsEmbed(loaded.value.rows, loaded.value.total, ctx.prefix);
 });
 add('ticket-fermer2', TI, 'Ferme le ticket courant ou un ticket par identifiant, puis l archive.', async (ctx) => {
   const g = guild(ctx);

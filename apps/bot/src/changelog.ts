@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.19';
+export const VERSION = '0.3.20';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.20',
+    date: '2026-12-22',
+    titre: 'Qualite reelle du deuxieme lot de commandes historiques',
+    points: [
+      'Sanctions recentes et alias dernieres-sanctions : lecture reelle des 15 dernieres sanctions avec total exact, champs bornes et erreur de stockage explicite.',
+      'Modpanel : actions du panneau tracees et honnetes, avertissement enregistre uniquement si la base repond, echecs Discord bornes et historique partiel signale.',
+      'Mots interdits, tickets ouverts et close : lectures et mises a jour reelles, listes bornees, resolution de ticket testee et fin des faux succes si la base echoue.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.19',
     date: '2026-12-22',
