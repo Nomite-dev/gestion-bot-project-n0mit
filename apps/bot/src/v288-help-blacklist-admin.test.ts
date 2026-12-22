@@ -227,8 +227,8 @@ describe('V2-88 - Help synchronise et vue Admin Blacklist', () => {
     expect(reject.status).toBe(200);
     await reject.text();
     state = mem.snapshot() as { reports: Array<{ id: string; status: string }>; entries: Array<{ id: string; status: string }> };
-    expect(state.reports.find((r) => r.id === 'rep_1001')?.status).toBe('APPROVED');
-    expect(state.reports.find((r) => r.id === 'rep_1002')?.status).toBe('REJECTED');
+    expect(state.reports.find((r: any) => r.id === 'rep_1001')?.status).toBe('APPROVED');
+    expect(state.reports.find((r: any) => r.id === 'rep_1002')?.status).toBe('REJECTED');
 
     const dryRevoke = await postJson(base, '/api/blacklist/entries/' + approved.entry.id + '/revoke', { dryRun: true, reason: 'appel' }, { cookie, 'x-csrf-token': csrf });
     expect(dryRevoke.status).toBe(200);
