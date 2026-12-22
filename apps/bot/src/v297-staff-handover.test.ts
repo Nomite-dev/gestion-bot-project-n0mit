@@ -92,7 +92,7 @@ describe('V2-97 passation serveur', () => {
       ai: { enabled: true, configured: false, provider: 'openai', model: 'gpt-4o-mini', active: false },
     });
     expect(report.ok).toBe(false);
-    expect(report.counts.fail).toBe(3);
+    expect(report.counts.fail).toBe(4);
     expect(report.counts.warn).toBe(2);
     expect(report.checks.find((c) => c.id === 'permissions')?.detail).toContain('Bannir');
     expect(report.checks.find((c) => c.id === 'hierarchie')?.etat).toBe('warn');
@@ -114,7 +114,8 @@ describe('V2-97 passation serveur', () => {
     });
     expect(report.ok).toBe(false);
     expect(report.partial).toBe(true);
-    expect(report.counts.unknown).toBe(2);
+    expect(report.counts.unknown).toBe(1);
+    expect(report.checks.find((c) => c.id === 'ia')?.etat).toBe('warn');
     expect(report.text).toContain('PARTIEL');
   });
 
