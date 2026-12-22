@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.11';
+export const VERSION = '0.3.12';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.12',
+    date: '2026-12-22',
+    titre: 'Menus contextuels : actions de modération modulaires et contrôlées',
+    points: [
+      'Quatre nouveaux menus contextuels : Dossier membre, Avertir (membre) et Signaler le message, Supprimer et avertir (message), en plus des quatre menus de lecture existants.',
+      'Contrôles de permissions Discord (Modérer les membres, Gérer les messages) et de hiérarchie avant toute action : cible non bot, non propriétaire, différente de l’auteur et strictement sous le rôle le plus haut du modérateur.',
+      'Actions tracées : lecture bornée du dossier de sanctions hors sanctions révoquées, avertissement enregistré au casier, signalement inscrit au journal d’audit et transmis au salon de journalisation configuré.',
+      'Huit menus contextuels au total (4 membre / 4 message), sous les limites Discord séparées de 5 par type ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration Prisma.',
+    ],
+  },
   {
     version: '0.3.11',
     date: '2026-12-22',

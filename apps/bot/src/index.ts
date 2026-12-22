@@ -17,8 +17,8 @@ import { createDiscordAutomationGateway } from './automation-discord';
 import { createVictorHugoPartnersRuntime } from './partners-vh-runtime';
 import { createConnectorRuntime, resolveConnectorRuntimeConfig } from './connector-runtime';
 import { bootFailureLog, selectBotsToResume, statusForStartFailure } from './boot-errors';
-import { commandCardPayload } from './command-cards';
-import { CONTEXT_MENU_JSON, buildMessageContextMenuReply, buildUserContextMenuReply, type ContextMemberLike, type ContextMessageLike } from './context-menus';
+import { CONTEXT_MENU_JSON } from './context-menus';
+import { handleContextMenuInteraction } from './context-menu-runtime';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
@@ -149,16 +149,7 @@ async function main() {
 
   bot.on(Events.InteractionCreate, (i) => manager.handleInteraction(i));
   bot.on(Events.InteractionCreate, async (i) => {
-    if (!i.isUserContextMenuCommand() && !i.isMessageContextMenuCommand()) return;
-    if (!i.guild) {
-      await i.reply({ content: 'Menus contextuels disponibles uniquement sur un serveur.', ephemeral: true }).catch(() => {});
-      return;
-    }
-    const result = i.isUserContextMenuCommand()
-      ? buildUserContextMenuReply(i.commandName, (i.targetMember ?? i.targetUser) as unknown as ContextMemberLike)
-      : buildMessageContextMenuReply(i.commandName, i.targetMessage as unknown as ContextMessageLike);
-    if (!result) return;
-    await i.reply({ embeds: [commandCardPayload(result.spec, 'Utilite').embeds[0]!], ephemeral: result.ephemeral }).catch(() => {});
+    await handleContextMenuInteraction(i, { botId: 'discord', guildOwnerId: i.guild?.ownerId ?? null, botOwnerId: null }).catch(() => {});
   });
   bot.on(Events.GuildCreate, async (guild) => {
     await prisma.guildSettings.upsert({ where: { guildId: guild.id }, update: {}, create: { guildId: guild.id } });
