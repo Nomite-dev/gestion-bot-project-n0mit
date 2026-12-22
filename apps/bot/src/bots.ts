@@ -41,7 +41,7 @@ import { routePrefixMessage } from './prefix-router';
 import { BlacklistBotGuard, loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
 import { BanOperationError, executeGuildBan, executeGuildUnban, listGuildBansForPanel, type BanGuildRef, type GuildBanListing, type GuildBanMutation } from './multi-guild-bans';
 import { GuildAdminError, GUILD_CHANNEL_LIST_MAX, GUILD_ROLE_LIST_MAX, executeChannelUpdate, executeRoleCreate, executeRoleUpdate, listGuildChannelsForPanel, listGuildRolesForPanel, type GuildAdminGuildRef, type GuildAdminMutation, type GuildChannelListing, type GuildRoleListing } from './guild-admin';
-import { AI_MENTION_MEMORY, AI_PROPOSALS, AI_PROVIDERS, AiRequestLimiter, FALLBACK_MENTION_TEXT, buildMentionMessages, callAiProvider, isAiActive, loadStoredAiConfig, revealAiKey, triageTicketWithAi, type AiExecutionOutcome, type AiGuildRef, type AiPrismaLike, type AiProposedAction, type AiTriageResult } from './ai-assistant';
+import { AI_MENTION_MEMORY, AI_OPEN_TRIAGES, AI_PROPOSALS, AI_PROVIDERS, AiRequestLimiter, FALLBACK_MENTION_TEXT, buildMentionMessages, callAiProvider, isAiActive, loadStoredAiConfig, revealAiKey, triageTicketWithAi, type AiExecutionOutcome, type AiGuildRef, type AiPrismaLike, type AiProposedAction, type AiTriageResult } from './ai-assistant';
 import {
   buildLicenceBlockPanel,
   buildLicenceNoticePanel,
@@ -932,7 +932,7 @@ export class BotRunner {
   /** V2-91 - etat IA borne pour /health, sans cle ni secret. */
   aiHealthSnapshot(): Record<string, unknown> {
     const mem = AI_MENTION_MEMORY.stats();
-    return { enabledByDefault: false, providers: [...AI_PROVIDERS], pendingProposals: AI_PROPOSALS.list({ status: 'pending' }).length, memory: { entries: mem.entries, maxEntries: mem.maxEntries, ttlMs: mem.ttlMs } };
+    return { enabledByDefault: false, providers: [...AI_PROVIDERS], pendingProposals: AI_PROPOSALS.list({ status: 'pending' }).length, openTriages: AI_OPEN_TRIAGES.size(), executionAudits: AI_PROPOSALS.executions({}).length, memory: { entries: mem.entries, maxEntries: mem.maxEntries, ttlMs: mem.ttlMs } };
   }
 
   private buildClient(flags: { content: boolean; members: boolean }) {

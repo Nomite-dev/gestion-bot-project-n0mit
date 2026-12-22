@@ -27,6 +27,7 @@ import {
   saveTicketTranscript,
   ticketIdempotencyKey,
 } from './ledger';
+import { autoTriageTicketOnOpen, type AiPrismaLike } from '../../../apps/bot/src/ai-assistant';
 
 const settingsSchema = z.object({
   categoryId: z.string().nullable().optional(),
@@ -41,6 +42,61 @@ const TRANSCRIPT_PURGE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const purges = new Map<string, ReturnType<typeof setInterval>>();
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+async function maybeAutoTriageTicketOpen(params: {
+  botId: string;
+  guildId: string;
+  guild: Guild;
+  ticketId: string;
+  subject: string;
+  channelId: string;
+  userId: string;
+  staffChannelId: string | null;
+}): Promise<void> {
+  try {
+    const history = await prisma.ticket.findMany({
+      where: { botId: params.botId, guildId: params.guildId, userId: params.userId, NOT: { id: params.ticketId } },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: { subject: true, status: true, createdAt: true },
+    }).catch(() => []);
+    const res = await autoTriageTicketOnOpen({
+      prisma: prisma as unknown as AiPrismaLike,
+      botId: params.botId,
+      guildId: params.guildId,
+      encryptionKey: process.env.BOT_ENCRYPTION_KEY,
+      ticket: {
+        id: params.ticketId,
+        subject: params.subject,
+        status: 'open',
+        channelId: params.channelId,
+        userId: params.userId,
+        messages: [{ author: 'demandeur', content: params.subject }],
+        history: (Array.isArray(history) ? history : []).slice(0, 5).map((h: any) => ({ subject: String(h.subject ?? ''), status: String(h.status ?? 'closed') })),
+      },
+    });
+    if (!res.ok || !res.record) return;
+    const destId = params.staffChannelId;
+    if (!destId) return;
+    const dest = params.guild.channels.cache.get(destId) ?? await params.guild.channels.fetch(destId).catch(() => null);
+    if (!dest || typeof (dest as any).isTextBased !== 'function' || !(dest as any).isTextBased()) return;
+    const duplicateNote = res.record.duplicates.length ? '\nDoublon possible: ' + res.record.duplicates.join(' | ') : '';
+    const embed = new EmbedBuilder()
+      .setColor(uxColor('info'))
+      .setTitle('Triage IA prive staff')
+      .setDescription((res.record.triage.summary + duplicateNote).slice(0, 1200))
+      .addFields(
+        { name: 'Categorie', value: res.record.triage.category, inline: true },
+        { name: 'Priorite', value: res.record.triage.priority, inline: true },
+        { name: 'Staff requis', value: res.record.triage.needsStaff ? 'oui' : 'non', inline: true },
+      )
+      .setFooter({ text: 'Ticket ' + params.ticketId.slice(-6) + ' - prive staff - aucune action executee' });
+    await (dest as any).send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => {});
+  } catch {
+    // Repli silencieux: l ouverture du ticket ne depend jamais de l IA.
+  }
+}
+
 
 async function guildLocale(ctx: ModuleContext, guildId: string): Promise<'fr' | 'en'> {
   try {
@@ -232,6 +288,7 @@ const command = {
           ],
         });
         await audit(ctx, userId, 'tickets.ouvrir', guild.id, { ticket: ticket.id, channelId: channel.id, subject, activeKey: ticket.activeKey ?? null });
+        void maybeAutoTriageTicketOpen({ botId: ctx.botId, guildId: guild.id, guild, ticketId: ticket.id, subject, channelId: channel.id, userId, staffChannelId: s.transcriptChannelId ?? null });
         await interaction.reply({ content: translate(locale, 'tickets.opened', { channel: '<#' + channel.id + '>' }), ephemeral: true });
       } catch (err) {
         ctx.logger.error('Ouverture du ticket impossible', { guildId: guild.id, userId, error: errorText(err) });
