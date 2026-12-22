@@ -39,6 +39,7 @@ import { buildServerHealthSummary } from './server-summary';
 import { embedCharterColor, embedCharterTitle } from './embed-charter';
 import { routePrefixMessage } from './prefix-router';
 import { BlacklistBotGuard, loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
+import { BanOperationError, executeGuildBan, executeGuildUnban, listGuildBansForPanel, type BanGuildRef, type GuildBanListing, type GuildBanMutation } from './multi-guild-bans';
 import {
   buildLicenceBlockPanel,
   buildLicenceNoticePanel,
@@ -714,6 +715,58 @@ export class BotRunner {
     const b = this.running.get(id);
     if (!b) return [];
     return b.client.guilds.cache.map((g) => ({ id: g.id, name: g.name, members: g.memberCount }));
+  }
+
+  /** V2-89 - serveurs moderables, un representant par serveur (bot avec permission prioritaire). */
+  moderationGuilds(): BanGuildRef[] {
+    const byGuild = new Map<string, BanGuildRef[]>();
+    for (const b of this.running.values()) {
+      if (!b.client.isReady()) continue;
+      for (const g of b.client.guilds.cache.values()) {
+        const me = g.members.me;
+        let canBan = false;
+        try {
+          canBan = Boolean(me && (me.permissions.has(PermissionFlagsBits.BanMembers) || me.permissions.has(PermissionFlagsBits.Administrator)));
+        } catch { canBan = false; }
+        const ref: BanGuildRef = { botId: b.id, botName: b.name, guildId: g.id, guildName: g.name, memberCount: g.memberCount, canBan };
+        const arr = byGuild.get(g.id) ?? [];
+        arr.push(ref);
+        byGuild.set(g.id, arr);
+      }
+    }
+    const out: BanGuildRef[] = [];
+    for (const arr of byGuild.values()) out.push(arr.find((x) => x.canBan) ?? arr[0]!);
+    return out.sort((a, b) => a.guildName.localeCompare(b.guildName) || a.guildId.localeCompare(b.guildId));
+  }
+
+  private guildForBan(botId: string, guildId: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new BanOperationError('bot_offline', 'bot hors ligne', 409);
+    const guild = bot.client.guilds.cache.get(guildId);
+    if (!guild) throw new BanOperationError('guild_not_found', 'serveur introuvable pour ce bot', 404);
+    return { bot, guild };
+  }
+
+  /** V2-89 - liste bornee des bannis Discord d un serveur, controlee par permission. */
+  async listGuildBans(botId: string, guildId: string, limit: number): Promise<GuildBanListing> {
+    const { guild } = this.guildForBan(botId, guildId);
+    return listGuildBansForPanel(guild, limit);
+  }
+
+  /** V2-89 - bannissement borne avec permission, hierarchie, dry-run et journal bot. */
+  async banGuildMember(botId: string, guildId: string, userId: string, reason: string, options: { dryRun?: boolean } = {}): Promise<GuildBanMutation> {
+    const { guild } = this.guildForBan(botId, guildId);
+    const out = await executeGuildBan(guild, userId, reason, options);
+    if (options.dryRun !== true) void prisma.botEvent.create({ data: { botId, kind: 'admin', message: 'bannissement administrateur via panneau' } }).catch(() => {});
+    return { ...out, botId, guildId, guildName: guild.name, userId };
+  }
+
+  /** V2-89 - debannissement borne avec permission, gestion not_banned, dry-run et journal bot. */
+  async unbanGuildMember(botId: string, guildId: string, userId: string, reason: string, options: { dryRun?: boolean } = {}): Promise<GuildBanMutation> {
+    const { guild } = this.guildForBan(botId, guildId);
+    const out = await executeGuildUnban(guild, userId, reason, options);
+    if (options.dryRun !== true) void prisma.botEvent.create({ data: { botId, kind: 'admin', message: 'debannissement administrateur via panneau' } }).catch(() => {});
+    return { ...out, botId, guildId, guildName: guild.name, userId };
   }
 
   private buildClient(flags: { content: boolean; members: boolean }) {

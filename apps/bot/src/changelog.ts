@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.24';
+export const VERSION = '0.3.25';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.25',
+    date: '2026-12-22',
+    titre: 'Pilotage admin des bannissements multi-serveurs',
+    points: [
+      'Routes admin protegees session + CSRF pour lister les bannis avec pagination et filtre bornes, bannir et debannir sur les serveurs ou un bot Nomite est connecte.',
+      'Controle des permissions Discord et de la hierarchie avant bannissement, motif borne a 300 caracteres, dry-run, resultat detaille par serveur sans faux succes et audit journalise.',
+      'Vue Bannissements dediee dans le panneau admin embarque : filtres, liste paginee, formulaires bannir/debannir avec confirmation explicite, resultat par serveur et journal d audit recent.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.24',
     date: '2026-12-22',
