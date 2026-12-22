@@ -115,7 +115,7 @@ function postJson(base: string, path: string, body: unknown, headers: Record<str
 }
 
 describe('V2-88 - Help synchronise et vue Admin Blacklist', () => {
-  it('synchronise le help avec V2-76, V2-77, V2-82 a V2-85, Blacklist et /blacklist-doc', () => {
+  it('garde le help centre sur les rubriques, sans historique de version ni pave Blacklist', () => {
     const ctx = {
       prefix: '!',
       plan: 'free',
@@ -125,21 +125,21 @@ describe('V2-88 - Help synchronise et vue Admin Blacklist', () => {
       publicUrl: 'https://bot.example.test/',
     };
     const home = buildHelp(ctx) as any;
-    const description = String(home.embeds[0].toJSON().description);
-    for (const term of [
-      'Menus contextuels', 'V2-76', 'Autocompletion', 'V2-77', 'V2-82', 'V2-85',
-      'bannir', 'ticket-ajouter', 'ticket-renommer', 'sanctions-recentes', 'giveaway',
-      'Blacklist n0mit API', '/blacklist-doc', 'dry-run', 'TTL', 'whitelist',
-    ]) expect(description, term).toContain(term);
-    const buttons = JSON.stringify(home.components.map((row: any) => row.toJSON()));
-    expect(buttons).toContain('https://bot.example.test/blacklist-doc');
-    expect(buttons).toContain('Doc Blacklist');
+    const homeText = JSON.stringify({ embeds: home.embeds.map((e: any) => e.toJSON()), components: home.components.map((c: any) => c.toJSON()) });
+    expect(homeText).not.toMatch(/V2-\d+/);
+    expect(homeText.toLowerCase()).not.toContain('blacklist');
+    expect(homeText).not.toContain('/blacklist-doc');
+    expect(homeText).not.toContain('Doc Blacklist');
+    expect(homeText).toContain('Extensions');
+    expect(homeText).toContain('Assistant IA');
 
     const extensions = buildHelp(ctx, 'extensions') as any;
     const extText = JSON.stringify({ embeds: extensions.embeds.map((e: any) => e.toJSON()), components: extensions.components.map((c: any) => c.toJSON()) });
-    expect(extText).toContain('Blacklist n0mit API');
-    expect(extText).toContain('/blacklist-doc');
-    expect(extText).toContain('https://bot.example.test/blacklist-doc');
+    expect(extText).toContain('Bientôt disponible');
+    expect(extText).not.toMatch(/V2-\d+/);
+    expect(extText).not.toContain('/blacklist-doc');
+    expect(extText).not.toContain('Doc Blacklist');
+    expect(extText.toLowerCase()).not.toContain('file pending');
     expect(extText).not.toContain(ADMIN);
     expect(extText).not.toContain(API_KEY);
   });
