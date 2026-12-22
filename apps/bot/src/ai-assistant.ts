@@ -1,4 +1,5 @@
 import { decryptSecret, encryptSecret } from '@nomite/core';
+import { BoundedCache } from './cache-policy';
 
 /** V2-91 - assistant IA opt-in, BYOK et garde-fous. Aucun secret en clair. */
 
@@ -21,6 +22,60 @@ export const AI_LIMITS = {
   triageMax: 800,
   proposalTtlMs: 30 * 60_000,
 };
+
+export const AI_MEMORY_LIMITS = {
+  ttlMs: 5 * 60_000,
+  maxEntries: 500,
+  maxMessages: 8,
+  maxContent: 320,
+  maxContextChars: 1600,
+};
+
+export interface AiMemoryMessage { role: 'user' | 'assistant'; content: string; at: number }
+
+export function redactForMemory(input: unknown): string {
+  let text = sanitizeAiText(input, AI_LIMITS.questionMax);
+  text = text.replace(/Bearer\s+[A-Za-z0-9._~+\/=-]+/gi, 'Bearer [masque]');
+  text = text.replace(/\b(?:gsk|sk|xoxb|xoxp|ghp|glpat)[_-][A-Za-z0-9_-]{8,}/gi, '[secret]');
+  text = text.replace(/((?:token|secret|password|passwd|api[_-]?key|authorization)\s*[:=]\s*)[^\s,;]+/gi, '$1[masque]');
+  text = text.replace(/\bNT-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\b/gi, '[licence]');
+  text = text.replace(/\b[A-Za-z0-9_-]{24,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{20,}\b/g, '[token]');
+  if (text.length > AI_MEMORY_LIMITS.maxContent) text = text.slice(0, AI_MEMORY_LIMITS.maxContent);
+  return text;
+}
+
+export class AiMentionMemory {
+  private readonly cache: BoundedCache<AiMemoryMessage[]>;
+  constructor(private readonly now: () => number = () => Date.now(), register = true) {
+    this.cache = new BoundedCache<AiMemoryMessage[]>({
+      name: 'ai.mention.memory',
+      ttlMs: AI_MEMORY_LIMITS.ttlMs,
+      maxEntries: AI_MEMORY_LIMITS.maxEntries,
+      now: this.now,
+      register,
+    });
+  }
+  key(botId: string, guildId: string, channelId: string): string {
+    return [botId, guildId, channelId].join(':');
+  }
+  history(key: string): AiMemoryMessage[] {
+    const cur = this.cache.get(key, this.now());
+    return Array.isArray(cur) ? cur.slice(-AI_MEMORY_LIMITS.maxMessages).map((m) => ({ ...m })) : [];
+  }
+  remember(key: string, role: 'user' | 'assistant', content: unknown): AiMemoryMessage[] {
+    const clean = redactForMemory(content);
+    if (!clean) return this.history(key);
+    const list = this.history(key);
+    list.push({ role, content: clean, at: this.now() });
+    const bounded = list.slice(-AI_MEMORY_LIMITS.maxMessages);
+    this.cache.set(key, bounded, this.now());
+    return bounded;
+  }
+  clear(key?: string): void { if (key) this.cache.delete(key); else this.cache.clear(); }
+  stats() { return this.cache.stats(this.now()); }
+}
+
+export const AI_MENTION_MEMORY = new AiMentionMemory();
 
 export const DEFAULT_AI_SYSTEM_PROMPT = "Tu es l'assistant du serveur Discord. Reponds en francais, de facon breve, honnete et utile. N'invente pas de faits, de permissions ni d'actions. Tu ne peux executer aucune commande ni action sensible.";
 export const FALLBACK_MENTION_TEXT = 'Je ne peux pas repondre pour le moment (IA indisponible).';
@@ -333,14 +388,25 @@ export interface MentionContext {
   question: string;
 }
 
-export function buildMentionMessages(config: StoredAiConfig, ctx: MentionContext): AiMessage[] {
+export function buildMentionMessages(config: StoredAiConfig, ctx: MentionContext, history: AiMemoryMessage[] = []): AiMessage[] {
   const question = sanitizeAiText(ctx.question, AI_LIMITS.questionMax);
   if (!question) throw new AiError('invalid_input', 'question vide', 400);
   const context = 'Contexte serveur minimal: serveur "' + sanitizeAiText(ctx.guildName, 100) + '", salon "' + sanitizeAiText(ctx.channelName, 100) + '". Auteur: "' + sanitizeAiText(ctx.authorName, 100) + '".';
-  return [
-    { role: 'system', content: effectiveSystemPrompt(config) },
-    { role: 'user', content: context + '\nQuestion: ' + question + '\nConsigne: reponds uniquement par du texte utile, sans proposer ni executer d action sensible.' },
-  ];
+  const out: AiMessage[] = [{ role: 'system', content: effectiveSystemPrompt(config) }];
+  const hist = Array.isArray(history) ? history.slice(-AI_MEMORY_LIMITS.maxMessages) : [];
+  const kept: AiMemoryMessage[] = [];
+  let chars = 0;
+  for (let i = hist.length - 1; i >= 0; i -= 1) {
+    const h = hist[i]!;
+    const content = redactForMemory(h.content);
+    if (!content) continue;
+    if (chars + content.length > AI_MEMORY_LIMITS.maxContextChars) continue;
+    kept.unshift({ role: h.role === 'assistant' ? 'assistant' : 'user', content, at: h.at });
+    chars += content.length;
+  }
+  for (const h of kept) out.push({ role: h.role, content: h.content });
+  out.push({ role: 'user', content: context + '\nQuestion: ' + question + '\nConsigne: reponds uniquement par du texte utile, sans proposer ni executer d action sensible.' });
+  return out;
 }
 
 export interface AiTicketMessage { author: string; content: string; at?: string }
@@ -468,7 +534,9 @@ export interface AiProposalEntry {
   requestedBy: string;
   decidedBy: string | null;
   decidedAt: number | null;
-  executed: false;
+  executed: boolean;
+  executedBy: string | null;
+  executedAt: number | null;
 }
 
 export function actorCanHandleTicket(actor: AiProposalActor): boolean {
@@ -503,6 +571,8 @@ export class AiProposalQueue {
       decidedBy: null,
       decidedAt: null,
       executed: false,
+      executedBy: null,
+      executedAt: null,
     };
     this.entries.push(entry);
     if (this.entries.length > 500) this.entries.splice(0, this.entries.length - 500);
@@ -540,6 +610,18 @@ export class AiProposalQueue {
     entry.decidedAt = this.now();
     return { ok: true, entry };
   }
+  get(id: string): AiProposalEntry | undefined {
+    this.sweep();
+    return this.entries.find((e) => e.id === id);
+  }
+  markExecuted(id: string, actorId: string): AiProposalEntry | null {
+    const entry = this.get(id);
+    if (!entry) return null;
+    entry.executed = true;
+    entry.executedBy = actorId;
+    entry.executedAt = this.now();
+    return entry;
+  }
   clear(): void { this.entries = []; this.seq = 0; }
 }
 
@@ -558,9 +640,12 @@ export interface AiTriageResult {
   proposalId?: string | null;
 }
 
+export interface AiExecutionOutcome { ok: boolean; code?: string; message?: string; ticketId?: string | null; }
+
 export interface AiRuntime {
   aiGuilds(): AiGuildRef[];
   aiTriageTicket?(botId: string, guildId: string, ticketId: string): Promise<AiTriageResult>;
+  aiExecuteProposal?(input: { botId: string; guildId: string; ticketId: string | null; action: AiProposedAction; actor: AiProposalActor }): Promise<AiExecutionOutcome>;
 }
 
 export const AI_PUBLIC_DEFAULTS = {
@@ -572,6 +657,73 @@ export const AI_PUBLIC_DEFAULTS = {
   rateLimitPerMinute: AI_LIMITS.rateLimitPerMinute.default,
   enabledByDefault: false,
 };
+
+export const AI_EXECUTABLE_ACTIONS = ['ticket_reply'] as const;
+
+export function isExecutableAiAction(action: AiProposedAction | null | undefined): action is AiProposedAction {
+  if (!action || action.kind !== 'ticket_reply' || typeof action.text !== 'string') return false;
+  const text = sanitizeAiText(action.text, AI_LIMITS.triageMax);
+  return text.length > 0 && text.length <= AI_LIMITS.triageMax;
+}
+
+export function canActorExecuteProposal(entry: AiProposalEntry | null | undefined, actor: AiProposalActor): { allowed: boolean; code: string | null } {
+  if (!entry || entry.status !== 'approved') return { allowed: false, code: 'invalid_state' };
+  if (entry.executed) return { allowed: false, code: 'already_executed' };
+  if (!isExecutableAiAction(entry.action)) return { allowed: false, code: 'action_not_allowed' };
+  if (!actorCanHandleTicket(actor)) return { allowed: false, code: 'missing_permission' };
+  return { allowed: true, code: null };
+}
+
+async function auditAiExecution(prisma: AiPrismaLike | undefined, entry: AiProposalEntry, actorId: string, outcome: string, code: string | null): Promise<void> {
+  if (!prisma || !prisma.auditLog) return;
+  await prisma.auditLog.create({ data: {
+    actorId,
+    action: 'admin.ai.proposal.execute',
+    target: entry.botId + ':' + entry.guildId + (entry.ticketId ? ':' + entry.ticketId : ''),
+    details: { proposalId: entry.id, ticketId: entry.ticketId, actionKind: entry.action && entry.action.kind ? entry.action.kind : 'unknown', outcome, code },
+  } }).catch(() => {});
+}
+
+export async function executeApprovedAiProposal(input: {
+  queue: AiProposalQueue;
+  id: string;
+  approver: AiProposalActor;
+  confirm: boolean;
+  runtime: AiRuntime;
+  prisma?: AiPrismaLike;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const entry = input.queue.get(input.id);
+  if (!entry) return { status: 404, body: { error: 'proposition introuvable', code: 'proposal_not_found' } };
+  if (input.confirm !== true) return { status: 400, body: { error: 'confirmation explicite requise', code: 'confirmation_required', executed: false } };
+  const verdict = canActorExecuteProposal(entry, input.approver);
+  if (!verdict.allowed) {
+    const code = verdict.code ?? 'invalid_state';
+    await auditAiExecution(input.prisma, entry, input.approver.userId, 'refused', code);
+    if (code === 'missing_permission' || code === 'action_not_allowed') return { status: 403, body: { error: code === 'missing_permission' ? 'permission staff requise' : 'action hors perimetre autorise', code, executed: false } };
+    if (code === 'already_executed') return { status: 409, body: { error: 'proposition deja executee', code, executed: false } };
+    return { status: 409, body: { error: 'proposition non executable', code, executed: false } };
+  }
+  if (typeof input.runtime.aiExecuteProposal !== 'function') {
+    await auditAiExecution(input.prisma, entry, input.approver.userId, 'refused', 'target_unavailable');
+    return { status: 503, body: { error: 'executeur indisponible', code: 'target_unavailable', executed: false } };
+  }
+  const action: AiProposedAction = { kind: 'ticket_reply', text: sanitizeAiText(entry.action.text, AI_LIMITS.triageMax) };
+  let outcome: AiExecutionOutcome;
+  try {
+    outcome = await input.runtime.aiExecuteProposal({ botId: entry.botId, guildId: entry.guildId, ticketId: entry.ticketId, action, actor: input.approver });
+  } catch {
+    outcome = { ok: false, code: 'execution_failed', message: 'execution impossible' };
+  }
+  if (outcome && outcome.ok === true) {
+    const marked = input.queue.markExecuted(entry.id, input.approver.userId);
+    await auditAiExecution(input.prisma, entry, input.approver.userId, 'executed', null);
+    return { status: 200, body: { ok: true, proposal: marked, executed: true } };
+  }
+  const code = outcome && outcome.code ? outcome.code : 'execution_refused';
+  await auditAiExecution(input.prisma, entry, input.approver.userId, 'refused', code);
+  const status = code === 'missing_permission' || code === 'missing_target_permission' ? 403 : 409;
+  return { status, body: { error: outcome && outcome.message ? outcome.message : 'execution refusee', code, executed: false } };
+}
 
 export interface AiAdminDeps {
   method: string;
@@ -645,6 +797,19 @@ export async function handleAiAdminRequest(deps: AiAdminDeps): Promise<AiAdminRe
       const res = queue.approve(id, { userId: String(body.approverId ?? 'admin-panel'), canManageChannels: true }, body.confirm === true);
       if (!res.ok) return mapProposalError(res.code);
       return { status: 200, body: { ok: true, proposal: res.entry, executed: false } };
+    }
+    if (method === 'POST' && path === '/api/admin/ai/proposals/execute') {
+      const body = (await deps.readBody().catch(() => ({}))) as Record<string, unknown>;
+      const id = String(body.id ?? '').trim();
+      if (!id) return { status: 400, body: { error: 'identifiant de proposition requis', code: 'invalid_input' } };
+      return executeApprovedAiProposal({
+        queue,
+        id,
+        approver: { userId: String(body.approverId ?? 'admin-panel'), canManageChannels: true },
+        confirm: body.confirm === true,
+        runtime,
+        prisma,
+      });
     }
     if (method === 'POST' && path === '/api/admin/ai/proposals/reject') {
       const body = (await deps.readBody().catch(() => ({}))) as Record<string, unknown>;

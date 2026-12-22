@@ -316,11 +316,11 @@ describe('V2-91 assistant IA opt-in BYOK', () => {
     expect(JSON.stringify(snap)).not.toContain(KEY);
   });
 
-  it('conserve slash 435/223/23, 25 migrations et publie 0.3.27', async () => {
-    expect(VERSION).toBe('0.3.27');
+  it('conserve slash 435/223/23, 25 migrations et publie 0.3.28', async () => {
+    expect(VERSION).toBe('0.3.28');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG.find((entry) => entry.version === '0.3.26')?.points.join(' ')).toContain('21600');
-    expect(CHANGELOG[0]?.points.join(' ')).toContain('BYOK');
+    expect(CHANGELOG.find((entry) => entry.version === '0.3.27')?.points.join(' ')).toContain('BYOK');
     expect(CHANGELOG.some((entry) => entry.version === '0.3.27')).toBe(true);
     const note = read('docs/v2-91-assistant-ia.md');
     expect(note).toContain('V2-91');

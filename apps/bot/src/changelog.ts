@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.27';
+export const VERSION = '0.3.28';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.28',
+    date: '2026-12-22',
+    titre: 'Execution bornee des propositions IA approuvees et memoire courte des mentions',
+    points: [
+      'Execution dediee des propositions IA deja validees par le staff, limitee aux actions sures de type reponse de ticket, avec re-controle strict des permissions de l approbateur et de la cible, refus explicite hors perimetre et aucune execution automatique.',
+      'Journalisation dediee de chaque tentative d execution ou de refus dans l audit admin sans contenu sensible ni secret.',
+      'Memoire de conversation courte pour les mentions du bot par fil ou salon, bornee en duree de vie et en nombre de messages, avec troncature du contexte et exclusion des secrets.',
+      'Bouton d execution explicite dans le panneau assistant IA apres approbation, sans nouvelle commande slash ni migration Prisma.',
+    ],
+  },
   {
     version: '0.3.27',
     date: '2026-12-22',

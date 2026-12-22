@@ -41,7 +41,7 @@ import { routePrefixMessage } from './prefix-router';
 import { BlacklistBotGuard, loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
 import { BanOperationError, executeGuildBan, executeGuildUnban, listGuildBansForPanel, type BanGuildRef, type GuildBanListing, type GuildBanMutation } from './multi-guild-bans';
 import { GuildAdminError, GUILD_CHANNEL_LIST_MAX, GUILD_ROLE_LIST_MAX, executeChannelUpdate, executeRoleCreate, executeRoleUpdate, listGuildChannelsForPanel, listGuildRolesForPanel, type GuildAdminGuildRef, type GuildAdminMutation, type GuildChannelListing, type GuildRoleListing } from './guild-admin';
-import { AI_PROPOSALS, AI_PROVIDERS, AiRequestLimiter, FALLBACK_MENTION_TEXT, buildMentionMessages, callAiProvider, isAiActive, loadStoredAiConfig, revealAiKey, triageTicketWithAi, type AiGuildRef, type AiPrismaLike, type AiTriageResult } from './ai-assistant';
+import { AI_MENTION_MEMORY, AI_PROPOSALS, AI_PROVIDERS, AiRequestLimiter, FALLBACK_MENTION_TEXT, buildMentionMessages, callAiProvider, isAiActive, loadStoredAiConfig, revealAiKey, triageTicketWithAi, type AiExecutionOutcome, type AiGuildRef, type AiPrismaLike, type AiProposedAction, type AiTriageResult } from './ai-assistant';
 import {
   buildLicenceBlockPanel,
   buildLicenceNoticePanel,
@@ -852,10 +852,16 @@ export class BotRunner {
     const botId = bot.client.user?.id ?? '';
     const question = String(msg.content ?? '').replace(new RegExp('<@!?' + botId + '>', 'g'), '').trim();
     if (!question) return;
-    const res = await callAiProvider({ config, apiKey: key, messages: buildMentionMessages(config, { guildName: msg.guild.name, channelName: (msg.channel as any).name ?? 'salon', authorName: msg.author.username, question }) }).catch(() => null);
+    const memoryKey = AI_MENTION_MEMORY.key(bot.id, msg.guild.id, msg.channelId);
+    const history = AI_MENTION_MEMORY.history(memoryKey);
+    const res = await callAiProvider({ config, apiKey: key, messages: buildMentionMessages(config, { guildName: msg.guild.name, channelName: (msg.channel as any).name ?? 'salon', authorName: msg.author.username, question }, history) }).catch(() => null);
     if (res && res.ok) {
       const text = res.text.replace(/@(everyone|here)/gi, '[$1]').slice(0, 1200).trim();
-      if (text) await msg.reply({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
+      if (text) {
+        AI_MENTION_MEMORY.remember(memoryKey, 'user', question);
+        AI_MENTION_MEMORY.remember(memoryKey, 'assistant', text);
+        await msg.reply({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
+      }
       return;
     }
     await msg.reply({ content: FALLBACK_MENTION_TEXT, allowedMentions: { parse: [] } }).catch(() => {});
@@ -893,9 +899,40 @@ export class BotRunner {
     return { ok: res.ok, ticketId: ticket.id, subject: ticket.subject, channelId: ticket.channelId, messageCount: messages.length, triage: res.triage, error: res.error, proposalId };
   }
 
+  /** V2-92 - execute une proposition deja approuvee, dans un perimetre borne et avec re-controle des permissions cible. */
+  async aiExecuteProposal(input: { botId: string; guildId: string; ticketId: string | null; action: AiProposedAction; actor: { userId: string; canManageChannels: boolean; supportRoleId?: string | null; roleIds?: string[] } }): Promise<AiExecutionOutcome> {
+    try {
+      const bot = this.running.get(input.botId);
+      if (!bot) return { ok: false, code: 'bot_offline', message: 'bot hors ligne' };
+      const guild = bot.client.guilds.cache.get(input.guildId);
+      if (!guild) return { ok: false, code: 'guild_not_found', message: 'serveur introuvable pour ce bot' };
+      if (!input.ticketId) return { ok: false, code: 'ticket_not_found', message: 'ticket introuvable' };
+      const ticket = await (prisma as any).ticket.findFirst({ where: { id: input.ticketId, botId: input.botId, guildId: input.guildId } }).catch(() => null);
+      if (!ticket) return { ok: false, code: 'ticket_not_found', message: 'ticket introuvable' };
+      const channel = guild.channels.cache.get(String(ticket.channelId ?? ''));
+      if (!channel || typeof (channel as any).isTextBased !== 'function' || !(channel as any).isTextBased()) {
+        return { ok: false, code: 'target_unavailable', message: 'salon de ticket indisponible' };
+      }
+      const me = guild.members.me ?? (bot.client.user ? guild.members.cache.get(bot.client.user.id) : null);
+      if (me && typeof (channel as any).permissionsFor === 'function') {
+        const perms = (channel as any).permissionsFor(me);
+        if (!perms || typeof perms.has !== 'function' || !perms.has(PermissionFlagsBits.SendMessages)) {
+          return { ok: false, code: 'missing_target_permission', message: 'permission d envoi requise dans le salon cible' };
+        }
+      }
+      const text = String(input.action && input.action.kind === 'ticket_reply' ? input.action.text ?? '' : '').trim().slice(0, 800);
+      if (!text) return { ok: false, code: 'action_not_allowed', message: 'action hors perimetre autorise' };
+      await (channel as any).send({ content: text, allowedMentions: { parse: [] } });
+      return { ok: true, ticketId: ticket.id };
+    } catch {
+      return { ok: false, code: 'execution_failed', message: 'envoi impossible' };
+    }
+  }
+
   /** V2-91 - etat IA borne pour /health, sans cle ni secret. */
   aiHealthSnapshot(): Record<string, unknown> {
-    return { enabledByDefault: false, providers: [...AI_PROVIDERS], pendingProposals: AI_PROPOSALS.list({ status: 'pending' }).length };
+    const mem = AI_MENTION_MEMORY.stats();
+    return { enabledByDefault: false, providers: [...AI_PROVIDERS], pendingProposals: AI_PROPOSALS.list({ status: 'pending' }).length, memory: { entries: mem.entries, maxEntries: mem.maxEntries, ttlMs: mem.ttlMs } };
   }
 
   private buildClient(flags: { content: boolean; members: boolean }) {
