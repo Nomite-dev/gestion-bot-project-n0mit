@@ -3,7 +3,7 @@ import { EXTENSION_RUNTIME, REGISTRY, type Command } from './commands';
 import type { ExtensionScope } from './extension-registry';
 import { buttonRow, createPanelCard, paginate, paginationRow, panelPayload, selectRow, whitelabelText, type PanelButtonInput } from './panel-kit';
 import { CATEGORIES } from './registry';
-import { commandVisibility } from '@nomite/core';
+import { BLACKLIST_DOC_PATH, commandVisibility } from '@nomite/core';
 
 export interface HelpContext {
   prefix: string;
@@ -12,6 +12,8 @@ export interface HelpContext {
   member: GuildMember | null;
   enabledCategories: Set<string>;
   extensionScope?: ExtensionScope;
+  /** URL publique du bot pour les boutons de documentation. */
+  publicUrl?: string;
 }
 
 export interface SubGroup {
@@ -885,7 +887,12 @@ function entriesFor(allowed: Command[], cats: string[], secondaryCount = 0, scop
 }
 
 /** Vue discrète des extensions : statuts et badges lisibles, sans exposer de secret. */
-function extensionsHelpPayload(scope?: ExtensionScope) {
+function blacklistDocUrl(publicUrl?: string) {
+  const base = (publicUrl?.trim() || 'https://nomite-bot-aeus.onrender.com').replace(/\/+$/, '');
+  return base + BLACKLIST_DOC_PATH;
+}
+
+function extensionsHelpPayload(scope?: ExtensionScope, publicUrl?: string) {
   const items = EXTENSION_RUNTIME.helpItems(scope);
   const lines = items.map((item) => {
     const icon = item.status === 'coming_soon' ? '⏳' : item.status === 'invalid' ? '⚠️' : item.status === 'installed_default' ? (item.active ? '✅' : '⏸️') : '🔹';
@@ -900,10 +907,10 @@ function extensionsHelpPayload(scope?: ExtensionScope) {
   const card = createPanelCard({
     title: '🧩 Extensions',
     domain: 'owner',
-    description: 'Seules les extensions installées et actives sont visibles dans les commandes d’aide. Une extension disponible s’installe à son premier usage selon le quota.\n' + badges + '\n\n' + (lines.join('\n') || 'Aucune extension enregistrée.'),
+    description: 'Seules les extensions installées et actives sont visibles dans les commandes d’aide. Une extension disponible s’installe à son premier usage selon le quota.\n' + badges + '\n\n' + (lines.join('\n') || 'Aucune extension enregistrée.') + '\n\n🛡️ **Blacklist n0mit API** : file PENDING validée uniquement dans le panneau admin, preuves images bornees et whitelist. Documentation : ' + BLACKLIST_DOC_PATH,
     footer: 'Extensions installées par défaut, à venir ou invalides',
   });
-  return panelPayload(card);
+  return panelPayload(card, [buttonRow([{ url: blacklistDocUrl(publicUrl), label: 'Doc Blacklist', emoji: '🛡️', style: 'secondary' }])]);
 }
 
 function homePayload(ctx: HelpContext) {
@@ -917,14 +924,20 @@ function homePayload(ctx: HelpContext) {
     const n = primary.filter((x) => x.category === c).length;
     return (m ? m.emoji : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
   });
-  const description = blocs.join('\n') + (secondary.length ? '\n\n🧰 **' + secondary.length + ' autres commandes** (guides, conversions, texte, calculs, jeux) sont repliées hors de l’affichage principal : choisis « Autres commandes » ou tape \u0060' + ctx.prefix + 'aide secondaire\u0060.' : '') + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.';
+  const ergonomie = [
+    '🖱️ Menus contextuels (V2-76) : clic droit sur un membre ou un message pour dossier, avertissement, signalement, suppression et citation.',
+    '⚡ Autocompletion (V2-77) : tape / puis les premieres lettres ; suggestions bornees a 25 choix sur roles, tags, sanctions, tickets, modules, suggestions et sondages.',
+    '🛠️ Commandes renforcees (V2-82 a V2-85) : bannir, renvoyer, debannir, exclusion-temp, fin-exclusion, ticket-ajouter, ticket-retirer, ticket-renommer, purge/clean, annonce, prefixe, avertissements, automod-etat, antiraid-etat, sanctions-recentes, modpanel, mots-interdits, tickets-ouverts, close, boutique-ajouter, config, couleur-role, delchannel, partenariat, responsable, licence, licence-info, setup, bienvenue-test, giveaway — actions reelles, erreurs explicites, embeds bornes.',
+    '🛡️ Blacklist n0mit API : extension gratuite activee par defaut, desactivable, file PENDING et decisions dry-run/TTL/whitelist dans le panneau admin. Documentation : ' + BLACKLIST_DOC_PATH,
+  ].join('\n');
+  const description = blocs.join('\n') + (secondary.length ? '\n\n🧰 **' + secondary.length + ' autres commandes** (guides, conversions, texte, calculs, jeux) sont repliées hors de l’affichage principal : choisis « Autres commandes » ou tape \u0060' + ctx.prefix + 'aide secondaire\u0060.' : '') + '\n\n' + ergonomie + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.';
   const card = createPanelCard({
     title: "📚 Centre d'aide · " + primary.length + ' commandes',
     domain: 'outils',
     description,
     footer: 'Préfixe ' + ctx.prefix + ' · plan ' + ctx.plan + ' · chaque commande existe aussi en slash',
   });
-  return panelPayload(card, [mainMenu(entries, ''), buttons()]);
+  return panelPayload(card, [mainMenu(entries, ''), buttons([{ url: blacklistDocUrl(ctx.publicUrl), label: 'Doc Blacklist', emoji: '🛡️', style: 'secondary' }])]);
 }
 
 /** Construit l aide : une page de 10 commandes, navigation Précédent/Suivant et rubriques. */
@@ -936,7 +949,7 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   const allCats = categoriesOf(allowed);
   const raw = (category ?? '').trim();
   if (!raw) return homePayload(ctx);
-  if (raw === 'extensions') return extensionsHelpPayload(ctx.extensionScope);
+  if (raw === 'extensions') return extensionsHelpPayload(ctx.extensionScope, ctx.publicUrl);
 
   const [rawCat, rawSub] = raw.split('~');
   const isSecondaryView = rawCat === 'secondaire';

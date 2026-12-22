@@ -2194,7 +2194,7 @@ export class BotRunner {
     if (off.has('niveaux')) enabled.delete('Activite');
     if (off.has('accueil')) enabled.delete('Accueil');
     await EXTENSION_RUNTIME.loadGuild(bot.id, guild.id);
-    return buildHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member, enabledCategories: enabled, extensionScope: { botId: bot.id, guildId: guild.id } }, category, page);
+    return buildHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member, enabledCategories: enabled, extensionScope: { botId: bot.id, guildId: guild.id }, publicUrl: process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com' }, category, page);
   }
 
   private modPanelPayload() {

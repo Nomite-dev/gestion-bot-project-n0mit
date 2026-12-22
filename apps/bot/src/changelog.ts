@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.23';
+export const VERSION = '0.3.24';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.24',
+    date: '2026-12-22',
+    titre: 'Synchronisation Help et vue Admin Blacklist',
+    points: [
+      'Help synchronise avec les commandes renforcees V2-82 a V2-85, les menus contextuels V2-76, l autocompletion bornee V2-77, l extension Blacklist et le lien vers /blacklist-doc.',
+      'Vue Admin Blacklist dediee dans le panneau embarque : file PENDING avec preuves images bornees, approbation APPROVED, rejet REJECTED, revocation REVOKED, ajout direct, TTL 1 a 180 jours, whitelist avec exemption staff et dry-run.',
+      'Garde-fous conserves : session admin, jeton CSRF double-submit sur chaque POST, aucune fuite de secret ni de cle API dans le panneau ou les reponses.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.23',
     date: '2026-12-22',
