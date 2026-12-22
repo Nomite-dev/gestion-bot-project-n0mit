@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { prisma } from '@nomite/database';
-import { buildPilotageAuditList, decryptSecret, encryptSecret, evaluateLicence, redactSecrets, sanitizeErrorText } from '@nomite/core';
+import { BLACKLIST_DOC_PATH, BLACKLIST_DOC_PRINT_PATH, buildPilotageAuditList, decryptSecret, encryptSecret, evaluateLicence, redactSecrets, renderBlacklistDocHtml, sanitizeErrorText } from '@nomite/core';
 import type { BotRunner } from './bots';
 import { COMMANDS, EXTENSION_RUNTIME } from './commands';
 import { diagnostics, journalTest } from './diagnostics';
@@ -243,13 +243,13 @@ const LOGIN = '<div class="login"><div class="card"><h1>n0mit GestionBot -Ext</h
   + '<p class="sub">Choisis un nom de session et colle la cle d administration (ADMIN_TOKEN).</p>'
   + '<form id="f"><input id="k" type="password" placeholder="Cle administrateur" autocomplete="current-password">'
   + '<div class="row"><button class="primary" type="submit">Entrer</button></div><div class="err" id="e"></div></form>'
-  + '<p class="sub"><a href="/confidentialite" style="color:#7da2ff">Confidentialité</a> · <a href="/conditions" style="color:#7da2ff">Conditions</a></p>'
+  + '<p class="sub"><a href="/confidentialite" style="color:#7da2ff">Confidentialité</a> · <a href="/conditions" style="color:#7da2ff">Conditions</a> · <a href="/blacklist-doc" style="color:#7da2ff">Documentation Blacklist</a></p>'
   + '</div></div>'
   + '<script>document.getElementById("f").onsubmit=function(ev){ev.preventDefault();'
   + 'fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:document.getElementById("k").value})})'
   + '.then(function(r){return r.json().then(function(j){if(r.ok){location.href="/"}else{document.getElementById("e").textContent=j.error||"refuse"}})})};</script>';
 
-const DASH = '<main id="app"></main>';
+const DASH = '<div style="padding:8px 14px;background:#0f1630;border-bottom:1px solid #22315d;color:#cbd5e1;font:13px sans-serif"><a href="/blacklist-doc" target="_blank" rel="noopener" style="color:#7da2ff">Documentation Blacklist n0mit API</a></div><main id="app"></main>';
 
 export function startServer(opts: ServerOptions) {
   const { bots } = opts;
@@ -362,6 +362,10 @@ export function startServer(opts: ServerOptions) {
     if (path === '/login') return send(res, 200, SHELL('n0mit GestionBot -Ext', LOGIN), 'text/html; charset=utf-8');
     const legalPage = legalPageForPath(path);
     if (legalPage && req.method === 'GET') return send(res, 200, legalPage.html, 'text/html; charset=utf-8');
+    if ((path === BLACKLIST_DOC_PATH || path === BLACKLIST_DOC_PRINT_PATH) && req.method === 'GET') {
+      const html = renderBlacklistDocHtml({ print: path === BLACKLIST_DOC_PRINT_PATH || url.searchParams.get('print') === '1' });
+      return send(res, 200, html, 'text/html; charset=utf-8', { 'Cache-Control': 'public, max-age=300, must-revalidate' });
+    }
 
     if (path.startsWith('/api/external/')) {
       if (path !== '/api/external/blacklist/reports') return send(res, 404, { error: 'route externe inconnue' });

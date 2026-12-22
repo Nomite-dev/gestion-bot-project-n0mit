@@ -1,5 +1,6 @@
 import type { ExtensionLoadResult } from './extensions';
 import { isPremiumPlan } from './licence-admin';
+import { BLACKLIST_EXTENSION_ID, blacklistExtensionAnswer } from '@nomite/core';
 import { BoundedCache } from './cache-policy';
 import { FAQ_AUTO_EXTENSION_ID, answerFaqAuto } from './faq-auto';
 import { VEILLE_STATUTS_EXTENSION_ID, answerVeilleStatuts } from './veille-statuts';
@@ -22,6 +23,7 @@ export type ExtensionProviderHandler = (input: string) => unknown | Promise<unkn
 export const INTERNAL_EXTENSION_PROVIDERS: Readonly<Record<string, ExtensionProviderHandler>> = Object.freeze({
   [FAQ_AUTO_EXTENSION_ID]: (input: string) => answerFaqAuto(input),
   [VEILLE_STATUTS_EXTENSION_ID]: (input: string) => answerVeilleStatuts(input),
+  [BLACKLIST_EXTENSION_ID]: (input: string) => blacklistExtensionAnswer(input),
 });
 
 export interface ExtensionRegistryEntry {
@@ -87,6 +89,19 @@ export const BUILTIN_EXTENSION_CATALOG: readonly ExtensionCatalogSeed[] = Object
     free: true,
     quotaExempt: true,
     commands: ['faq-auto'],
+  },
+  {
+    id: BLACKLIST_EXTENSION_ID,
+    name: 'Blacklist n0mit API',
+    version: '1.0.0',
+    description: 'Extension recommandee a l arrivee : documentation partageable et cadre de signalement partenaires, desactivable a tout moment.',
+    status: 'installed_default',
+    source: 'builtin',
+    installed: true,
+    hasRealHandler: true,
+    free: true,
+    quotaExempt: true,
+    commands: [],
   },
   {
     id: VEILLE_STATUTS_EXTENSION_ID,

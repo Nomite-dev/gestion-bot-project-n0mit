@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
-import { allLogChannels, applyConfigPreview, buildPilotageAuditReport, evaluateLicence, isLogLoopMessage, licenceAllows, normalizeLogRoutes, PilotageAuditTrail, previewConfigChange, resolveLogChannel, type ConfigPreview, type LicenceSnapshot, type LogRouteCategory, type LogRoutes, type Logger, type ModuleManifest } from '@nomite/core';
+import { BLACKLIST_EXTENSION_ID, allLogChannels, applyConfigPreview, buildPilotageAuditReport, evaluateLicence, isLogLoopMessage, licenceAllows, normalizeLogRoutes, PilotageAuditTrail, previewConfigChange, resolveLogChannel, type ConfigPreview, type LicenceSnapshot, type LogRouteCategory, type LogRoutes, type Logger, type ModuleManifest } from '@nomite/core';
 import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
@@ -874,17 +874,21 @@ export class BotRunner {
     client.on(Events.GuildMemberAdd, async (member) => {
       // Detection de raid : geree par le module « antiraid » (modules/antiraid).
       if (!self.shardGuard.shouldHandleGuild(member.guild.id)) return;
+      await EXTENSION_RUNTIME.loadGuild(bot.id, member.guild.id).catch(() => {});
       try {
-        const blacklistCheck = await self.blacklistGuard.check({
-          botId: bot.id,
-          guildId: member.guild.id,
-          targetId: member.id,
-          isStaff: member.guild.ownerId === member.id || member.permissions.has(PermissionFlagsBits.ManageGuild),
-        });
-        if (blacklistCheck.blocked) {
-          await member.kick('Blacklist anti-raid').catch(() => {});
-          self.logger.warn('Membre bloque par blacklist anti-raid', { botId: bot.id, guildId: member.guild.id, entryId: blacklistCheck.entryId ?? null, targetMasked: '****' + member.id.slice(-4) });
-          return;
+        const blacklistActive = EXTENSION_RUNTIME.isActive(BLACKLIST_EXTENSION_ID, { botId: bot.id, guildId: member.guild.id });
+        if (blacklistActive) {
+          const blacklistCheck = await self.blacklistGuard.check({
+            botId: bot.id,
+            guildId: member.guild.id,
+            targetId: member.id,
+            isStaff: member.guild.ownerId === member.id || member.permissions.has(PermissionFlagsBits.ManageGuild),
+          });
+          if (blacklistCheck.blocked) {
+            await member.kick('Blacklist anti-raid').catch(() => {});
+            self.logger.warn('Membre bloque par blacklist anti-raid', { botId: bot.id, guildId: member.guild.id, entryId: blacklistCheck.entryId ?? null, targetMasked: '****' + member.id.slice(-4) });
+            return;
+          }
         }
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
         if (!cfg) return;

@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.22';
+export const VERSION = '0.3.23';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.23',
+    date: '2026-12-22',
+    titre: 'Blacklist n0mit API : onboarding et documentation partageable',
+    points: [
+      'Extension Blacklist n0mit API proposee et fortement recommandee a l arrivee sur un serveur, activee par defaut dans le catalogue, gratuite et hors quota, avec desactivation explicite via /extensions ou le panneau admin.',
+      'Documentation complete administrateurs et partenaires accessible depuis le panneau : regles de signalement avec preuves images, securite HMAC-SHA256, timestamp et nonce anti-replay, interdiction d ajout direct par API, validation panel admin uniquement et RGPD.',
+      'Route publique partageable /blacklist-doc avec mise en page impression propre et version PDF automatique /blacklist-doc/print, sans aucune fuite de secret ; repli normal si l API est absente.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.22',
     date: '2026-12-22',
