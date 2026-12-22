@@ -1,7 +1,7 @@
 # V2-80 - Coherence des caches P1 et observabilite
 
 ## Objectif
-Borner de facon unifiee les caches memoire P1 restants inventories dans docs/sharding.md, avec un TTL, une taille maximale et une metrique d'eviction exposee dans /health. Aucune nouvelle commande slash (435 / 223 / 23 inchanges), aucune nouvelle migration (25 inchangees).
+Borner de facon unifiee les caches memoire P1 restants inventories dans docs/sharding.md, avec un TTL, une taille maximale et une metrique d'eviction exposee dans /health. Aucune nouvelle commande slash (435 / 223 / 23 inchanges), aucune migration ajoutee (25 inchangees).
 
 ## Garde-fou livre
 - apps/bot/src/cache-policy.ts : BoundedCache avec TTL et maxEntries normalises et bornes, eviction LRU de la cle la plus ancienne, compteurs hits, misses, expiredEvictions, sizeEvictions et evictions totales.
