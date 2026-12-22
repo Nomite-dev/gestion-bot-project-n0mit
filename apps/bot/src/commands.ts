@@ -62,6 +62,7 @@ export interface CmdOption {
   description: string;
   type: 'string' | 'user' | 'member' | 'role' | 'integer';
   required?: boolean;
+  autocomplete?: boolean;
 }
 
 export interface Command {
@@ -858,14 +859,33 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Ferme le ticket du salon courant.',
     permission: PermissionFlagsBits.ManageChannels,
+    options: [{ name: 'identifiant', description: 'Ticket à fermer (vide = ticket courant)', type: 'string', required: false, autocomplete: true }],
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur uniquement' };
-      const ticket = await prisma.ticket.findFirst({ where: { botId: ctx.botId, guildId: ctx.guild.id, channelId: ctx.channelId, status: 'open' } }).catch(() => null);
-      if (!ticket) return { title: 'Pas un ticket', description: 'Ce salon ne correspond à aucun ticket ouvert.' };
-      await prisma.ticket.update({ where: { id: ticket.id }, data: { status: 'closed' } }).catch(() => {});
-      const channel = ctx.guild.channels.cache.get(ctx.channelId);
-      if (channel) setTimeout(() => { void channel.delete('Ticket fermé').catch(() => {}); }, 4000);
-      return { title: 'Ticket fermé', description: 'Le salon sera supprimé dans quelques secondes.' };
+      const guildId = ctx.guild.id;
+      const wanted = ctx.args.join(' ').trim();
+      let channelId = String(ctx.channelId);
+      let ticketId: string | null = null;
+      if (wanted) {
+        const rows = await prisma.ticket.findMany({ where: { botId: ctx.botId, guildId, status: 'open' }, orderBy: { createdAt: 'desc' }, take: 200 }).catch(() => []);
+        const clean = wanted.replace(/^#/, '').toLowerCase();
+        const channelWanted = wanted.replace(/[<#>]/g, '').toLowerCase();
+        const hits = rows.filter((r: any) => {
+          const id = String(r.id ?? '').toLowerCase();
+          return id === clean || id.endsWith(clean) || String(r.channelId ?? '').toLowerCase() === channelWanted;
+        });
+        if (hits.length !== 1) return { title: 'Ticket introuvable', description: hits.length ? 'Identifiant ambigu, choisis une suggestion.' : 'Aucun ticket ouvert ne correspond.' };
+        ticketId = String((hits[0] as any).id);
+        channelId = String((hits[0] as any).channelId);
+      } else {
+        const ticket = await prisma.ticket.findFirst({ where: { botId: ctx.botId, guildId, channelId: ctx.channelId, status: 'open' } }).catch(() => null);
+        if (!ticket) return { title: 'Pas un ticket', description: 'Ce salon ne correspond à aucun ticket ouvert.' };
+        ticketId = ticket.id;
+      }
+      await prisma.ticket.update({ where: { id: ticketId }, data: { status: 'closed', closedAt: new Date() } }).catch(() => {});
+      const channel = ctx.guild.channels.cache.get(channelId) ?? await (ctx.guild.channels as any).fetch(channelId).catch(() => null);
+      if (channel && String(channelId) === String(ctx.channelId)) setTimeout(() => { void channel.delete('Ticket fermé').catch(() => {}); }, 4000);
+      return { title: 'Ticket fermé', description: channel ? (String(channelId) === String(ctx.channelId) ? 'Le salon sera supprimé dans quelques secondes.' : 'Le ticket a été fermé.') : 'Le salon était déjà introuvable ; statut mis à jour.' };
     },
   },
   {
@@ -901,7 +921,7 @@ export const COMMANDS: Command[] = [
     name: 'tag',
     category: CAT.util,
     description: 'Affiche un tag, ou le crée si tu donnes un contenu.',
-    options: [{ name: 'nom', description: 'Nom du tag', type: 'string', required: true }, { name: 'contenu', description: 'Contenu, pour créer le tag', type: 'string' }],
+    options: [{ name: 'nom', description: 'Nom du tag', type: 'string', required: true, autocomplete: true }, { name: 'contenu', description: 'Contenu, pour créer le tag', type: 'string' }],
     run: async (ctx, target) => {
       if (!ctx.guild) return { title: 'Serveur uniquement' };
       const name = (ctx.args[0] || target?.value || '').toLowerCase().slice(0, 40);

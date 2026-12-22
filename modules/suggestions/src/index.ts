@@ -51,7 +51,7 @@ const command = {
       s
         .setName('traiter')
         .setDescription('Accepte ou refuse une suggestion')
-        .addStringOption((o) => o.setName('identifiant').setDescription('Fin de l’identifiant affiché (ex. A1B2)').setRequired(true).setMinLength(2))
+        .addStringOption((o) => o.setName('identifiant').setDescription('Fin de l’identifiant affiché (ex. A1B2)').setRequired(true).setMinLength(2).setAutocomplete(true))
         .addStringOption((o) =>
           o
             .setName('decision')
@@ -65,7 +65,7 @@ const command = {
       s
         .setName('commenter')
         .setDescription('Ajoute un commentaire et met à jour le statut d’une suggestion')
-        .addStringOption((o) => o.setName('identifiant').setDescription('Fin de l’identifiant affiché (ex. A1B2)').setRequired(true).setMinLength(2))
+        .addStringOption((o) => o.setName('identifiant').setDescription('Fin de l’identifiant affiché (ex. A1B2)').setRequired(true).setMinLength(2).setAutocomplete(true))
         .addStringOption((o) => o.setName('commentaire').setDescription('Commentaire de l’équipe (3 à 300 caractères)').setRequired(true).setMinLength(3).setMaxLength(300))
         .addStringOption((o) =>
           o

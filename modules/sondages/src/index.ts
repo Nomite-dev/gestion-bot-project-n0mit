@@ -102,7 +102,7 @@ const results = {
   data: new SlashCommandBuilder()
     .setName('sondage-resultats')
     .setDescription('Afficher le dépouillement en direct d’un sondage')
-    .addStringOption((o) => o.setName('identifiant').setDescription('Identifiant du message (vide = dernier sondage)').setRequired(false))
+    .addStringOption((o) => o.setName('identifiant').setDescription('Identifiant du message (vide = dernier sondage)').setRequired(false).setAutocomplete(true))
     .setDMPermission(false),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: ModuleContext) {

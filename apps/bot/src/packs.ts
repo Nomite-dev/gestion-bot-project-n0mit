@@ -204,6 +204,7 @@ PACKS.push(
     category: A,
     description: 'Supprime un rôle du serveur.',
     permission: PermissionFlagsBits.ManageRoles,
+    options: [{ name: 'role', description: 'Nom du rôle à supprimer', type: 'string', required: true, autocomplete: true }],
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const key = ctx.args.join(' ').toLowerCase();
@@ -219,6 +220,7 @@ PACKS.push(
     category: A,
     description: 'Renomme un rôle.',
     permission: PermissionFlagsBits.ManageRoles,
+    options: [{ name: 'role', description: 'Rôle à renommer', type: 'string', required: true, autocomplete: true }, { name: 'nouveau', description: 'Nouveau nom du rôle', type: 'string', required: true }],
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const key = (ctx.args[0] || '').toLowerCase();
@@ -235,6 +237,7 @@ PACKS.push(
     category: A,
     description: 'Change la couleur d un rôle.',
     permission: PermissionFlagsBits.ManageRoles,
+    options: [{ name: 'role', description: 'Rôle à colorer', type: 'string', required: true, autocomplete: true }, { name: 'couleur', description: 'Couleur hexadécimale, par exemple #2f62f0', type: 'string', required: true }],
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const key = (ctx.args[0] || '').toLowerCase();
@@ -250,6 +253,7 @@ PACKS.push(
     category: A,
     description: 'Affiche ou masque un rôle séparément dans la liste.',
     permission: PermissionFlagsBits.ManageRoles,
+    options: [{ name: 'role', description: 'Rôle à afficher ou masquer', type: 'string', required: true, autocomplete: true }],
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const key = ctx.args.join(' ').toLowerCase();
@@ -264,6 +268,7 @@ PACKS.push(
     category: A,
     description: 'Autorise ou interdit la mention d un rôle.',
     permission: PermissionFlagsBits.ManageRoles,
+    options: [{ name: 'role', description: 'Rôle à cibler', type: 'string', required: true, autocomplete: true }],
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
       const key = ctx.args.join(' ').toLowerCase();

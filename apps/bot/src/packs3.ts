@@ -418,21 +418,21 @@ add('supprimer-role', AD, 'Supprime un rôle.', async (ctx) => {
   if (!r) return { title: 'Role introuvable', description: 'Donne son nom exact.' };
   await r.delete().catch(() => {});
   return { title: 'Role supprime', description: name };
-}, { permission: perm.ManageRoles });
+}, { permission: perm.ManageRoles, options: [{ name: 'role', description: 'Nom du rôle à supprimer', type: 'string', required: true, autocomplete: true }] });
 add('couleur-role', AD, 'Change la couleur d\'un rôle.', async (ctx) => {
   const name = ctx.args[0] || ''; const color = ctx.args[1] || '#2f62f0'; const g = guild(ctx);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === name.toLowerCase());
   if (!r) return { title: 'Role introuvable', description: 'Nom exact du role en premier.' };
   await r.setColor(color as any).catch(() => {});
   return { title: 'Couleur changee', description: r.name + ' en ' + color };
-}, { permission: perm.ManageRoles });
+}, { permission: perm.ManageRoles, options: [{ name: 'role', description: 'Nom du rôle à colorer', type: 'string', required: true, autocomplete: true }, { name: 'couleur', description: 'Couleur hexadécimale, par exemple #2f62f0', type: 'string', required: true }] });
 add('renommer-role', AD, 'Renomme un rôle.', async (ctx) => {
   const old = ctx.args[0] || ''; const name = ctx.args.slice(1).join(' '); const g = guild(ctx);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === old.toLowerCase());
   if (!r || !name) return { title: 'Parametres manquants', description: 'Exemple : !renommer-role Ancien Nouveau' };
   await r.setName(name).catch(() => {});
   return { title: 'Role renomme', description: name };
-}, { permission: perm.ManageRoles });
+}, { permission: perm.ManageRoles, options: [{ name: 'role', description: 'Nom du rôle à renommer', type: 'string', required: true, autocomplete: true }, { name: 'nouveau', description: 'Nouveau nom du rôle', type: 'string', required: true }] });
 add('creer-salon', AD, 'Crée un salon textuel.', async (ctx) => {
   const name = ctx.args.join(' ').trim(); if (!name) return { title: 'Nom manquant', description: 'Exemple : !creer-salon annonces' };
   const c = await guild(ctx).channels.create({ name, type: 0 }).catch(() => null);
@@ -613,13 +613,31 @@ add('tickets-ouverts', TI, 'Liste les tickets ouverts.', async (ctx) => {
     footer: '20 derniers tickets maximum',
   };
 });
-add('ticket-fermer2', TI, 'Ferme le ticket courant et l archive.', async (ctx) => {
-  const g = guild(ctx); const c = g?.channels.cache.get(ctx.channelId);
-  if (!g || !c) return { title: 'Salon introuvable', description: '-' };
-  await prisma.ticket.updateMany({ where: { botId: ctx.botId, guildId: g.id, channelId: c.id }, data: { status: 'closed' } }).catch(() => {});
+add('ticket-fermer2', TI, 'Ferme le ticket courant ou un ticket par identifiant, puis l archive.', async (ctx) => {
+  const g = guild(ctx);
+  if (!g) return { title: 'Serveur uniquement', description: '-' };
+  const wanted = text(ctx).trim();
+  let channelId = String(ctx.channelId);
+  let ticketId: string | null = null;
+  if (wanted) {
+    const rows = await prisma.ticket.findMany({ where: { botId: ctx.botId, guildId: g.id, status: 'open' }, orderBy: { createdAt: 'desc' }, take: 200 }).catch(() => []);
+    const clean = wanted.replace(/^#/, '').toLowerCase();
+    const channelWanted = wanted.replace(/[<#>]/g, '').toLowerCase();
+    const hits = rows.filter((r: any) => {
+      const id = String(r.id ?? '').toLowerCase();
+      return id === clean || id.endsWith(clean) || String(r.channelId ?? '').toLowerCase() === channelWanted;
+    });
+    if (hits.length !== 1) return { title: 'Ticket introuvable', description: hits.length ? 'Identifiant ambigu, choisis une suggestion.' : 'Aucun ticket ouvert ne correspond.' };
+    ticketId = String((hits[0] as any).id);
+    channelId = String((hits[0] as any).channelId);
+  }
+  const c = g.channels.cache.get(channelId) ?? await g.channels.fetch(channelId).catch(() => null);
+  if (ticketId) await prisma.ticket.update({ where: { id: ticketId }, data: { status: 'closed', closedAt: new Date() } }).catch(() => {});
+  else await prisma.ticket.updateMany({ where: { botId: ctx.botId, guildId: g.id, channelId }, data: { status: 'closed', closedAt: new Date() } }).catch(() => {});
+  if (!c) return { title: 'Ticket ferme', description: 'Le salon etait deja introuvable; statut mis a jour.' };
   await c.delete().catch(() => {});
   return { title: 'Ticket ferme', description: 'Le salon a ete supprime.' };
-}, { permission: perm.ManageChannels });
+}, { permission: perm.ManageChannels, options: [{ name: 'identifiant', description: 'Ticket à fermer (vide = ticket courant)', type: 'string', required: false, autocomplete: true }] });
 add('role-temporaire', AD, 'Attribue un rôle pour une durée limitée.', async (ctx) => {
   const m = await targetMember(ctx); const min = Math.min(10080, Math.max(1, num(ctx, 1) || 60));
   const rn = ctx.args.slice(2).join(' '); const g = guild(ctx);
@@ -862,7 +880,12 @@ const QUICK: Array<[string, string, string, string]> = [
   ['aide-modmail', 'Tickets', 'Aide sur le modmail.', 'Les messages prives des membres arrivent dans un fil dedie au staff.'],
   ['aide-formulaires', 'Tickets', 'Aide sur les formulaires.', 'Questions, champs obligatoires, reponses regroupees en ticket.'],
 ];
-for (const [name, cat, desc] of QUICK) add(name, cat, desc, async (ctx) => reel(name, ctx));
+for (const [name, cat, desc] of QUICK) {
+  const opts = name === 'couper-module'
+    ? { options: [{ name: 'module', description: 'Nom du module à basculer', type: 'string' as const, required: true, autocomplete: true }] }
+    : {};
+  add(name, cat, desc, async (ctx) => reel(name, ctx), opts);
+}
 
 
 /* ---------------- commandes DOCS et QUICK : implementations reelles ---------------- */

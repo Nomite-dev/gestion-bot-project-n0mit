@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.12';
+export const VERSION = '0.3.13';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.13',
+    date: '2026-12-22',
+    titre: 'Autocomplétion bornée des commandes clés',
+    points: [
+      'Handlers d’autocomplétion bornés à 25 choix et 800 ms sur les rôles, tags, identifiants de sanctions et tickets, noms de modules, suggestions et sondages.',
+      'Repli propre sur liste vide en cas de délai dépassé, d’erreur de source ou d’interaction expirée ; aucune exception ne remonte au routeur Discord.',
+      'Options autocomplétées déclarées dans les payloads slash existants sans nouvelle commande : compteurs 435 / 223 / 23 inchangés et 25 migrations inchangées.',
+      'Tests Vitest dédiés sur filtrage, déduplication, bornage, timeout, erreurs et routage des interactions.'
+    ],
+  },
   {
     version: '0.3.12',
     date: '2026-12-22',
