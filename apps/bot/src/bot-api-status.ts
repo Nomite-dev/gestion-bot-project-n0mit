@@ -1,0 +1,75 @@
+/**
+ * V2-98 - etat des API du bot pour les administrateurs.
+ * Sortie bornee et masquee : aucune cle, aucun token, aucun appel externe.
+ */
+import { redactSecrets } from '@nomite/core';
+import { loadStoredAiConfig, type AiPrismaLike } from './ai-assistant';
+import { loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
+import type { ExtensionRuntime, ExtensionScope } from './extension-registry';
+import { listExtensionLifecycle, type ExtensionAdminPrismaLike } from './extension-lifecycle';
+
+export const BOT_API_TEXT_MAX = 1800;
+
+export interface BotApiStatus {
+  ai: { enabled: boolean; configured: boolean; provider: string; model: string; keyMasked: string } | null;
+  blacklist: { enabled: boolean; entries: number; apiConfigured: boolean; keyMasked: string; hmacConfigured: boolean } | null;
+  extensions: { installed: number; active: number; unavailable: number };
+}
+
+function mask(value: unknown, max = 80): string {
+  return redactSecrets(String(value ?? '').replace(/[\r\n\t]+/g, ' ').trim()).slice(0, max);
+}
+
+export async function collectBotApiStatus(runtime: ExtensionRuntime, prisma: AiPrismaLike & BlacklistPrismaLike & ExtensionAdminPrismaLike, scope: ExtensionScope): Promise<BotApiStatus> {
+  const [entries, ai, blacklist] = await Promise.all([
+    listExtensionLifecycle(runtime, prisma, scope).catch(() => []),
+    loadStoredAiConfig(prisma, scope.botId, scope.guildId).catch(() => null),
+    loadPrismaBlacklistGuardState(prisma, scope.botId, scope.guildId).catch(() => null),
+  ]);
+  return {
+    ai: ai ? {
+      enabled: ai.enabled === true,
+      configured: Boolean(ai.apiKeyEncrypted),
+      provider: mask(ai.provider),
+      model: mask(ai.model),
+      keyMasked: mask(ai.apiKeyMasked || (ai.apiKeyEncrypted ? 'cle configuree' : 'aucune cle')),
+    } : null,
+    blacklist: blacklist ? {
+      enabled: blacklist.enabled === true,
+      entries: Array.isArray(blacklist.entries) ? blacklist.entries.length : 0,
+      apiConfigured: false,
+      keyMasked: 'non exposee',
+      hmacConfigured: false,
+    } : null,
+    extensions: {
+      installed: entries.filter((entry) => entry.installed).length,
+      active: entries.filter((entry) => entry.active).length,
+      unavailable: entries.filter((entry) => entry.unavailable).length,
+    },
+  };
+}
+
+export function botApiStatusText(status: BotApiStatus): string {
+  const lines = ['Etat des API du bot', ''];
+  if (!status.ai) lines.push('IA BYOK : indisponible (lecture impossible)');
+  else if (!status.ai.enabled) lines.push('IA BYOK : desactivee (opt-in)');
+  else if (!status.ai.configured) lines.push('IA BYOK : activee mais cle absente');
+  else lines.push('IA BYOK : active, ' + status.ai.provider + ' / ' + status.ai.model + ', cle ' + status.ai.keyMasked);
+  if (!status.blacklist) lines.push('Blacklist : indisponible (lecture impossible)');
+  else lines.push('Blacklist : ' + (status.blacklist.enabled ? 'active' : 'desactivee') + ', ' + status.blacklist.entries + ' entree(s)');
+  lines.push('Extensions : ' + status.extensions.active + ' active(s) / ' + status.extensions.installed + ' installee(s), ' + status.extensions.unavailable + ' indisponible(s)');
+  lines.push('', 'Aucun secret affiche. Les tests sont des controles de configuration locaux, sans appel externe.');
+  return lines.join('\n').slice(0, BOT_API_TEXT_MAX);
+}
+
+/** Controle de configuration borne, sans appel fournisseur ni ecriture. */
+export function botApiCheckText(status: BotApiStatus, action: 'ai' | 'blacklist'): string {
+  if (action === 'ai') {
+    if (!status.ai) return 'Test IA : etat indisponible.';
+    if (!status.ai.enabled) return 'Test IA : desactivee, aucun test lance.';
+    if (!status.ai.configured) return 'Test IA : cle BYOK absente, configuration incomplete.';
+    return 'Test IA : configuration complete (' + status.ai.provider + ' / ' + status.ai.model + '), aucun appel externe effectue.';
+  }
+  if (!status.blacklist) return 'Test Blacklist : etat indisponible.';
+  return 'Test Blacklist : ' + (status.blacklist.enabled ? 'active' : 'desactivee') + ', lecture d etat OK, ' + status.blacklist.entries + ' entree(s).';
+}

@@ -4,6 +4,8 @@ import { describeExtensionStatus, extensionStatusLabel, type ExtensionRuntime, t
 
 export const EXTENSIONS_REFRESH_ID = 'ext:refresh';
 export const EXTENSIONS_TOGGLE_PREFIX = 'ext:toggle:';
+export const EXTENSIONS_API_ID = 'ext:api';
+export const EXTENSIONS_API_TEST_PREFIX = 'ext:api:test:';
 
 export interface ExtensionsPanelOptions {
   plan?: string | null;
@@ -60,6 +62,7 @@ export function buildExtensionsPanel(runtime: ExtensionRuntime, options: Extensi
   const entries = runtime.snapshot(options.scope);
   const quota = runtime.quota(options.plan ?? 'free', options.scope);
   const installed = entries.filter((entry) => entry.status === 'installed_default');
+  const toggleable = entries.filter((entry) => entry.installed);
   const available = entries.filter((entry) => entry.status === 'available');
   const coming = entries.filter((entry) => entry.status === 'coming_soon');
   const invalid = entries.filter((entry) => entry.status === 'invalid');
@@ -110,17 +113,25 @@ export function buildExtensionsPanel(runtime: ExtensionRuntime, options: Extensi
     footer: 'n0mit GestionBot -Ext · extensions · owner / manager',
   });
 
-  const buttons: PanelButtonInput[] = [];
-  for (const entry of installed.slice(0, 4)) {
-    buttons.push({
+  const rows: PanelButtonInput[][] = [];
+  let row: PanelButtonInput[] = [];
+  for (const entry of toggleable) {
+    row.push({
       id: extensionToggleId(entry.id),
       label: toggleButtonLabel(entry),
       emoji: entry.active ? '⏸️' : '▶️',
       style: entry.active ? 'secondary' : 'success',
     });
+    if (row.length === 5) { rows.push(row); row = []; }
   }
-  buttons.push({ id: EXTENSIONS_REFRESH_ID, label: 'Actualiser', emoji: '🔄', style: 'secondary' });
-  return panelPayload(card, [buttonRow(buttons)]);
+  row.push({ id: EXTENSIONS_REFRESH_ID, label: 'Actualiser', emoji: '🔄', style: 'secondary' });
+  rows.push(row);
+  rows.push([
+    { id: EXTENSIONS_API_ID, label: 'Etat API', emoji: '🔌', style: 'primary' },
+    { id: EXTENSIONS_API_TEST_PREFIX + 'ai', label: 'Tester IA', emoji: '🧪', style: 'secondary' },
+    { id: EXTENSIONS_API_TEST_PREFIX + 'blacklist', label: 'Tester Blacklist', emoji: '🧪', style: 'secondary' },
+  ]);
+  return panelPayload(card, rows.map((items) => buttonRow(items)));
 }
 
 export function extensionStatusBadges(runtime: ExtensionRuntime): string {
