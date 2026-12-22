@@ -73,7 +73,8 @@ import {
 import { createPartnerInviteProvider, type PartnerInviteGuildLike } from './partners-invite';
 import { ackPartnerPanelUpdate, isPartnerChannelSelectInteraction, isPartnerStringSelectInteraction } from './partners-interactions';
 import { routeHelpInteraction } from './help-router';
-import { EXTENSIONS_REFRESH_ID, buildExtensionsPanel, canManageExtensions, parseExtensionToggleId } from './extensions-panel';
+import { EXTENSIONS_REFRESH_ID, EXTENSIONS_API_ID, EXTENSIONS_API_TEST_PREFIX, buildExtensionsPanel, canManageExtensions, parseExtensionToggleId } from './extensions-panel';
+import { botApiCheckText, botApiStatusText, collectBotApiStatus } from './bot-api-status';
 import {
   createDiscordPartnerTransport,
   defaultPartnerChannelSettings,
@@ -1333,6 +1334,17 @@ export class BotRunner {
       const name = routed.name;
       const args = routed.args;
       const cmd = findCommand(name);
+      if (name === 'api') {
+        const apiOwner = await botOwner(bot.id);
+        if (!canManageExtensions(msg.member?.permissions ?? null, msg.author.id, msg.guild.ownerId, apiOwner)) {
+          await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Etat des API reserve au proprietaire ou a un manager (Gerer le serveur).' })] }).catch(() => {});
+          return;
+        }
+        await EXTENSION_RUNTIME.loadGuild(bot.id, msg.guild.id);
+        const status = await collectBotApiStatus(EXTENSION_RUNTIME, prisma as any, { botId: bot.id, guildId: msg.guild.id });
+        await msg.reply({ embeds: [toEmbed({ title: 'Etat des API', description: botApiStatusText(status) })] }).catch(() => {});
+        return;
+      }
       if (!cmd) return;
       if (!licenceAllows(bot.licenceState) && !LICENCE_EXEMPT.has(cmd.name)) {
         await msg.reply(buildLicenceBlockPanel(bot.licenceState)).catch(() => {});
@@ -1479,10 +1491,17 @@ export class BotRunner {
         return;
       }
       if (await routeHelpInteraction(helpRouter, i)) return;
-      if (i.isButton() && (i.customId === EXTENSIONS_REFRESH_ID || i.customId.startsWith('ext:toggle:')) && i.guild) {
+      if (i.isButton() && (i.customId === EXTENSIONS_REFRESH_ID || i.customId.startsWith('ext:toggle:') || i.customId === EXTENSIONS_API_ID || i.customId.startsWith(EXTENSIONS_API_TEST_PREFIX)) && i.guild) {
         const extensionOwnerId = await botOwner(bot.id);
         if (!canManageExtensions(i.memberPermissions ?? null, i.user.id, i.guild.ownerId, extensionOwnerId)) {
           await i.reply({ content: 'Réservé au propriétaire ou à un manager (Gérer le serveur).', ephemeral: true }).catch(() => {});
+          return;
+        }
+        if (i.customId === EXTENSIONS_API_ID || i.customId.startsWith(EXTENSIONS_API_TEST_PREFIX)) {
+          await EXTENSION_RUNTIME.loadGuild(bot.id, i.guild.id);
+          const status = await collectBotApiStatus(EXTENSION_RUNTIME, prisma as any, { botId: bot.id, guildId: i.guild.id });
+          const check = i.customId === EXTENSIONS_API_ID ? null : (i.customId.slice(EXTENSIONS_API_TEST_PREFIX.length) === 'blacklist' ? 'blacklist' : 'ai');
+          await i.reply({ content: check ? botApiCheckText(status, check) : botApiStatusText(status), ephemeral: true }).catch(() => {});
           return;
         }
         await i.deferUpdate().catch(() => {});
