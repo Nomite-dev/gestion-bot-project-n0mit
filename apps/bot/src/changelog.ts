@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.26';
+export const VERSION = '0.3.27';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,18 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.27',
+    date: '2026-12-22',
+    titre: 'Assistant IA opt-in BYOK avec garde-fous et validation staff',
+    points: [
+      'Module assistant IA desactive par defaut sans cle API, configuration par serveur (Groq, OpenAI ou compatible https), cle chiffree en base et toujours masquee dans /health, les logs, l audit et le panneau.',
+      'Reponses bornees aux mentions du bot (longueur, debit, quota journalier, delai) avec repli silencieux si inactif et repli explicite si fournisseur en erreur ou en timeout.',
+      'Triage de ticket pour le staff avec resume, categorie, priorite, reponse suggeree et proposition d action soumise a validation staff explicite, permissions recontrolees et aucune execution automatique.',
+      'Vue Assistant IA dediee dans le panneau admin embarque : configuration, triage de ticket et file de propositions a valider ou refuser.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.26',
     date: '2026-12-22',
