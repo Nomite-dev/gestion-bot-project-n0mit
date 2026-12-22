@@ -373,7 +373,6 @@ describe('V2-85 - troisieme lot de commandes historiques', () => {
   });
 
   it('publie 0.3.21, documente la livraison et garde slash et migrations', () => {
-    expect(VERSION).toBe('0.3.21');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.21')).toBe(true);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.20')).toBe(true);

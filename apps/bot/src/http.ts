@@ -14,6 +14,7 @@ import { buildCsrfCookie, CSRF_COOKIE, CSRF_HEADER, csrfTokenValid, PanelPostRat
 import { deleteMemberData, exportMemberData, parseGdprScope, type GdprStore } from './gdpr';
 import { legalPageForPath } from './legal-pages';
 import { isBotDisabledForInvalidToken, statusForStartFailure } from './boot-errors';
+import { BlacklistApiGuard, handleBlacklistAdminRequest, handleBlacklistExternalRequest, readBlacklistBodyLimited, type BlacklistPrismaLike, type BlacklistService } from './blacklist-antiraid';
 
 export interface HealthPayload {
   ok: boolean;
@@ -24,6 +25,8 @@ export interface HealthPayload {
   moduleHealth?: unknown;
   /** Rapport borne des caches memoire P1 (V2-80), sans cle ni valeur ni secret. */
   cacheHealth?: unknown;
+  /** Etat borne de la blacklist anti-raideurs (V2-86), sans secret. */
+  blacklist?: unknown;
   /** Contrat agrege de pilotage et d'audit (V2-81), borne et masque. */
   pilotage?: unknown;
   starting?: boolean;
@@ -58,6 +61,12 @@ export interface ServerOptions {
   partners?: () => unknown;
   /** État santé des connecteurs externes SDK, relu à chaque /health. */
   connectors?: () => unknown;
+  /** Socle blacklist anti-raideurs : operations admin uniquement (V2-86). */
+  blacklist?: BlacklistService;
+  /** Cle API externe dediee au signalement blacklist, jamais loggee. */
+  blacklistApiKey?: string;
+  /** Secret HMAC de l API externe blacklist, jamais logge. */
+  blacklistHmacSecret?: string;
 }
 
 interface Ev { at: number; level: 'info' | 'ok' | 'error'; text: string }
@@ -245,6 +254,7 @@ const DASH = '<main id="app"></main>';
 export function startServer(opts: ServerOptions) {
   const { bots } = opts;
   const postLimiter = new PanelPostRateLimiter();
+  const blacklistGuard = new BlacklistApiGuard({ apiKey: opts.blacklistApiKey, hmacSecret: opts.blacklistHmacSecret });
 
   const state = async () => {
     const rows = await prisma.bot.findMany({ orderBy: { createdAt: 'asc' } });
@@ -321,7 +331,7 @@ export function startServer(opts: ServerOptions) {
     const url = new URL(req.url ?? '/', 'http://x');
     const path = url.pathname;
     const clientIp = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() || 'inconnu';
-    if (req.method === 'POST') {
+    if (req.method === 'POST' && !path.startsWith('/api/external/')) {
       const limited = postLimiter.check(clientIp);
       if (!limited.allowed) {
         return send(res, 429, { error: 'trop de requetes, reessayez dans une minute' }, 'application/json', {
@@ -334,11 +344,12 @@ export function startServer(opts: ServerOptions) {
       const s = await opts.health();
       const withAutomations = s.automations !== undefined ? { ...s, automations: redactSecrets(s.automations) } : s;
       const safeBase = s.pilotage !== undefined ? { ...withAutomations, pilotage: redactSecrets(s.pilotage) } : withAutomations;
+      const safeBlacklist = safeBase.blacklist !== undefined ? { ...safeBase, blacklist: redactSecrets(safeBase.blacklist) } : safeBase;
       let connectorsSnapshot: unknown;
       if (opts.connectors) {
         try { connectorsSnapshot = redactSecrets(opts.connectors()); } catch { connectorsSnapshot = { enabledByDefault: false, unavailable: true }; }
       }
-      const safe = connectorsSnapshot !== undefined ? { ...safeBase, externalConnectors: connectorsSnapshot } : safeBase;
+      const safe = connectorsSnapshot !== undefined ? { ...safeBlacklist, externalConnectors: connectorsSnapshot } : safeBlacklist;
       const payload = { ...safe, summary: buildServerHealthSummary(safe) };
       if (s.starting || s.status === 'starting') {
         return send(res, 503, { ...payload, ok: false, starting: true, status: 'starting' });
@@ -351,6 +362,18 @@ export function startServer(opts: ServerOptions) {
     if (path === '/login') return send(res, 200, SHELL('n0mit GestionBot -Ext', LOGIN), 'text/html; charset=utf-8');
     const legalPage = legalPageForPath(path);
     if (legalPage && req.method === 'GET') return send(res, 200, legalPage.html, 'text/html; charset=utf-8');
+
+    if (path.startsWith('/api/external/')) {
+      if (path !== '/api/external/blacklist/reports') return send(res, 404, { error: 'route externe inconnue' });
+      const result = await handleBlacklistExternalRequest({
+        method: req.method ?? 'GET',
+        path,
+        headers: req.headers,
+        ip: clientIp,
+        readBody: () => readBlacklistBodyLimited(req),
+      }, { service: opts.blacklist, guard: blacklistGuard });
+      return send(res, result.status, result.body, 'application/json; charset=utf-8', result.headers ?? {});
+    }
 
     if (path === '/api/login' && req.method === 'POST') {
       const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() || 'inconnu';
@@ -404,6 +427,14 @@ export function startServer(opts: ServerOptions) {
       if ((path === '/' || path.startsWith('/bot/')) && req.method === 'GET') {
         return send(res, 200, SHELL('n0mit GestionBot -Ext', DASH, 'app.js'), 'text/html; charset=utf-8');
       }
+      const blacklistAdmin = await handleBlacklistAdminRequest({
+        method: req.method ?? 'GET',
+        path,
+        readBody: () => readJson(req),
+        service: opts.blacklist,
+        prisma: prisma as unknown as BlacklistPrismaLike,
+      });
+      if (blacklistAdmin) return send(res, blacklistAdmin.status, blacklistAdmin.body);
       if (path === '/api/state') return send(res, 200, await state());
       if (path === '/api/pilotage/audit' && req.method === 'GET') {
         const rawLimit = Number(url.searchParams.get('limit') ?? '20');
