@@ -22,6 +22,7 @@ import { bootFailureLog, selectBotsToResume, statusForStartFailure } from './boo
 import { CONTEXT_MENU_JSON } from './context-menus';
 import { handleContextMenuInteraction } from './context-menu-runtime';
 import { handleAutocompleteInteraction } from './autocomplete';
+import { BlacklistService, blacklistApiStatus, createPrismaBlacklistStore, type BlacklistPrismaLike } from './blacklist-antiraid';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore({ name: 'settings.index' });
@@ -40,6 +41,8 @@ const partnersRuntime = createVictorHugoPartnersRuntime({
   onEvent: (event) => runner.handlePartnerEvent(event),
 });
 runner.setPartnersRuntime(partnersRuntime);
+/** Socle blacklist anti-raideurs : persistance JSON dans module_settings, opt-in bot desactive par defaut. */
+const blacklistService = new BlacklistService(createPrismaBlacklistStore(prisma as unknown as BlacklistPrismaLike));
 /** Connecteurs externes SDK (V2-53) : flag désactivé par défaut en production. */
 const connectorRuntime = createConnectorRuntime(resolveConnectorRuntimeConfig(env));
 /** 'starting' jusqu'a la fin de la reprise initiale des bots : /health ne dit jamais ok:true avant. */
@@ -86,6 +89,9 @@ async function main() {
     automations: () => automationCenter.snapshot(25),
     partners: () => partnersRuntime.status(),
     connectors: () => connectorRuntime.snapshot(),
+    blacklist: blacklistService,
+    blacklistApiKey: env.BLACKLIST_API_KEY,
+    blacklistHmacSecret: env.BLACKLIST_API_HMAC_SECRET,
     health: async () => {
       const managed = runner.list();
       const readyManaged = managed.filter((b) => b.ready);
@@ -129,6 +135,10 @@ async function main() {
         startedAt: new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString(),
         uptimeSec: Math.round(process.uptime()),
         automations: automationCenter.snapshot(5),
+        blacklist: {
+          ...(await blacklistService.healthSnapshot()),
+          api: blacklistApiStatus({ apiKey: env.BLACKLIST_API_KEY, hmacSecret: env.BLACKLIST_API_HMAC_SECRET }),
+        },
         partners: (() => {
           const p = partnersRuntime.status();
           return {

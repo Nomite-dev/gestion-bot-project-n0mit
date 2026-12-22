@@ -23,6 +23,9 @@ const schema = z.object({
   VH_PARTNER_KEY: optional,
   VH_PARTNER_API_URL: optional,
   VH_PARTNER_POLL_WAIT: optional,
+  // V2-86 : API externe de signalement blacklist (soumise a HMAC, non configuree par defaut).
+  BLACKLIST_API_KEY: optional,
+  BLACKLIST_API_HMAC_SECRET: optional,
 });
 
 export const env = schema.parse(process.env);

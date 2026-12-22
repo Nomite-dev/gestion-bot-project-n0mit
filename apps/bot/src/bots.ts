@@ -38,6 +38,7 @@ import { buildOwnerReminder } from './owner-reminder';
 import { buildServerHealthSummary } from './server-summary';
 import { embedCharterColor, embedCharterTitle } from './embed-charter';
 import { routePrefixMessage } from './prefix-router';
+import { BlacklistBotGuard, loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
 import {
   buildLicenceBlockPanel,
   buildLicenceNoticePanel,
@@ -367,6 +368,7 @@ export class BotRunner {
   private readonly shardGuard: ShardIsolationGuard;
   private readonly spamCache: ShardedStateMap<number[]>;
   private readonly pilotageAudit = new PilotageAuditTrail({ maxEntries: 200 });
+  private readonly blacklistGuard = new BlacklistBotGuard(({ botId, guildId }) => loadPrismaBlacklistGuardState(prisma as unknown as BlacklistPrismaLike, botId, guildId), { register: false });
 
   constructor(private logger: Logger, options: { shardGuard?: ShardIsolationGuard; shardPlan?: ShardPlan } = {}) {
     this.shardPlan = options.shardPlan ?? buildShardPlan();
@@ -873,6 +875,17 @@ export class BotRunner {
       // Detection de raid : geree par le module « antiraid » (modules/antiraid).
       if (!self.shardGuard.shouldHandleGuild(member.guild.id)) return;
       try {
+        const blacklistCheck = await self.blacklistGuard.check({
+          botId: bot.id,
+          guildId: member.guild.id,
+          targetId: member.id,
+          isStaff: member.guild.ownerId === member.id || member.permissions.has(PermissionFlagsBits.ManageGuild),
+        });
+        if (blacklistCheck.blocked) {
+          await member.kick('Blacklist anti-raid').catch(() => {});
+          self.logger.warn('Membre bloque par blacklist anti-raid', { botId: bot.id, guildId: member.guild.id, entryId: blacklistCheck.entryId ?? null, targetMasked: '****' + member.id.slice(-4) });
+          return;
+        }
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
         if (!cfg) return;
         if (cfg.autoRoleId) await member.roles.add(cfg.autoRoleId, 'Autorole').catch(() => {});

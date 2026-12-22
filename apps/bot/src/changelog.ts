@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.21';
+export const VERSION = '0.3.22';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.22',
+    date: '2026-12-22',
+    titre: 'Socle Blacklist anti-raideurs opt-in',
+    points: [
+      'API externe isolee : soumission uniquement, preuves images bornees (MIME, 5 Mo par fichier, 15 Mo au total, 5 fichiers), authentification dediee, signature HMAC, timestamp, nonce anti-replay et rate-limit.',
+      'Decisions reservees au panneau admin : PENDING vers APPROVED ou REJECTED, ajout direct, revocation, dry-run, TTL, whitelist et exemption staff.',
+      'Bot opt-in desactive par defaut (enabledByDefault: false), cache BoundedCache avec TTL, repli silencieux si indisponible, donnees minimales RGPD.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.21',
     date: '2026-12-22',
