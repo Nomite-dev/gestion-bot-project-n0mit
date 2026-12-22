@@ -17,9 +17,10 @@ describe('V2-73 — securite continue sans fuite de secrets', () => {
     expect(doc).toContain('Ne jamais activer un niveau de journalisation');
   });
 
-  it('publie la version 0.3.9 avec une note dediee', () => {
-    expect(VERSION).toBe('0.3.9');
-    expect(CHANGELOG[0]?.version).toBe('0.3.9');
+  it('conserve la version 0.3.9 documentee dans le changelog', () => {
+    expect(CHANGELOG.some((note) => note.version === '0.3.9')).toBe(true);
+    expect(VERSION).toBe(CHANGELOG[0]?.version);
+    expect(read('apps/bot/src/changelog.ts')).toContain("version: '0.3.9'");
     expect(read('docs/v2-73-securite-continue.md')).toContain('V2-73');
     expect(read('docs/v2-73-securite-continue.md')).toContain('435 / 223 / 23');
   });

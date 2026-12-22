@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.9';
+export const VERSION = '0.3.10';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.10',
+    date: '2026-12-22',
+    titre: 'Sharding : inventaire des états mémoire et garde-fou d’isolation par shard',
+    points: [
+      'Garde-fou d’isolation ShardIsolationGuard et shardOwnershipForGuild : décision pure single, owned, foreign-shard ou invalid-guild, sans exception, avec exécution conditionnelle par guild.',
+      'Inventaire détaillé des états mémoire à externaliser vers PostgreSQL/Redis avant le multi-shard : minuteurs, compteurs anti-raid, sessions HTTP, caches et disjoncteurs.',
+      'Variables SHARD_COUNT et SHARD_IDS documentées avec repli sûr en mode single ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration.',
+      'Tests Vitest dédiés sur le routage, l’isolation, le filtrage des guildes et l’absence d’exécution sur un shard étranger.'
+    ],
+  },
   {
     version: '0.3.9',
     date: '2026-12-22',
