@@ -6,7 +6,18 @@ function exlList(){return (S.exlGuilds&&S.exlGuilds.guilds)||[]}
 function exlPick(){return exlList().filter(function(g){return g.botId+'|'+g.guildId===S.exlSel})[0]||null}
 function exlLoadGuilds(){
   if(S.exlGuilds)return Promise.resolve(S.exlGuilds);
-  return api('/api/admin/guild').then(function(j){S.exlGuilds=j;if(!S.exlSel&&j.guilds&&j.guilds.length)S.exlSel=j.guilds[0].botId+'|'+j.guilds[0].guildId;return j}).catch(function(e){S.exlError=(e&&e.message)||'serveurs indisponibles';return null})
+  var initial=(S.ov&&S.ov.guilds)||null;
+  if(initial){
+    S.exlGuilds={guilds:initial.map(function(g){return {botId:g.botId,guildId:g.id,guildName:g.name,botName:g.botName}})};
+    if(!S.exlSel&&S.exlGuilds.guilds.length)S.exlSel=S.exlGuilds.guilds[0].botId+'|'+S.exlGuilds.guilds[0].guildId;
+    return Promise.resolve(S.exlGuilds);
+  }
+  return api('/api/overview').then(function(j){
+    var guilds=(j.guilds||[]).map(function(g){return {botId:g.botId,guildId:g.id,guildName:g.name,botName:g.botName}});
+    S.exlGuilds={guilds:guilds};
+    if(!S.exlSel&&guilds.length)S.exlSel=guilds[0].botId+'|'+guilds[0].guildId;
+    return S.exlGuilds;
+  }).catch(function(e){S.exlError=(e&&e.message)||'serveurs indisponibles';return null})
 }
 function exlLoad(){
   var g=exlPick();if(!g){S.exlError='Aucun serveur selectionne';render();return}
