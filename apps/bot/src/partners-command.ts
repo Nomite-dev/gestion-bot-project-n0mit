@@ -4,6 +4,7 @@ import { buttonRow, channelSelectRow, createPanelCard, panelPayload, selectRow, 
 import { normalizePartnerChannelSettings, type PartnerChannelSettings } from './partners-channels';
 import { routePrefixMessage } from './prefix-router';
 import { isValidPartnerInviteUrl, type PartnerInviteProvider } from './partners-invite';
+import { BoundedCache } from './cache-policy';
 
 export const NEUTRAL_PARTNER_PREVIEW =
   'Bonjour, nous représentons un serveur communautaire et proposons un partenariat simple : échange d’annonces et de salons, respect mutuel, retrait possible à tout moment.';
@@ -351,8 +352,12 @@ function pushProfileFields(fields: PanelFieldLike[], profile: PartnerProfileLike
   }
 }
 
-const partnerProfileCache = new Map<string, { profile: PartnerProfileLike | null; cachedAt: number }>();
 const PARTNER_PROFILE_CACHE_TTL_MS = 120_000;
+const partnerProfileCache = new BoundedCache<{ profile: PartnerProfileLike | null; cachedAt: number }>({
+  name: 'partners.profiles',
+  ttlMs: PARTNER_PROFILE_CACHE_TTL_MS,
+  maxEntries: 2000,
+});
 
 /** Mémorise la dernière fiche connue pour ouvrir le modal sans appel API bloquant. */
 export function rememberPartnerProfile(guildId: string, profile: PartnerProfileLike | null, now = Date.now()): void {
@@ -374,7 +379,7 @@ export function rememberPartnerProfile(guildId: string, profile: PartnerProfileL
         new_code: profile.new_code,
       }
     : null;
-  partnerProfileCache.set(key, { profile: safe, cachedAt: now });
+  partnerProfileCache.set(key, { profile: safe, cachedAt: now }, now);
 }
 
 export function cachedPartnerProfile(
@@ -383,7 +388,7 @@ export function cachedPartnerProfile(
   ttlMs = PARTNER_PROFILE_CACHE_TTL_MS,
 ): PartnerProfileLike | null | undefined {
   const key = String(guildId ?? '').trim();
-  const entry = partnerProfileCache.get(key);
+  const entry = partnerProfileCache.get(key, now);
   if (!entry) return undefined;
   if (now - entry.cachedAt > Math.max(0, ttlMs)) {
     partnerProfileCache.delete(key);

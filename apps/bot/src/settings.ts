@@ -1,5 +1,6 @@
 import { prisma } from '@nomite/database';
 import { mergeModuleSettings, moduleSettingsOrDefaults, type ModuleManifest } from '@nomite/core';
+import { BoundedCache } from './cache-policy';
 
 interface Entry {
   enabled: boolean | null;
@@ -17,13 +18,21 @@ const fullId = (botId: string | undefined, m: { id: string }) => (botId ? `${bot
 
 /** Lecture et écriture des réglages par serveur, avec un petit cache mémoire. */
 export class SettingsStore {
-  private cache = new Map<string, Entry>();
+  private readonly cache: BoundedCache<Entry>;
+
+  constructor(options: { name?: string; maxEntries?: number } = {}) {
+    this.cache = new BoundedCache<Entry>({
+      name: options.name ?? 'settings.store',
+      ttlMs: TTL_MS,
+      maxEntries: options.maxEntries ?? 5000,
+    });
+  }
 
   private async load(botId: string | undefined, guildId: string, m: ModuleManifest): Promise<Entry> {
     const moduleId = fullId(botId, m);
     const key = `${guildId}:${moduleId}`;
     const hit = this.cache.get(key);
-    if (hit && Date.now() - hit.at < TTL_MS) return hit;
+    if (hit) return hit;
 
     const row = await prisma.moduleSettings.findUnique({
       where: { guildId_moduleId: { guildId, moduleId } },

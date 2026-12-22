@@ -1,5 +1,6 @@
 import type { ExtensionLoadResult } from './extensions';
 import { isPremiumPlan } from './licence-admin';
+import { BoundedCache } from './cache-policy';
 import { FAQ_AUTO_EXTENSION_ID, answerFaqAuto } from './faq-auto';
 import { VEILLE_STATUTS_EXTENSION_ID, answerVeilleStatuts } from './veille-statuts';
 import {
@@ -405,8 +406,8 @@ export class ExtensionRuntime {
   private readonly logger?: { warn: (msg: string, meta?: unknown) => void };
   private readonly providers = new Map<string, ExtensionProviderHandler>();
   private readonly stateStore?: ExtensionStateStore;
-  private readonly guildStates = new Map<string, GuildExtensionState>();
-  private readonly guildLoadedAt = new Map<string, number>();
+  private readonly guildStates: BoundedCache<GuildExtensionState>;
+  private readonly guildLoadedAt: BoundedCache<number>;
   private readonly pendingPersists = new Set<Promise<void>>();
   private readonly now: () => number;
 
@@ -416,6 +417,18 @@ export class ExtensionRuntime {
     this.logger = options.logger;
     this.stateStore = options.stateStore;
     this.now = options.now ?? (() => Date.now());
+    this.guildStates = new BoundedCache<GuildExtensionState>({
+      name: 'extensions.guildStates',
+      ttlMs: 30 * 60_000,
+      maxEntries: 5000,
+      now: this.now,
+    });
+    this.guildLoadedAt = new BoundedCache<number>({
+      name: 'extensions.guildLoadedAt',
+      ttlMs: 10_000,
+      maxEntries: 5000,
+      now: this.now,
+    });
     for (const [id, handler] of Object.entries(INTERNAL_EXTENSION_PROVIDERS)) this.providers.set(id, handler);
     if (options.providers) {
       for (const [id, handler] of Object.entries(options.providers)) this.providers.set(id, handler);
@@ -500,10 +513,10 @@ export class ExtensionRuntime {
   async loadGuild(botId: string, guildId: string, force = false): Promise<void> {
     const key = botId + ':' + guildId;
     const at = this.guildLoadedAt.get(key);
-    if (!force && at && Date.now() - at < 10000) return;
+    if (!force && at !== undefined) return;
     const scope: ExtensionScope = { botId, guildId };
     if (!this.stateStore) {
-      this.guildLoadedAt.set(key, Date.now());
+      this.guildLoadedAt.set(key, this.now());
       return;
     }
     try {
@@ -523,8 +536,8 @@ export class ExtensionRuntime {
         if (!row.enabled && health.status !== 'disabled') this.guard.disable(gkey, 'désactivée depuis le panneau manager');
         else if (row.enabled && health.status === 'disabled') this.guard.enable(gkey);
       }
-      this.guildStates.set(key, state);
-      this.guildLoadedAt.set(key, Date.now());
+      this.guildStates.set(key, state, this.now());
+      this.guildLoadedAt.set(key, this.now(), this.now());
     } catch (error) {
       this.logger?.warn('Chargement des extensions du serveur en échec', { botId, guildId, error: maskProviderSecrets(error) });
     }

@@ -1,17 +1,29 @@
+import { BoundedCache } from './cache-policy';
+
 export interface PartnerNoticeGuardOptions {
   windowMs?: number;
   now?: () => number;
+  maxEntries?: number;
+  name?: string;
+  register?: boolean;
 }
 
 /** Déduplique les messages éphémères identiques (ex. cooldown 429) pour un même membre. */
 export class PartnerNoticeGuard {
-  private readonly seen = new Map<string, { signature: string; at: number }>();
+  private readonly seen: BoundedCache<{ signature: string; at: number }>;
   private readonly windowMs: number;
   private readonly now: () => number;
 
   constructor(options: PartnerNoticeGuardOptions = {}) {
     this.windowMs = Math.max(500, Math.floor(options.windowMs ?? 5000));
     this.now = options.now ?? (() => Date.now());
+    this.seen = new BoundedCache<{ signature: string; at: number }>({
+      name: options.name ?? 'partners.notices',
+      ttlMs: this.windowMs,
+      maxEntries: options.maxEntries ?? 500,
+      now: this.now,
+      register: options.register,
+    });
   }
 
   shouldSend(scope: string, content: string): boolean {
@@ -19,14 +31,9 @@ export class PartnerNoticeGuard {
     if (!cleanScope) return true;
     const signature = String(content ?? '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
     const at = this.now();
-    if (this.seen.size > 200) {
-      for (const [key, entry] of this.seen) {
-        if (at - entry.at >= this.windowMs) this.seen.delete(key);
-      }
-    }
-    const prior = this.seen.get(cleanScope);
+    const prior = this.seen.get(cleanScope, at);
     if (prior && prior.signature === signature && at - prior.at < this.windowMs) return false;
-    this.seen.set(cleanScope, { signature, at });
+    this.seen.set(cleanScope, { signature, at }, at);
     return true;
   }
 

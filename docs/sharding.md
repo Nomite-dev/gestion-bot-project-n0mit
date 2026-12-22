@@ -90,6 +90,12 @@ Le socle V2-74 est désormais branché sur des chemins ciblés, sans activation 
 ### Vérification de cohérence des états
 checkShardStateCoherence(plan, snapshots) inspecte des snapshots { name, maxEntries, keys } sans lire les valeurs. Il compte les clés invalides, les clés d'un autre shard, les clés ressemblant à un secret et les débordements de borne. L'inspection s'arrête après maxEntries + 1 clés, donc une énumération défectueuse ne peut pas provoquer de boucle infinie. Le rapport ne renvoie ni clé brute, ni secret, ni valeur.
 
+### Branchements caches P1 livres en V2-80
+- BoundedCache (apps/bot/src/cache-policy.ts) borne chaque cache P1 par TTL et maxEntries avec eviction LRU et compteurs expires ou par taille.
+- Caches branches : bots.prefix, bots.prefixPreviews, bots.automod, bots.modules, bots.owner, bots.logRoutes, bots.automodRules, bots.tickets, bots.levels, bots.journal, bots.antiraid, settings.store, extensions.guildStates, extensions.guildLoadedAt, partners.profiles, partners.notices, partners.channels.memory et alerts.throttle.
+- /health expose cacheHealth avec les totaux et le detail par cache, sans cle ni valeur ni secret. Les caches restent locaux et ne sont pas encore partages via Redis.
+- pendingPersists reste un ensemble de promesses en vol auto-nettoye, hors cache TTL.
+
 ### Limites restantes avant multi-process réel
 Les leases en base pour giveaways, rétention, rôles temporaires et onboarding ne sont pas encore livrés : le branchement actuel filtre et partitionne, mais ne remplace pas un bail atomique. Redis et les compteurs atomiques anti-raid/anti-spam ne sont pas branchés. Les sessions HTTP, CSRF et le limiteur POST restent locaux. Les caches de lecture P1 et les disjoncteurs de modules ne sont pas partagés. Aucun test réel avec deux processus sur la même base n'a été exécuté.
 

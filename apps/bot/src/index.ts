@@ -10,6 +10,7 @@ import { startServer } from './http';
 import { moduleHealth } from './diagnostics';
 import { computeHealthState } from './health-policy';
 import { mergeModuleHealthReports } from './module-health';
+import { cacheHealthReport } from './cache-policy';
 import { summarizePrivilegedIntents } from './intent-notices';
 import { VERSION } from './changelog';
 import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@nomite/automations';
@@ -23,7 +24,7 @@ import { handleContextMenuInteraction } from './context-menu-runtime';
 import { handleAutocompleteInteraction } from './autocomplete';
 
 const logger = createLogger(env.LOG_LEVEL);
-const store = new SettingsStore();
+const store = new SettingsStore({ name: 'settings.index' });
 const runner = new BotRunner(logger);
 let legacy: { client: Client; manager: ModuleManager } | null = null;
 /** Centre admin des automatisations : moteur, exécuteur isolé, handlers Discord/audit et reçus persistants. */
@@ -105,6 +106,7 @@ async function main() {
           runner.moduleHealthReport(),
           ...(legacy ? [legacy.manager.healthReport()] : []),
         ]),
+        cacheHealth: cacheHealthReport(),
         // Intents privilegies reellement accordes : alerte claire dans le panneau via le resume /health.
         intents: summarizePrivilegedIntents(managed),
         prefixe: managed.every((b) => b.prefixEnabled !== false),
