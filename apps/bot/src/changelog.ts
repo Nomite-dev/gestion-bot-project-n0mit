@@ -14,7 +14,7 @@ export const CHANGELOG: ReleaseNote[] = [
     date: '2026-12-22',
     titre: 'Assistant IA opt-in BYOK avec garde-fous et validation staff',
     points: [
-      'Module assistant IA desactive par defaut sans cle API, configuration par serveur (Groq, OpenAI ou compatible https), cle chiffree en base et toujours masquee dans /health, les logs, l audit et le panneau.',
+      'Module assistant IA opt-in BYOK desactive par defaut sans cle API, configuration par serveur (Groq, OpenAI ou compatible https), cle chiffree en base et toujours masquee dans /health, les logs, l audit et le panneau.',
       'Reponses bornees aux mentions du bot (longueur, debit, quota journalier, delai) avec repli silencieux si inactif et repli explicite si fournisseur en erreur ou en timeout.',
       'Triage de ticket pour le staff avec resume, categorie, priorite, reponse suggeree et proposition d action soumise a validation staff explicite, permissions recontrolees et aucune execution automatique.',
       'Vue Assistant IA dediee dans le panneau admin embarque : configuration, triage de ticket et file de propositions a valider ou refuser.',
