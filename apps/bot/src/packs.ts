@@ -1,6 +1,9 @@
 import { PermissionFlagsBits } from 'discord.js';
 import type { Command } from './commands';
 import { prisma } from '@nomite/database';
+import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
+import { boundedNotice } from './command-quality';
+import { parseRoleColor } from './command-quality-lot3';
 
 const U = 'Utilite';
 const F = 'Jeux';
@@ -239,13 +242,18 @@ PACKS.push(
     permission: PermissionFlagsBits.ManageRoles,
     options: [{ name: 'role', description: 'Rôle à colorer', type: 'string', required: true, autocomplete: true }, { name: 'couleur', description: 'Couleur hexadécimale, par exemple #2f62f0', type: 'string', required: true }],
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur seulement' };
-      const key = (ctx.args[0] || '').toLowerCase();
-      const couleur = ctx.args[1] || '';
-      const role = g(ctx).roles.cache.find((r: any) => r.name.toLowerCase() === key || r.id === key);
-      if (!role || !/^#?[0-9a-f]{6}$/i.test(couleur)) return { title: 'Usage', description: 'rolecolor nom #ff8800' };
-      await role.setColor(couleur.startsWith('#') ? couleur : '#' + couleur, 'Couleur par commande');
-      return { title: 'Couleur mise a jour', description: role.name };
+      if (!ctx.guild) return boundedNotice('Serveur uniquement', 'Change la couleur d un role depuis un serveur.');
+      const key = (ctx.args[0] || '').trim().toLowerCase();
+      const parsed = parseRoleColor(ctx.args[1] || '#2f62f0');
+      if (!parsed.ok) return boundedNotice('Couleur invalide', parsed.description);
+      const role = [...g(ctx).roles.cache.values()].find((x: any) => String(x.name).toLowerCase() === key || x.id === key);
+      if (!role) return boundedNotice('Role introuvable', 'Donne le nom exact du role en premier.');
+      const changed = await attemptDiscordAction(() => role.setColor(parsed.color, 'Couleur par commande'));
+      if (!changed.ok) return failureEmbed('Couleur impossible', changed.error, { action: 'Changer la couleur du role', target: role.name });
+      return successEmbed('Couleur changee', role.name + ' en ' + parsed.color + '.', [
+        { name: 'Role', value: role.name, inline: true },
+        { name: 'Couleur', value: parsed.color, inline: true },
+      ]);
     },
   },
   {
@@ -300,10 +308,21 @@ PACKS.push(
     permission: PermissionFlagsBits.ManageChannels,
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur seulement' };
-      const ch = g(ctx).channels.cache.get(ctx.channelId);
-      if (!ch) return { title: 'Salon introuvable' };
-      setTimeout(() => { void ch.delete('Suppression par commande').catch(() => {}); }, 3000);
-      return { title: 'Salon supprime', description: 'Suppression dans 3 secondes.' };
+      const ch = g(ctx).channels.cache.get(ctx.channelId) as { id?: string; name?: string; deletable?: boolean; delete?: (reason?: string) => Promise<unknown>; send?: (payload: unknown) => Promise<unknown> } | undefined;
+      const channelName = clipActionText(ch?.name ?? ctx.channelId, 80) || 'salon';
+      if (!ch || typeof ch.delete !== 'function') return failureEmbed('Suppression impossible', { code: 10003 }, { action: 'Supprimer le salon', target: '#' + channelName });
+      if (ch.deletable === false) return failureEmbed('Suppression impossible', { code: 50013 }, { action: 'Supprimer le salon', target: '#' + channelName });
+      setTimeout(() => {
+        void attemptDiscordAction(() => ch.delete!('Suppression par commande')).then((result) => {
+          if (result.ok) return;
+          const notice = failureEmbed('Suppression impossible', result.error, { action: 'Supprimer le salon', target: '#' + channelName });
+          const content = clipActionText(notice.title + ' : ' + (notice.description ?? ''), 1800);
+          if (typeof ch.send === 'function') void Promise.resolve(ch.send({ content })).catch(() => {});
+        });
+      }, 3000);
+      return successEmbed('Suppression programmee', 'Le salon #' + channelName + ' sera supprime dans 3 secondes.', [
+        { name: 'Salon', value: '#' + channelName, inline: true },
+      ]);
     },
   },
   {

@@ -28,6 +28,7 @@ import { LEGAL_PAGE_PATHS } from './legal-pages';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, buildSanctionHistoryEmbed, checkPrefixInput, storageFailureEmbed } from './command-quality';
 import { matchOpenTicket } from './command-quality-lot2';
+import { buildConfigNoticeEmbed, buildGiveawayEmbed, buildLicenceCommandEmbed, buildResponsibleEmbed, normalizeGiveawayWinners, parseGiveawayDuration } from './command-quality-lot3';
 
 export interface EmbedSpec {
   title: string;
@@ -235,15 +236,7 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Affiche la licence masquée du bot et son plan. Clé complète en MP au propriétaire.',
     options: [{ name: 'mode', description: 'Tape prive pour recevoir la clé complète en message privé (propriétaire uniquement)', type: 'string', required: false }],
-    run: async (ctx) => ({
-      title: 'Licence',
-      fields: [
-        { name: 'Clé masquée', value: '\u0060' + maskLicenceKey(ctx.licence) + '\u0060' },
-        { name: 'Plan', value: ctx.plan },
-        { name: 'Clé complète', value: 'Tape ' + ctx.prefix + 'licence prive (ou /licence avec mode prive) : elle est envoyée en message privé si tu es propriétaire du bot ou du serveur.' },
-        { name: 'Gérer le plan', value: 'Depuis le tableau de bord, onglet Licences : mensuel, prolongation ou à vie.' },
-      ],
-    }),
+    run: async (ctx) => buildLicenceCommandEmbed(ctx.licence, ctx.plan, ctx.prefix),
   },
   {
     name: 'annonce',
@@ -999,26 +992,46 @@ export const COMMANDS: Command[] = [
     description: 'Lance un tirage au sort avec une durée.',
     permission: PermissionFlagsBits.ManageGuild,
     options: [{ name: 'duree', description: 'ex : 10m, 2h, 3j', type: 'string', required: true }, { name: 'prix', description: 'Ce qui est à gagner', type: 'string', required: true }, { name: 'gagnants', description: 'Nombre de gagnants', type: 'integer' }],
-    run: async (ctx, target) => {
-      if (!ctx.guild) return { title: 'Serveur uniquement' };
-      const duree = (ctx.args[0] || '10m').toLowerCase();
-      const mult: Record<string, number> = { s: 1000, m: 60000, h: 3600000, j: 86400000, d: 86400000 };
-      const unit = duree.slice(-1);
-      const val = Number(duree.slice(0, -1));
-      const ms = mult[unit] ? val * mult[unit] : 10 * 60000;
-      const prix = ctx.args.slice(1).join(' ') || target?.value || 'Un prix';
-      const gagnants = Math.min(Math.max(Number(target?.number ?? ctx.args[2] ?? 1) || 1, 1), 20);
-      const endsAt = new Date(Date.now() + Math.min(Math.max(ms, 30000), 30 * 86400000));
-      const channel = ctx.guild.channels.cache.get(ctx.channelId);
-      if (!channel || !('send' in channel)) return { title: 'Salon introuvable' };
-      const msg = await (channel as { send: (o: unknown) => Promise<Message> }).send({ embeds: [toEmbed({ title: 'Tirage au sort : ' + prix, description: 'Clique sur 🎉 pour participer.\nFin : ' + endsAt.toLocaleString('fr-FR'), footer: gagnants + ' gagnant(s)' })] }).catch(() => null);
-      if (!msg) return { title: 'Envoi impossible' };
-      await msg.react('🎉').catch(() => {});
-      await prisma.giveaway.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, channelId: ctx.channelId, messageId: msg.id, prize: prix, hostId: ctx.member?.id ?? '', winners: gagnants, endsAt } }).catch(() => {});
-      return { title: 'Tirage lancé', description: prix + ' se termine dans ' + Math.round((endsAt.getTime() - Date.now()) / 60000) + ' minutes.' };
+    run: async (ctx) => {
+      if (!ctx.guild) return boundedNotice('Serveur uniquement', 'Lance un tirage depuis un serveur.');
+      const duration = parseGiveawayDuration(ctx.args[0] || '10m');
+      if (!duration.ok) return boundedNotice('Duree invalide', duration.description);
+      const rawArgs = ctx.args.slice(1);
+      const hasWinnerArg = rawArgs.length > 1 && /^\d+$/.test(rawArgs[rawArgs.length - 1] ?? '');
+      const prizeParts = hasWinnerArg ? rawArgs.slice(0, -1) : rawArgs;
+      const prize = clipActionText(prizeParts.join(' ') || 'Un prix', 180) || 'Un prix';
+      const winners = normalizeGiveawayWinners(hasWinnerArg ? rawArgs[rawArgs.length - 1] : 1);
+      const endsAt = new Date(Date.now() + duration.ms);
+      const channel = ctx.guild.channels.cache.get(ctx.channelId) as { send?: (payload: unknown) => Promise<{ id?: string; react?: (emoji: string) => Promise<unknown>; delete?: () => Promise<unknown> }> } | undefined;
+      if (!channel || typeof channel.send !== 'function') return failureEmbed('Salon introuvable', { code: 10003 }, { action: 'Lancer un tirage' });
+      const sent = await attemptDiscordAction(() => channel.send!({ embeds: [toEmbed(buildGiveawayEmbed(prize, endsAt, winners))] }));
+      if (!sent.ok) return failureEmbed('Envoi impossible', sent.error, { action: 'Publier le tirage' });
+      const msg = sent.value;
+      if (!msg || typeof msg.react !== 'function') return failureEmbed('Tirage non lance', { code: 50035 }, { action: 'Ajouter la reaction du tirage' });
+      if (!msg.id) {
+        if (typeof msg.delete === 'function') await attemptDiscordAction(() => msg.delete!());
+        return failureEmbed('Tirage non enregistre', { code: 50035 }, { action: 'Enregistrer le tirage' });
+      }
+      const reacted = await attemptDiscordAction(() => msg.react!('🎉'));
+      if (!reacted.ok) {
+        if (typeof msg.delete === 'function') await attemptDiscordAction(() => msg.delete!());
+        return failureEmbed('Tirage non lance', reacted.error, { action: 'Ajouter la reaction du tirage' });
+      }
+      const saved = await attemptDiscordAction(() => prisma.giveaway.create({ data: { botId: ctx.botId, guildId: ctx.guild!.id, channelId: ctx.channelId, messageId: msg.id!, prize, hostId: ctx.member?.id ?? '', winners, endsAt } }));
+      if (!saved.ok) {
+        if (typeof msg.delete === 'function') await attemptDiscordAction(() => msg.delete!());
+        return failureEmbed('Enregistrement du tirage impossible', saved.error, { action: 'Enregistrer le tirage' });
+      }
+      return {
+        ...successEmbed('Tirage lance', prize + ' se termine dans ' + duration.label + '.', [
+          { name: 'Prix', value: prize, inline: true },
+          { name: 'Duree', value: duration.label, inline: true },
+          { name: 'Gagnants', value: String(winners), inline: true },
+        ]),
+        footer: 'n0mit GestionBot -Ext · tirages',
+      };
     },
   },
-
   {
     name: 'autorole',
     alias: ['autoroles'],
@@ -1156,7 +1169,7 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Ouvre le menu de configuration du serveur.',
     permission: PermissionFlagsBits.ManageGuild,
-    run: async (ctx) => ({ title: 'Configuration', description: 'Utilise le menu interactif : /config ou !config.', footer: ctx.botName }),
+    run: async (ctx) => buildConfigNoticeEmbed(ctx.prefix),
   },
 
   {
@@ -1165,26 +1178,26 @@ export const COMMANDS: Command[] = [
     category: CAT.admin,
     description: 'Affiche qui doit valider la configuration du serveur.',
     run: async (ctx) => {
-      if (!ctx.guild) return { title: 'Serveur uniquement', description: 'Cette commande ne fonctionne que dans un serveur.' };
+      if (!ctx.guild) return boundedNotice('Serveur uniquement', 'Cette commande ne fonctionne que dans un serveur.');
       const guild = ctx.guild;
-      const member = await guild.members.fetch(guild.ownerId).catch(() => null);
-      const nomServeur = member ? '<@' + member.id + '> (' + member.user.tag + ')' : '<@' + guild.ownerId + '>';
-      const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: '__owner__', moduleId: ctx.botId } } }).catch(() => null);
-      const v = row ? ((row.settings ?? {}) as any) : null;
-      const botOwnerId = v && typeof v.discordId === 'string' ? v.discordId : null;
-      const nomBot = botOwnerId ? '<@' + botOwnerId + '>' + (v && v.tag ? ' (' + v.tag + ')' : '') : null;
-      const toiBot = Boolean(botOwnerId && ctx.member?.id === botOwnerId);
-      const toiServeur = ctx.member?.id === guild.ownerId;
-      const fields = [
-        { name: 'Propriétaire du bot', value: nomBot ? nomBot + (toiBot ? ' — c’est toi.' : ' — il gère ce bot sur tous ses serveurs et peut attribuer le propriétaire depuis le panneau.') : 'Aucun propriétaire attribué pour l’instant. Il se règle dans le panneau, fiche du bot, bouton Attribuer : colle l’identifiant Discord de la personne.', inline: false },
-        { name: 'Propriétaire du serveur', value: nomServeur + (toiServeur ? ' — c’est toi.' : ''), inline: false },
-        { name: 'Qui peut configurer ici', value: toiBot || toiServeur ? 'Toi : ' + ctx.prefix + 'config ou /config.' : 'Le propriétaire du bot et le propriétaire du serveur. Les autres membres doivent avoir les permissions Discord correspondantes.', inline: false },
-      ];
-      if (botOwnerId && botOwnerId !== guild.ownerId) fields.push({ name: 'Pourquoi deux personnes', value: 'Le propriétaire du bot le gère partout, sur tous les serveurs. Celui du serveur garde la main sur son propre serveur et sur les commandes qui exigent une permission Discord.', inline: false });
-      return { title: 'Responsable de la configuration', description: nomBot || nomServeur, fields, footer: ctx.botName };
+      const ownerAttempt = await attemptDiscordAction(() => guild.members.fetch(guild.ownerId));
+      const member = ownerAttempt.ok ? ownerAttempt.value : null;
+      const rowAttempt = await attemptDiscordAction(() => prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: '__owner__', moduleId: ctx.botId } } }));
+      if (!rowAttempt.ok) return storageFailureEmbed('Responsable indisponible', 'La configuration du proprietaire du bot n a pas pu etre lue. Reessaie dans un instant.');
+      const value = rowAttempt.value ? ((rowAttempt.value.settings ?? {}) as any) : null;
+      const botOwnerId = value && typeof value.discordId === 'string' ? value.discordId : null;
+      return buildResponsibleEmbed({
+        guildOwnerId: String(guild.ownerId),
+        guildOwnerTag: member?.user?.tag ?? null,
+        botOwnerId,
+        botOwnerTag: value && typeof value.tag === 'string' ? value.tag : null,
+        memberId: ctx.member?.id ?? null,
+        prefix: ctx.prefix,
+        botName: ctx.botName,
+        ownerLookupFailed: !ownerAttempt.ok,
+      });
     },
   },
-
   {
     name: 'modpanel',
     alias: ['sanctions', 'modération'],
