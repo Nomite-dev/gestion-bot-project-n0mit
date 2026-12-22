@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { commandCardPayload } from './command-cards';
+import { checkPrefixInput, saveGuildPrefix, storageFailureEmbed } from './command-quality';
 import { discoverModules } from './discover';
 import { ModuleManager, type FaultReport } from './manager';
 import { mergeModuleHealthReports, type ModuleHealthReport } from './module-health';
@@ -1136,17 +1137,19 @@ export class BotRunner {
       try {
         const spec = await cmd.run(ctx, t);
         if (cmd.name === 'prefixe') {
-          const p = (args[0] ?? '').trim();
-          if (p && p.length <= 3 && msg.member?.permissions.has(cmd.permission ?? 0n)) {
+          const checked = checkPrefixInput(args[0] ?? '');
+          if (checked.ok && msg.member?.permissions.has(cmd.permission ?? 0n)) {
+            const p = checked.value;
             if (isPending(bot.id, msg.guild.id) && msg.guild.ownerId !== msg.author.id && msg.author.id !== authorOwner) {
               await msg.reply('Seul le propriétaire du bot ou du serveur peut terminer la configuration. Demande-lui de taper ' + prefix + 'prefixe ' + p).catch(() => {});
               return;
             }
-            await prisma.guildConfig.upsert({
-              where: { botId_guildId: { botId: bot.id, guildId: msg.guild.id } },
-              update: { prefix: p, onboarded: true },
-              create: { botId: bot.id, guildId: msg.guild.id, prefix: p, onboarded: true },
-            }).catch(() => {});
+            const saved = await saveGuildPrefix(bot.id, msg.guild.id, p);
+            if (!saved.ok) {
+              self.logger.warn('Prefixe non enregistre', { bot: bot.id, guild: msg.guild.id });
+              await msg.reply({ embeds: [toEmbed(storageFailureEmbed('Préfixe non enregistré', 'La configuration du serveur n a pas pu être enregistrée. Réessaie dans un instant.'))] }).catch(() => {});
+              return;
+            }
             prefixCache.set(bot.id + ':' + msg.guild.id, p);
             clearPending(bot.id, msg.guild.id);
           }
@@ -2070,18 +2073,20 @@ export class BotRunner {
       const target = await self.targetFromArgs(ctx, args);
       try {
         const spec = await cmd.run(ctx, target);
-        if (cmd.name === 'prefixe' && target.value) {
-          const p = target.value.trim().slice(0, 3);
-          if (p) {
+        if (cmd.name === 'prefixe') {
+          const checked = checkPrefixInput(target.value ?? '');
+          if (checked.ok) {
+            const p = checked.value;
             if (isPending(bot.id, i.guild.id) && i.guild.ownerId !== i.user.id && i.user.id !== userOwner) {
               await i.reply({ content: 'Seul le propriétaire du bot ou du serveur peut terminer la configuration.', ephemeral: true }).catch(() => {});
               return;
             }
-            await prisma.guildConfig.upsert({
-              where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } },
-              update: { prefix: p, onboarded: true },
-              create: { botId: bot.id, guildId: i.guild.id, prefix: p, onboarded: true },
-            }).catch(() => {});
+            const saved = await saveGuildPrefix(bot.id, i.guild.id, p);
+            if (!saved.ok) {
+              self.logger.warn('Prefixe non enregistre', { bot: bot.id, guild: i.guild.id });
+              await i.reply({ embeds: [toEmbed(storageFailureEmbed('Préfixe non enregistré', 'La configuration du serveur n a pas pu être enregistrée. Réessaie dans un instant.'))], ephemeral: true }).catch(() => {});
+              return;
+            }
             prefixCache.set(bot.id + ':' + i.guild.id, p);
             clearPending(bot.id, i.guild.id);
           }

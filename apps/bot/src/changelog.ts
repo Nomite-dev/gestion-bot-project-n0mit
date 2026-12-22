@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.18';
+export const VERSION = '0.3.19';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,18 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.19',
+    date: '2026-12-22',
+    titre: 'Qualite reelle du premier lot de commandes historiques',
+    points: [
+      'Nettoyage clean/purge : suppression reelle bornee, erreurs explicites (permissions, messages de plus de 14 jours) et fin des faux succes.',
+      'Annonce : publication reelle dans le salon courant, texte borne a 1900 caracteres, echec explicite sans message fantome.',
+      'Prefixe : validation 1 a 3 caracteres sans espace et enregistrement serveur avec erreur explicite si le stockage echoue.',
+      'Avertissements, automod-etat et antiraid-etat : lecture reelle de la base, dossier borne a 15 sanctions avec total exact, etats explicites ou indisponibles sans valeurs par defaut trompeuses.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.18',
     date: '2026-12-22',

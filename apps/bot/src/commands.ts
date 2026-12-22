@@ -25,6 +25,8 @@ import { botInviteUrl } from './invite-permissions';
 import { formatServerHealthForCommand, type ServerHealthSummary } from './server-summary';
 import { buildTicketOpenedPanel } from './tickets-automod-panels';
 import { LEGAL_PAGE_PATHS } from './legal-pages';
+import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
+import { boundedNotice, buildSanctionHistoryEmbed, checkPrefixInput, storageFailureEmbed } from './command-quality';
 
 export interface EmbedSpec {
   title: string;
@@ -219,9 +221,12 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ManageGuild,
     options: [{ name: 'prefixe', description: 'Nouveau préfixe, par exemple ! ou .', type: 'string', required: true }],
     run: async (ctx, t) => {
-      const p = String(t?.value ?? ctx.args[0] ?? '').trim();
-      if (!p || p.length > 3) return { title: 'Préfixe', description: 'Choisis un préfixe de 1 à 3 caractères.' };
-      return { title: 'Préfixe', description: 'Nouveau préfixe : ' + p, fields: [{ name: 'astuce', value: 'Les commandes slash restent disponibles.' }] };
+      const checked = checkPrefixInput(t?.value ?? ctx.args[0] ?? '');
+      if (!checked.ok) return boundedNotice('Prefixe invalide', checked.description);
+      if (!ctx.guild) return failureEmbed('Prefixe impossible', { code: 10003 }, { action: 'Changer le prefixe' });
+      return successEmbed('Prefixe mis a jour', 'Nouveau prefixe : ' + checked.value + '.', [
+        { name: 'Astuce', value: 'Les commandes slash restent disponibles.', inline: false },
+      ]);
     },
   },
   {
@@ -247,9 +252,15 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ManageGuild,
     options: [{ name: 'texte', description: 'Texte de l’annonce', type: 'string', required: true }],
     run: async (ctx, t) => {
-      const txt = String(t?.value ?? ctx.args.join(' ')).trim();
-      if (!txt) return { title: 'Annonce', description: 'Texte vide.' };
-      return { title: 'Annonce', description: txt };
+      const raw = String(t?.value ?? ctx.args.join(' ')).trim();
+      if (!raw) return boundedNotice('Annonce impossible', 'Le texte de l annonce est vide. Exemple : ' + ctx.prefix + 'annonce Votre message.');
+      const guild = ctx.guild;
+      const channel = guild?.channels?.cache?.get(ctx.channelId) as { id?: string; send?: (payload: unknown) => Promise<unknown> } | undefined;
+      if (!guild || !channel || typeof channel.send !== 'function') return failureEmbed('Annonce impossible', { code: 10003 }, { action: 'Publier une annonce' });
+      const clipped = clipActionText(raw, 1900);
+      const sent = await attemptDiscordAction(() => channel.send!({ embeds: [toEmbed({ title: 'Annonce', description: clipped, footer: guild.name })] }));
+      if (!sent.ok) return failureEmbed('Annonce impossible', sent.error, { action: 'Publier une annonce' });
+      return successEmbed('Annonce envoyee', 'Annonce publiee dans <#' + (channel.id ?? ctx.channelId) + '>.', [{ name: 'Contenu', value: clipped, inline: false }]);
     },
   },
   {
@@ -382,19 +393,19 @@ export const COMMANDS: Command[] = [
     permission: PermissionFlagsBits.ModerateMembers,
     options: [{ name: 'membre', description: 'Membre à consulter', type: 'member', required: true }],
     run: async (ctx, target) => {
-      if (!target?.member || !ctx.guild) return { title: 'Membre introuvable', description: 'Mentionne le membre.' };
-      const rows = await prisma.sanction.findMany({ where: { guildId: ctx.guild.id, userId: target.member.id }, orderBy: { createdAt: 'desc' }, take: 15 });
-      const fields = [{ name: 'Total', value: String(rows.length), inline: true }];
-      rows.forEach((r, i) => {
-        const reason = r.reason ? '\n' + r.reason : '';
-        fields.push({ name: 'Cas #' + ((r as any).caseNumber ?? '?'), value: r.type + ' · ' + r.createdAt.toLocaleDateString('fr-FR') + reason, inline: false });
+      const member = target?.member;
+      if (!member || !ctx.guild) return failureEmbed('Membre introuvable', { code: 10007 }, { action: 'Lire les avertissements' });
+      const tag = member.user?.tag ?? member.id;
+      const where = { botId: ctx.botId, guildId: ctx.guild.id, userId: member.id };
+      const loaded = await attemptDiscordAction(async () => {
+        const [rows, total] = await Promise.all([
+          prisma.sanction.findMany({ where, orderBy: { createdAt: 'desc' }, take: 15 }),
+          prisma.sanction.count({ where }),
+        ]);
+        return { rows, total };
       });
-      return {
-        title: 'Historique de ' + target.member.user.tag,
-        description: rows.length ? 'Sanctions enregistrées pour ce membre.' : 'Aucune sanction enregistrée.',
-        fields,
-        footer: '15 dernières sanctions maximum',
-      };
+      if (!loaded.ok) return storageFailureEmbed('Historique indisponible', 'La lecture des sanctions a echoue. Reessaie dans un instant.');
+      return buildSanctionHistoryEmbed(tag, loaded.value.rows, loaded.value.total);
     },
   },
   {
@@ -485,10 +496,11 @@ export const COMMANDS: Command[] = [
     options: [{ name: 'nombre', description: 'Entre 1 et 100', type: 'integer', required: true }],
     run: async (ctx, target) => {
       const n = Math.min(Math.max(Number(target?.number ?? ctx.args[0] ?? 10) || 10, 1), 100);
-      const channel = ctx.guild?.channels.cache.get(ctx.channelId);
-      if (!channel || !('bulkDelete' in channel)) return { title: 'Salon introuvable' };
-      const removed = await (channel as { bulkDelete: (n: number, f?: boolean) => Promise<unknown> }).bulkDelete(n, true).catch(() => null);
-      return { title: 'Messages supprimés', description: removed ? n + ' messages ont été supprimés.' : 'Suppression impossible (messages de plus de 14 jours).' };
+      const channel = ctx.guild?.channels.cache.get(ctx.channelId) as { bulkDelete?: (n: number, f?: boolean) => Promise<unknown> } | undefined;
+      if (!channel || typeof channel.bulkDelete !== 'function') return failureEmbed('Suppression impossible', { code: 10003 }, { action: 'Nettoyage du salon' });
+      const removed = await attemptDiscordAction(() => channel.bulkDelete!(n, true));
+      if (!removed.ok) return failureEmbed('Suppression impossible', removed.error, { action: 'Nettoyage du salon', target: n + ' messages' });
+      return successEmbed('Messages supprimés', n + ' messages ont été supprimés.');
     },
   },
   {

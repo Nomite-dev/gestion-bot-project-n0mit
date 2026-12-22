@@ -4,7 +4,8 @@ import type { Command, Ctx, EmbedSpec } from './commands';
 import { buildSetupGuide, normalizeLocale, translate, uxTitle } from '@nomite/core';
 import { formatConnectors } from './connector-display';
 import { maskLicenceKey } from './licence-admin';
-import { attemptDiscordAction, failureEmbed, successEmbed } from './action-feedback';
+import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
+import { boundedNotice, storageFailureEmbed } from './command-quality';
 
 const U = 'Outils';
 const S = 'Serveur';
@@ -483,28 +484,27 @@ add('epingler', AD, 'Epingle un message par son identifiant.', async (ctx) => {
 
 /* ---------------- automod et antiraid ---------------- */
 add('automod-etat', AUTO, 'Affiche les règles automod du serveur.', async (ctx) => {
-  const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: 'Affiche les règles depuis un serveur.' };
-  const [row, cfg] = await Promise.all([
-    prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } } }).catch(() => null),
-    prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } }).catch(() => null),
+  const g = guild(ctx); if (!g) return boundedNotice('Serveur uniquement', 'Affiche les regles automod depuis un serveur.');
+  const [rowAttempt, cfgAttempt] = await Promise.all([
+    attemptDiscordAction(() => prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':automod' } } })),
+    attemptDiscordAction(() => prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } })),
   ]);
-  const r = (row?.settings ?? {}) as any;
-  const actif = Boolean(cfg?.automod);
-  const mentions = typeof r.mentions === 'number' ? r.mentions : 6;
+  if (!rowAttempt.ok || !cfgAttempt.ok) return storageFailureEmbed('État de l’automod indisponible', 'La configuration de la modération automatique n a pas pu être lue.');
+  const r = (rowAttempt.value?.settings ?? {}) as any;
+  const actif = Boolean(cfgAttempt.value?.automod);
+  const mentions = typeof r.mentions === 'number' && Number.isFinite(r.mentions) ? Math.min(50, Math.max(0, Math.trunc(r.mentions))) : 6;
   const mots = Array.isArray(r.words) ? r.words.length : 0;
   const exemptes = Array.isArray(r.exemptRoles) ? r.exemptRoles.length : 0;
   return {
-    title: 'État de l’automod',
-    description: actif ? 'La modération automatique est active sur ce serveur.' : 'La modération automatique est désactivée sur ce serveur.',
-    fields: [
+    ...successEmbed('État de l’automod', actif ? 'La modération automatique est active sur ce serveur.' : 'La modération automatique est désactivée sur ce serveur.', [
       { name: 'État', value: actif ? '🟢 Activé' : '🔴 Désactivé', inline: true },
       { name: 'Invitations', value: r.invites === false ? '🟢 Autorisées' : '🔴 Bloquées', inline: true },
       { name: 'Liens externes', value: r.links ? '🔴 Bloqués' : '🟢 Autorisés', inline: true },
       { name: 'Seuil mentions', value: String(mentions), inline: true },
       { name: 'Mots bloqués', value: String(mots), inline: true },
       { name: 'Rôles exemptés', value: String(exemptes), inline: true },
-    ],
-    footer: 'Active ou coupe avec ' + ctx.prefix + 'automod oui/non.',
+    ]),
+    footer: clipActionText('Active ou coupe avec ' + ctx.prefix + 'automod oui/non.', 120),
   };
 });
 add('automod-liens', AUTO, 'Autorise ou bloque les liens.', async (ctx) => {
@@ -548,20 +548,19 @@ add('mots-interdits', AUTO, 'Liste les mots interdits.', async (ctx) => {
   return { title: 'Mots interdits', description: w.length ? cut(w.join(', ')) : 'Aucun mot interdit.' };
 });
 add('antiraid-etat', AUTO, 'Affiche la protection antiraid.', async (ctx) => {
-  const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: 'Affiche la protection depuis un serveur.' };
-  const row = await prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':antiraid' } } }).catch(() => null);
-  const s = (row?.settings ?? {}) as any;
+  const g = guild(ctx); if (!g) return boundedNotice('Serveur uniquement', 'Affiche la protection antiraid depuis un serveur.');
+  const rowAttempt = await attemptDiscordAction(() => prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: g.id, moduleId: ctx.botId + ':antiraid' } } }));
+  if (!rowAttempt.ok) return storageFailureEmbed('État de l’antiraid indisponible', 'La configuration antiraid n a pas pu être lue.');
+  const s = (rowAttempt.value?.settings ?? {}) as any;
   const active = s.enabled === true;
-  const seuil = typeof s.joinsPerMinute === 'number' ? s.joinsPerMinute : 8;
+  const seuil = typeof s.joinsPerMinute === 'number' && Number.isFinite(s.joinsPerMinute) ? Math.min(50, Math.max(3, Math.trunc(s.joinsPerMinute))) : 8;
   return {
-    title: 'Antiraid',
-    description: active ? 'La protection antiraid est active sur ce serveur.' : 'La protection antiraid est inactive sur ce serveur.',
-    fields: [
+    ...successEmbed('Antiraid', active ? 'La protection antiraid est active sur ce serveur.' : 'La protection antiraid est inactive sur ce serveur.', [
       { name: 'Protection', value: active ? '🟢 Active' : '🔴 Inactive', inline: true },
       { name: 'Seuil', value: seuil + ' arrivées/min', inline: true },
       { name: 'Réglage', value: 'Active avec ' + ctx.prefix + 'antiraid-activer.', inline: false },
-    ],
-    footer: 'n0mit GestionBot -Ext · antiraid',
+    ]),
+    footer: clipActionText('n0mit GestionBot -Ext · antiraid', 120),
   };
 });
 add('antiraid-activer', AUTO, 'Active ou coupe l antiraid.', async (ctx) => {

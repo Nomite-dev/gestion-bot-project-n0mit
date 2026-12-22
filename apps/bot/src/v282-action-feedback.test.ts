@@ -164,8 +164,8 @@ describe('V2-82 - qualite reelle des commandes moderation et tickets', () => {
   });
 
   it('publie 0.3.18, documente la livraison et garde slash et migrations', () => {
-    expect(VERSION).toBe('0.3.18');
-    expect(CHANGELOG[0]?.version).toBe('0.3.18');
+    expect(VERSION).toBe(CHANGELOG[0]?.version);
+    expect(CHANGELOG.some((entry) => entry.version === '0.3.18')).toBe(true);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.17')).toBe(true);
     const note = read('docs/v2-82-commandes-qualite.md');
     expect(note).toContain('V2-82');

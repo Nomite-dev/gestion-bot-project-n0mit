@@ -43,6 +43,8 @@ export function describeDiscordFailure(error: unknown, _action = 'action'): stri
   if (code === '10007' || message.includes('unknown member')) return 'Membre introuvable sur ce serveur.';
   if (code === '10003' || message.includes('unknown channel')) return 'Salon introuvable ou deja supprime.';
   if (code === '10013' || message.includes('unknown user')) return 'Utilisateur introuvable.';
+  if (code === '10008' || message.includes('unknown message')) return 'Message introuvable.';
+  if (code === '50034' || message.includes('under 14 days') || message.includes('bulk delete')) return 'Messages trop anciens : Discord ne supprime en masse que les messages de moins de 14 jours.';
   if (code === '50035' || message.includes('invalid form body')) return 'Parametres invalides : verifie le nom, la duree ou le salon.';
   if (code === '429' || message.includes('rate limit')) return 'Discord limite temporairement les requetes : reessaie dans quelques secondes.';
   if (message.includes('timeout') || message.includes('timed out')) return 'Discord n a pas repondu a temps : reessaie.';
