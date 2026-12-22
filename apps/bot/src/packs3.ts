@@ -4,6 +4,7 @@ import type { Command, Ctx, EmbedSpec } from './commands';
 import { buildSetupGuide, normalizeLocale, translate, uxTitle } from '@nomite/core';
 import { formatConnectors } from './connector-display';
 import { maskLicenceKey } from './licence-admin';
+import { attemptDiscordAction, failureEmbed, successEmbed } from './action-feedback';
 
 const U = 'Outils';
 const S = 'Serveur';
@@ -343,34 +344,44 @@ add('sanctions-recentes', MO, 'Dernieres sanctions du serveur.', async (ctx) => 
   };
 }, { alias: ['dernieres-sanctions'] });
 add('renvoyer', MO, 'Expulse un membre.', async (ctx) => {
-  const m = await targetMember(ctx); if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre.' };
-  await m.kick(ctx.args.slice(1).join(' ') || 'Expulsion').catch(() => {});
-  await sanction(ctx, 'expulsion', ctx.args.slice(1).join(' '));
-  return { title: 'Expulse', description: m.user.tag + ' a ete expulse.' };
+  const m = await targetMember(ctx); if (!m) return failureEmbed('Expulsion impossible', { code: 10007 }, { action: 'Expulser' });
+  const reason = ctx.args.slice(1).join(' ') || 'Expulsion';
+  const res = await attemptDiscordAction(() => m.kick(reason));
+  if (!res.ok) return failureEmbed('Expulsion impossible', res.error, { action: 'Expulser', target: m.user?.tag });
+  await sanction(ctx, 'expulsion', reason);
+  return successEmbed('Membre expulse', m.user.tag + ' a ete expulse.', [{ name: 'Raison', value: reason, inline: false }]);
 }, { permission: perm.KickMembers });
 add('bannir', MO, 'Bannit un membre.', async (ctx) => {
-  const m = await targetMember(ctx); if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre.' };
-  await m.ban({ reason: ctx.args.slice(1).join(' ') || 'Bannissement' }).catch(() => {});
-  await sanction(ctx, 'bannissement', ctx.args.slice(1).join(' '));
-  return { title: 'Banni', description: m.user.tag + ' a ete banni.' };
+  const m = await targetMember(ctx); if (!m) return failureEmbed('Bannissement impossible', { code: 10007 }, { action: 'Bannir' });
+  const reason = ctx.args.slice(1).join(' ') || 'Bannissement';
+  const res = await attemptDiscordAction(() => m.ban({ reason }));
+  if (!res.ok) return failureEmbed('Bannissement impossible', res.error, { action: 'Bannir', target: m.user?.tag });
+  await sanction(ctx, 'bannissement', reason);
+  return successEmbed('Membre banni', m.user.tag + ' a ete banni.', [{ name: 'Raison', value: reason, inline: false }]);
 }, { permission: perm.BanMembers });
 add('debannir', MO, 'Retire un bannissement par identifiant.', async (ctx) => {
   const g = guild(ctx); const id = (ctx.args[0] || '').replace(/[<@!>]/g, '');
-  if (!g || !id) return { title: 'Identifiant manquant', description: 'Colle l identifiant du membre.' };
-  await g.bans.remove(id).catch(() => {});
-  return { title: 'Debanni', description: 'Identifiant ' + id + ' debanni.' };
+  if (!g) return { title: 'Serveur uniquement', description: 'Utilise cette commande dans un serveur.' };
+  if (!id) return { title: 'Identifiant manquant', description: 'Colle l identifiant du membre a debannir.' };
+  const reason = ctx.args.slice(1).join(' ') || 'Debannissement';
+  const res = await attemptDiscordAction(() => g.bans.remove(id, reason));
+  if (!res.ok) return failureEmbed('Debannissement impossible', res.error, { action: 'Debannir', target: id });
+  return successEmbed('Membre debanni', 'Identifiant ' + id + ' debanni.', [{ name: 'Raison', value: reason, inline: false }]);
 }, { permission: perm.BanMembers });
 add('exclusion-temp', MO, 'Exclut temporairement un membre.', async (ctx) => {
   const m = await targetMember(ctx); const min = Math.min(40320, Math.max(1, num(ctx, 1) || 60));
-  if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre.' };
-  await m.timeout(min * 60000, ctx.args.slice(2).join(' ') || 'Exclusion temporaire').catch(() => {});
-  await sanction(ctx, 'exclusion ' + min + ' min', ctx.args.slice(2).join(' '));
-  return { title: 'Exclusion temporaire', description: m.user.tag + ' exclu ' + min + ' minutes.' };
+  if (!m) return failureEmbed('Exclusion impossible', { code: 10007 }, { action: 'Exclure temporairement' });
+  const reason = ctx.args.slice(2).join(' ') || 'Exclusion temporaire';
+  const res = await attemptDiscordAction(() => m.timeout(min * 60000, reason));
+  if (!res.ok) return failureEmbed('Exclusion impossible', res.error, { action: 'Exclure temporairement', target: m.user?.tag });
+  await sanction(ctx, 'exclusion ' + min + ' min', reason);
+  return successEmbed('Exclusion temporaire', m.user.tag + ' exclu ' + min + ' minutes.', [{ name: 'Fin', value: '<t:' + Math.floor(Date.now() / 1000 + min * 60) + ':R>', inline: true }, { name: 'Raison', value: reason, inline: false }]);
 }, { permission: perm.ModerateMembers });
 add('fin-exclusion', MO, 'Retire une exclusion temporaire.', async (ctx) => {
-  const m = await targetMember(ctx); if (!m) return { title: 'Membre introuvable', description: 'Mentionne un membre.' };
-  await m.timeout(null).catch(() => {});
-  return { title: 'Exclusion retiree', description: m.user.tag + ' peut de nouveau parler.' };
+  const m = await targetMember(ctx); if (!m) return failureEmbed('Retrait impossible', { code: 10007 }, { action: 'Retirer l exclusion' });
+  const res = await attemptDiscordAction(() => m.timeout(null));
+  if (!res.ok) return failureEmbed('Retrait impossible', res.error, { action: 'Retirer l exclusion', target: m.user?.tag });
+  return successEmbed('Exclusion retiree', m.user.tag + ' peut de nouveau parler.');
 }, { permission: perm.ModerateMembers });
 add('nettoyer', MO, 'Supprime des messages.', async (ctx) => {
   const n = Math.min(100, Math.max(1, num(ctx) || 10)); const ch = ctx.channelId;
@@ -573,21 +584,29 @@ add('antiraid-seuil', AUTO, 'Fixe le seuil d arrivees par minute.', async (ctx) 
 /* ---------------- tickets, roles, vocal, accueil ---------------- */
 add('ticket-ajouter', TI, 'Ajoute un membre au ticket courant.', async (ctx) => {
   const m = await targetMember(ctx); const c = guild(ctx)?.channels.cache.get(ctx.channelId);
-  if (!m || !c) return { title: 'Membre ou salon introuvable', description: '-' };
-  await c.permissionOverwrites.edit(m.id, { ViewChannel: true, SendMessages: true }).catch(() => {});
-  return { title: 'Membre ajoute', description: m.user.tag + ' voit maintenant ce ticket.' };
+  if (!m) return failureEmbed('Ajout impossible', { code: 10007 }, { action: 'Ajouter au ticket' });
+  if (!c) return failureEmbed('Ajout impossible', { code: 10003 }, { action: 'Ajouter au ticket' });
+  const res = await attemptDiscordAction(() => c.permissionOverwrites.edit(m.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true }));
+  if (!res.ok) return failureEmbed('Ajout impossible', res.error, { action: 'Ajouter au ticket', target: m.user?.tag });
+  return successEmbed('Membre ajoute au ticket', m.user.tag + ' voit maintenant ce ticket.', [{ name: 'Salon', value: '<#' + c.id + '>', inline: true }]);
 }, { permission: perm.ManageChannels });
 add('ticket-retirer', TI, 'Retire un membre du ticket courant.', async (ctx) => {
   const m = await targetMember(ctx); const c = guild(ctx)?.channels.cache.get(ctx.channelId);
-  if (!m || !c) return { title: 'Membre ou salon introuvable', description: '-' };
-  await c.permissionOverwrites.delete(m.id).catch(() => {});
-  return { title: 'Membre retire', description: m.user.tag + ' n a plus acces.' };
+  if (!m) return failureEmbed('Retrait impossible', { code: 10007 }, { action: 'Retirer du ticket' });
+  if (!c) return failureEmbed('Retrait impossible', { code: 10003 }, { action: 'Retirer du ticket' });
+  const res = await attemptDiscordAction(() => c.permissionOverwrites.delete(m.id));
+  if (!res.ok) return failureEmbed('Retrait impossible', res.error, { action: 'Retirer du ticket', target: m.user?.tag });
+  return successEmbed('Membre retire du ticket', m.user.tag + ' n a plus acces.', [{ name: 'Salon', value: '<#' + c.id + '>', inline: true }]);
 }, { permission: perm.ManageChannels });
 add('ticket-renommer', TI, 'Renomme le ticket courant.', async (ctx) => {
-  const c = guild(ctx)?.channels.cache.get(ctx.channelId); const n = ctx.args.join('-').toLowerCase();
-  if (!c || !n) return { title: 'Nom manquant', description: 'Exemple : !ticket-renommer client-martin' };
-  await c.setName('ticket-' + n).catch(() => {});
-  return { title: 'Ticket renomme', description: 'ticket-' + n };
+  const c = guild(ctx)?.channels.cache.get(ctx.channelId);
+  const n = ctx.args.join('-').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  if (!c) return failureEmbed('Renommage impossible', { code: 10003 }, { action: 'Renommer le ticket' });
+  if (!n) return failureEmbed('Renommage impossible', { code: 50035 }, { action: 'Renommer le ticket' });
+  const nextName = ('ticket-' + n).slice(0, 100);
+  const res = await attemptDiscordAction(() => c.setName(nextName));
+  if (!res.ok) return failureEmbed('Renommage impossible', res.error, { action: 'Renommer le ticket', target: nextName });
+  return successEmbed('Ticket renomme', '<#' + c.id + '> s appelle maintenant **' + nextName + '**.', [{ name: 'Nom', value: nextName, inline: true }]);
 }, { permission: perm.ManageChannels });
 add('tickets-ouverts', TI, 'Liste les tickets ouverts.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: 'Liste les tickets depuis un serveur.' };
