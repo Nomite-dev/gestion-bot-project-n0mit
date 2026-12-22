@@ -49,8 +49,8 @@ function makeStore(overrides: Partial<ContextMenuActionStore> = {}): ContextMenu
 
 describe('V2-76 — menus contextuels et actions de moderation', () => {
   it('publie 0.3.12, documente les 8 menus et laisse les compteurs slash a 435 / 223 / 23', () => {
-    expect(VERSION).toBe('0.3.12');
-    expect(CHANGELOG[0]?.version).toBe('0.3.12');
+    expect(VERSION).toBe(CHANGELOG[0]?.version);
+    expect(CHANGELOG.some((entry) => entry.version === '0.3.12')).toBe(true);
     expect(read('apps/bot/src/changelog.ts')).toContain("version: '0.3.12'");
     const note = read('docs/v2-76-menus-contextuels.md');
     expect(note).toContain('V2-76');

@@ -21,6 +21,7 @@ import { planSlashSync } from './slash-sync';
 import { flattenSlashOptions, resolveGroupedSlashCommand } from './slash-groups';
 import { CONTEXT_MENU_JSON } from './context-menus';
 import { handleContextMenuInteraction } from './context-menu-runtime';
+import { handleAutocompleteInteraction } from './autocomplete';
 import { isBotDisabledForInvalidToken, isInvalidDiscordTokenError } from './boot-errors';
 import { InvalidTokenGuard } from './token-guard';
 import { planRoleToggle, roleMenuRoles } from './role-menu';
@@ -1134,6 +1135,10 @@ export class BotRunner {
         },
         onError: (step: string, error: unknown) => self.logger.warn('Interaction aide en echec', { step, error: String(error) }),
       };
+      if (typeof (i as any).isAutocomplete === 'function' && (i as any).isAutocomplete()) {
+        await handleAutocompleteInteraction(i, { botId: bot.id, knownModules: self.moduleManifests.map((m) => m.id) }).catch(() => {});
+        return;
+      }
       if (await routeHelpInteraction(helpRouter, i)) return;
       if (i.isButton() && (i.customId === EXTENSIONS_REFRESH_ID || i.customId.startsWith('ext:toggle:')) && i.guild) {
         const extensionOwnerId = await botOwner(bot.id);

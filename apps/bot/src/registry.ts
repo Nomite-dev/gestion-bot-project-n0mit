@@ -220,12 +220,16 @@ export class CommandRegistry {
     const payload = this.list.map((c) => {
       const base: Record<string, unknown> = { name: c.name, description: c.description.slice(0, 100) };
       if (c.options?.length) {
-        base.options = c.options.map((o) => ({
-          name: o.name.slice(0, 32),
-          description: o.description.slice(0, 100),
-          type: o.type === 'string' ? 3 : o.type === 'integer' ? 4 : o.type === 'user' ? 6 : o.type === 'role' ? 8 : 9,
-          required: Boolean(o.required),
-        }));
+        base.options = c.options.map((o) => {
+          const option: Record<string, unknown> = {
+            name: o.name.slice(0, 32),
+            description: o.description.slice(0, 100),
+            type: o.type === 'string' ? 3 : o.type === 'integer' ? 4 : o.type === 'user' ? 6 : o.type === 'role' ? 8 : 9,
+            required: Boolean(o.required),
+          };
+          if (o.autocomplete) option.autocomplete = true;
+          return option;
+        });
       }
       return base;
     });

@@ -19,6 +19,7 @@ import { createConnectorRuntime, resolveConnectorRuntimeConfig } from './connect
 import { bootFailureLog, selectBotsToResume, statusForStartFailure } from './boot-errors';
 import { CONTEXT_MENU_JSON } from './context-menus';
 import { handleContextMenuInteraction } from './context-menu-runtime';
+import { handleAutocompleteInteraction } from './autocomplete';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore();
@@ -150,6 +151,9 @@ async function main() {
   bot.on(Events.InteractionCreate, (i) => manager.handleInteraction(i));
   bot.on(Events.InteractionCreate, async (i) => {
     await handleContextMenuInteraction(i, { botId: 'discord', guildOwnerId: i.guild?.ownerId ?? null, botOwnerId: null }).catch(() => {});
+  });
+  bot.on(Events.InteractionCreate, async (i) => {
+    await handleAutocompleteInteraction(i, { botId: 'discord', knownModules: manager.list().map((m) => m.id) }).catch(() => {});
   });
   bot.on(Events.GuildCreate, async (guild) => {
     await prisma.guildSettings.upsert({ where: { guildId: guild.id }, update: {}, create: { guildId: guild.id } });

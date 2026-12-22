@@ -62,6 +62,7 @@ export interface CmdOption {
   description: string;
   type: 'string' | 'user' | 'member' | 'role' | 'integer';
   required?: boolean;
+  autocomplete?: boolean;
 }
 
 export interface Command {
@@ -901,7 +902,7 @@ export const COMMANDS: Command[] = [
     name: 'tag',
     category: CAT.util,
     description: 'Affiche un tag, ou le crée si tu donnes un contenu.',
-    options: [{ name: 'nom', description: 'Nom du tag', type: 'string', required: true }, { name: 'contenu', description: 'Contenu, pour créer le tag', type: 'string' }],
+    options: [{ name: 'nom', description: 'Nom du tag', type: 'string', required: true, autocomplete: true }, { name: 'contenu', description: 'Contenu, pour créer le tag', type: 'string' }],
     run: async (ctx, target) => {
       if (!ctx.guild) return { title: 'Serveur uniquement' };
       const name = (ctx.args[0] || target?.value || '').toLowerCase().slice(0, 40);
