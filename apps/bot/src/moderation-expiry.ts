@@ -1,4 +1,5 @@
 import { readTempRoles, writeTempRoles, type TempRole } from './temproles';
+import type { ShardIsolationGuard } from './sharding';
 
 export interface TempRoleGuildLike {
   roles: { cache: { get(roleId: string): unknown } };
@@ -11,6 +12,7 @@ export interface SweepTempRolesDeps {
   guilds: { cache: { get(guildId: string): TempRoleGuildLike | undefined } };
   read?: (botId: string) => Promise<TempRole[]>;
   write?: (botId: string, items: TempRole[]) => Promise<void>;
+  guard?: ShardIsolationGuard;
 }
 
 export interface SweepTempRolesResult {
@@ -35,6 +37,7 @@ export async function sweepExpiredTempRoles(deps: SweepTempRolesDeps): Promise<S
   const keep: TempRole[] = [];
   let changed = false;
   for (const item of items) {
+    if (deps.guard && !deps.guard.shouldHandleGuild(item.guildId)) { keep.push(item); continue; }
     if (item.expiresAt > now) { keep.push(item); continue; }
     changed = true;
     const guild = deps.guilds.cache.get(item.guildId);

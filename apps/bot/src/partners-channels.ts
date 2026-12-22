@@ -1,5 +1,6 @@
 import type { Guild } from 'discord.js';
 import { prisma } from '@nomite/database';
+import type { ShardIsolationGuard } from './sharding';
 import {
   neutralizeMassMentions,
   type PartnerEvent,
@@ -298,6 +299,7 @@ function partnerLinkKey(event: PartnerEvent): string {
 export interface ProcessPartnerEventOptions {
   transport: PartnerEventTransport;
   store?: PartnerChannelSettingsStore;
+  guard?: ShardIsolationGuard;
 }
 
 /** Publie/retire les annonces et notifie le staff selon les salons persistés du serveur. */
@@ -307,6 +309,9 @@ export async function processPartnerEvent(
 ): Promise<PartnerEventProcessResult> {
   const guildId = String(event.guild_id ?? '').trim();
   if (!guildId) return { handled: false, action: 'ignored', reason: 'guild_missing' };
+  if (options.guard && !options.guard.shouldHandleGuild(guildId)) {
+    return { handled: false, action: 'ignored', reason: 'foreign-shard' };
+  }
   const store = options.store ?? createPrismaPartnerChannelSettingsStore();
   let settings: PartnerChannelSettings;
   try {

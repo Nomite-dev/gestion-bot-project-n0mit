@@ -10,6 +10,7 @@ import {
   type GuildMember,
 } from 'discord.js';
 import { z } from 'zod';
+import { buildShardPartitionKey, buildShardPlan, shardOwnershipForGuild } from '../../../apps/bot/src/sharding';
 import { ACTION_LABELS, RaidState, SlidingCounter, assess, effectiveAction, isExempt } from './detector';
 import { antiRaidAlertTitle, planAntiRaidAction } from './guard';
 import { classifySensitiveAudit, selectDangerousRoles, sensitiveActionLabel, type SensitiveAuditAction, type SensitiveAuditChange } from './sensitive';
@@ -67,8 +68,10 @@ setInterval(() => {
   }
 }, 120_000).unref();
 
-/** Clé isolée par bot ET par serveur : aucun compteur partagé entre deux guildes. */
-const key = (ctx: ModuleContext, guildId: string) => `${ctx.botId}:${guildId}`;
+/** Cle partitionnee shard + guild + bot : aucun compteur partage entre deux guildes ou shards. */
+const key = (ctx: ModuleContext, guildId: string) =>
+  buildShardPartitionKey(guildId, buildShardPlan(), 'antiraid', ctx.botId) ?? `${ctx.botId}:${guildId}`;
+const ownedGuild = (guildId: string) => shardOwnershipForGuild(guildId, buildShardPlan()).owned;
 
 async function alert(ctx: ModuleContext, guild: Guild, title: string, description: string, simulated = false) {
   const cfg = await prisma.guildConfig
@@ -135,6 +138,7 @@ async function applyAction(ctx: ModuleContext, member: GuildMember, s: Settings,
 const onJoin: EventDefinition<'guildMemberAdd'> = {
   event: 'guildMemberAdd',
   async execute(ctx, member) {
+    if (!ownedGuild(member.guild.id)) return;
     const s = await ctx.getSettings<Settings>(member.guild.id);
     // Aucune règle active : aucune sanction, aucun comptage.
     if (!s.enabled || member.user.bot) return;
@@ -177,6 +181,7 @@ type DestructionKind = 'channels' | 'roles' | 'webhooks';
 
 /** Anti-saccage : suppressions en série de salons, rôles ou webhooks par la même personne. */
 async function handleDestructor(ctx: ModuleContext, guild: Guild, who: string, kind: DestructionKind, what: string) {
+  if (!ownedGuild(guild.id)) return;
   const s = await ctx.getSettings<Settings>(guild.id);
   if (!s.nukeEnabled) return;
   const ruleActive = kind === 'channels' ? s.ruleChannels : kind === 'roles' ? s.ruleRoles : s.ruleWebhooks;
@@ -253,6 +258,7 @@ const pollers = new Map<string, ReturnType<typeof setInterval>>();
 
 async function pollWebhookAudit(ctx: ModuleContext) {
   for (const guild of ctx.client.guilds.cache.values()) {
+    if (!ownedGuild(guild.id)) continue;
     const k = key(ctx, guild.id);
     const since = webhookSeen.get(k);
     if (since === undefined) {
@@ -335,6 +341,7 @@ async function handleSensitive(ctx: ModuleContext, guild: Guild, entry: { execut
 
 async function pollSensitiveAudit(ctx: ModuleContext) {
   for (const guild of ctx.client.guilds.cache.values()) {
+    if (!ownedGuild(guild.id)) continue;
     const k = key(ctx, guild.id);
     const since = sensitiveSeen.get(k);
     if (since === undefined) {

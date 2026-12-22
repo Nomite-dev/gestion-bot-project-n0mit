@@ -26,6 +26,7 @@ import { planRoleToggle, roleMenuRoles } from './role-menu';
 import { maskLicenceKey } from './licence-admin';
 import { purgeGuildData, runRetentionSweep, type GdprStore } from './gdpr';
 import { RETENTION_INTERVAL_MS } from './data-retention';
+import { buildShardPlan, isShardCoordinator, ShardedStateMap, ShardIsolationGuard, type ShardPlan } from './sharding';
 import { buildOwnerReminder } from './owner-reminder';
 import { buildServerHealthSummary } from './server-summary';
 import { embedCharterColor, embedCharterTitle } from './embed-charter';
@@ -333,7 +334,6 @@ async function moduleOn(botId: string, guildId: string, name: string): Promise<b
     return true;
   }
 }
-const spamCache = new Map<string, number[]>();
 
 async function prefixFor(botId: string, guildId: string, fallback: string) {
   const key = botId + ':' + guildId;
@@ -356,8 +356,15 @@ export class BotRunner {
   private partnersRuntime: PartnersPanelRuntime | null = null;
   private readonly moduleAlertThrottle = new AlertThrottle(5 * 60_000);
   private readonly invalidTokenGuard = new InvalidTokenGuard();
+  private readonly shardPlan: ShardPlan;
+  private readonly shardGuard: ShardIsolationGuard;
+  private readonly spamCache: ShardedStateMap<number[]>;
 
-  constructor(private logger: Logger) {}
+  constructor(private logger: Logger, options: { shardGuard?: ShardIsolationGuard; shardPlan?: ShardPlan } = {}) {
+    this.shardPlan = options.shardPlan ?? buildShardPlan();
+    this.shardGuard = options.shardGuard ?? new ShardIsolationGuard(this.shardPlan);
+    this.spamCache = new ShardedStateMap<number[]>(this.shardPlan, 'automod-spam', 5000);
+  }
 
   /** Branche le runtime partenariats pour le panneau interactif ?partenariat. */
   setPartnersRuntime(runtime: PartnersPanelRuntime | null) {
@@ -369,10 +376,15 @@ export class BotRunner {
     try {
       const guildId = String(event.guild_id ?? '').trim();
       if (!guildId) return;
+      const ownership = this.shardGuard.ownership(guildId);
+      if (!ownership.owned) {
+        this.logger.info('Evenement Partenariats ignore (shard etranger)', { guildId, shardId: ownership.shardId, reason: ownership.reason });
+        return;
+      }
       for (const bot of this.running.values()) {
         const guild = bot.client.guilds.cache.get(guildId);
         if (!guild) continue;
-        await processPartnerEvent(event, { transport: createDiscordPartnerTransport(guild) });
+        await processPartnerEvent(event, { transport: createDiscordPartnerTransport(guild), guard: this.shardGuard });
         return;
       }
     } catch (err) {
@@ -759,7 +771,7 @@ export class BotRunner {
 
     const sweepTempRoles = async () => {
       try {
-        const result = await sweepExpiredTempRoles({ botId: bot.id, guilds: client.guilds as any });
+        const result = await sweepExpiredTempRoles({ botId: bot.id, guilds: client.guilds as any, guard: self.shardGuard });
         if (result.removed || result.deferred || result.failed) {
           self.logger.info('Rôles temporaires échus traités', { id: bot.id, ...result });
         }
@@ -773,7 +785,7 @@ export class BotRunner {
       void this.endGiveaways().catch(() => {});
     }
 
-    if (!retentionTimer) {
+    if (!retentionTimer && isShardCoordinator(self.shardPlan)) {
       const store = prisma as unknown as GdprStore;
       retentionTimer = setInterval(() => { void runRetentionSweep(store).catch(() => {}); }, RETENTION_INTERVAL_MS);
       void runRetentionSweep(store).catch(() => {});
@@ -786,6 +798,7 @@ export class BotRunner {
     });
 
     client.on(Events.GuildCreate, async (guild: Guild) => {
+      if (!self.shardGuard.shouldHandleGuild(guild.id)) return;
       try {
         await onJoin(bot.id, bot.name, guild, publicUrl);
       } catch { /* base indisponible : le balayage reprendra */ }
@@ -800,6 +813,7 @@ export class BotRunner {
     setInterval(() => {
       void (async () => {
         for (const guild of client.guilds.cache.values()) {
+          if (!self.shardGuard.shouldHandleGuild(guild.id)) continue;
           await sweep(bot.id, bot.name, guild, publicUrl).catch(() => {});
         }
       })();
@@ -807,7 +821,7 @@ export class BotRunner {
 
     client.on(Events.GuildMemberAdd, async (member) => {
       // Detection de raid : geree par le module « antiraid » (modules/antiraid).
-
+      if (!self.shardGuard.shouldHandleGuild(member.guild.id)) return;
       try {
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: member.guild.id } } });
         if (!cfg) return;
@@ -927,6 +941,7 @@ export class BotRunner {
     });
 
     client.on(Events.MessageCreate, async (msg: Message) => {
+      if (msg.guild && !self.shardGuard.shouldHandleGuild(msg.guild.id)) return;
       if (msg.guild && !msg.author.bot && !msg.member?.permissions.has(PermissionFlagsBits.ManageMessages)) {
         const key = msg.guild.id + ':' + bot.id;
         let cfgA = automodCache.get(key);
@@ -944,11 +959,10 @@ export class BotRunner {
           const badWord = rules.words.length > 0 && rules.words.some((w) => w && content.includes(w.toLowerCase()));
           const mentions = msg.mentions.users.size + msg.mentions.roles.size;
           const tooMany = rules.mentions > 0 && mentions > rules.mentions;
-          const spamKey = msg.guild.id + ':' + msg.author.id;
           const now = Date.now();
-          const hits = (spamCache.get(spamKey) ?? []).filter((t) => now - t < 5000);
+          const hits = (self.spamCache.get(msg.guild.id, msg.author.id) ?? []).filter((t) => now - t < 5000);
           hits.push(now);
-          spamCache.set(spamKey, hits);
+          self.spamCache.set(msg.guild.id, hits.slice(-64), msg.author.id);
           const spam = hits.length >= 6;
           const reason = invite ? 'Les invitations Discord ne sont pas autorisees ici.'
             : link ? 'Les liens ne sont pas autorises ici.'
@@ -2185,6 +2199,8 @@ export class BotRunner {
     const due = await prisma.giveaway.findMany({ where: { ended: false, endsAt: { lte: new Date() } }, take: 20 }).catch(() => []);
     for (const g of due) {
       try {
+        const guildId = String((g as { guildId?: string }).guildId ?? '');
+        if (!guildId || !this.shardGuard.shouldHandleGuild(guildId)) continue;
         const bot = this.running.get(g.botId);
         if (!bot) continue;
         const channel = await bot.client.channels.fetch(g.channelId).catch(() => null);

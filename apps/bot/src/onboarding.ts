@@ -1,5 +1,6 @@
 import { EmbedBuilder, type Guild } from 'discord.js';
 import { prisma } from '@nomite/database';
+import { buildShardPartitionKey, buildShardPlan } from './sharding';
 
 /**
  * Onboarding d un serveur qui vient d ajouter le bot.
@@ -20,15 +21,25 @@ export function setupNoticeDecision(seen: number, alreadyNotified: boolean, curr
   return alreadyNotified ? 'deduped' : 'notify';
 }
 
+const MAX_PENDING = 2000;
 const pending = new Set<string>();
-const key = (botId: string, guildId: string) => botId + ':' + guildId;
+const key = (botId: string, guildId: string) =>
+  buildShardPartitionKey(guildId, buildShardPlan(), 'onboarding', botId) ?? botId + ':' + guildId;
 
 export function isPending(botId: string, guildId: string): boolean {
   return pending.has(key(botId, guildId));
 }
 
 export function markPending(botId: string, guildId: string) {
-  pending.add(key(botId, guildId));
+  const entry = key(botId, guildId);
+  if (!pending.has(entry)) {
+    while (pending.size >= MAX_PENDING) {
+      const oldest = pending.values().next().value;
+      if (oldest === undefined) break;
+      pending.delete(oldest);
+    }
+  }
+  pending.add(entry);
 }
 
 export function clearPending(botId: string, guildId: string) {

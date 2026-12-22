@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.10';
+export const VERSION = '0.3.11';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.11',
+    date: '2026-12-22',
+    titre: 'Sharding : branchement du garde-fou et partition des états mémoire P0',
+    points: [
+      'ShardIsolationGuard et shardOwnershipForGuild branchés sur le relais d’événements Partenariats, les balayages de rôles temporaires, les minuteurs giveaways, la reprise des sondages et les événements ciblés du bot.',
+      'Balayage de rétention global limité au shard coordinateur (shard 0) en multi-shard, avec repli explicite et testable en mode single (shardCount = 1 par défaut).',
+      'États mémoire P0 bornés et partitionnés par shardId et guildId : anti-spam automod, compteurs et mode raid anti-raid, onboarding en attente ; contrôle de cohérence sans valeur ni secret exposé.',
+      'Tests Vitest dédiés sur logique pure et faux contexte d’exécution ; aucune nouvelle commande slash (435 / 223 / 23), aucune migration.',
+    ],
+  },
   {
     version: '0.3.10',
     date: '2026-12-22',

@@ -8,8 +8,8 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 describe('V2-74 — sharding : inventaire memoire et isolation par shard', () => {
   it('publie la version 0.3.10 avec une note dediee', () => {
-    expect(VERSION).toBe('0.3.10');
-    expect(CHANGELOG[0]?.version).toBe('0.3.10');
+    expect(CHANGELOG.some((note) => note.version === '0.3.10')).toBe(true);
+    expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(read('apps/bot/src/changelog.ts')).toContain("version: '0.3.10'");
     const note = read('docs/v2-74-sharding-isolation.md');
     expect(note).toContain('V2-74');

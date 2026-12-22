@@ -4,6 +4,7 @@ import { chooseWinners } from './helpers';
 import { giveawayRerollId, normalizeEntries } from './participation';
 import { giveawayTimerDelay, recoverGiveaways } from './recovery';
 import { listRecoverableGiveaways, setGiveawayWinners, updateGiveawayLastError, updateGiveawayStatus, type GiveawayRow } from './store';
+import { buildShardPlan, filterOwnedGuildItems, shardOwnershipForGuild, type ShardPlan } from '../../../apps/bot/src/sharding';
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -35,26 +36,26 @@ async function closeGiveaway(row: GiveawayRow, ctx: ModuleContext): Promise<void
   }
 }
 
-export function scheduleGiveawayCheck(ctx: ModuleContext, row: GiveawayRow): void {
-  const delay = giveawayTimerDelay(row, Date.now());
+export function scheduleGiveawayCheck(ctx: ModuleContext, row: GiveawayRow, plan: ShardPlan = buildShardPlan()): void {
   const previous = timers.get(row.id);
   if (previous) clearTimeout(previous);
-  if (delay === null) {
-    timers.delete(row.id);
-    return;
-  }
+  timers.delete(row.id);
+  if (!shardOwnershipForGuild(row.guildId, plan).owned) return;
+  const delay = giveawayTimerDelay(row, Date.now());
+  if (delay === null) return;
   if (delay > 2_147_000_000) return;
   timers.set(row.id, setTimeout(() => {
     timers.delete(row.id);
-    void recoverGuildGiveaways(ctx, row.botId).catch((err) => ctx.logger.warn('Reprise giveaway différée impossible', { error: errorText(err) }));
+    void recoverGuildGiveaways(ctx, row.botId, plan).catch((err) => ctx.logger.warn('Reprise giveaway différée impossible', { error: errorText(err) }));
   }, delay + 50));
 }
 
-export async function recoverGuildGiveaways(ctx: ModuleContext, botId: string) {
-  const rows = await listRecoverableGiveaways(botId).catch((err) => {
+export async function recoverGuildGiveaways(ctx: ModuleContext, botId: string, plan: ShardPlan = buildShardPlan()) {
+  const rawRows = await listRecoverableGiveaways(botId).catch((err) => {
     ctx.logger.warn('Lecture des tirages persistants impossible', { error: errorText(err) });
     return [] as GiveawayRow[];
   });
+  const rows = filterOwnedGuildItems(rawRows, plan, (row) => row.guildId);
   const report = await recoverGiveaways(rows, Date.now(), {
     activate: async (row) => {
       await updateGiveawayStatus(row.id, 'active');
@@ -71,6 +72,6 @@ export async function recoverGuildGiveaways(ctx: ModuleContext, botId: string) {
       ctx.logger.warn('Erreur Discord pendant la reprise du tirage', { id: row.id, phase, error: errorText(err) });
     },
   });
-  for (const row of rows) scheduleGiveawayCheck(ctx, { ...row, status: row.status === 'active' && Date.now() >= row.endsAt.getTime() ? 'ended' : row.status });
+  for (const row of rows) scheduleGiveawayCheck(ctx, { ...row, status: row.status === 'active' && Date.now() >= row.endsAt.getTime() ? 'ended' : row.status }, plan);
   return report;
 }
