@@ -73,7 +73,7 @@ describe('V2-78 — référentiel et garde-fous catalogue', () => {
     expect(plan.counts.global).toBe(100);
     expect(plan.counts.perGuild).toBe(100);
     expect(plan.counts.skipped).toBe(23);
-    expect(plan.counts.groupedSubcommands).toBe(212);
+    expect(plan.counts.groupedSubcommands).toBe(228);
   });
 
   it('fige la liste des 23 commandes slash ignorées', () => {
