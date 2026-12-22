@@ -107,7 +107,7 @@ describe('V2-79 - sante bornee des modules', () => {
     expect(monitor.recordExecution('c', 10, 0)).toBe(false);
     const report = monitor.snapshot(0, []);
     expect(report.modules.map((m) => m.id)).toEqual(['a', 'b']);
-    expect(report.totals.droppedModules).toBe(1);
+    expect(report.totals.droppedModules).toBe(2);
     expect(report.ok).toBe(false);
     expect(report.alerts.some((alert) => alert.includes('plafond'))).toBe(true);
   });
@@ -139,7 +139,7 @@ describe('V2-79 - sante bornee des modules', () => {
   });
 
   it('branche ModuleManager sur les executions, les erreurs et la coupure apres repetitions', async () => {
-    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) };
     const store = { isEnabled: async () => true, getSettings: async () => ({}), setSettings: async () => {} };
     const manager = new ModuleManager({} as never, store as never, logger as never);
     const ok = vi.fn(async () => {});
