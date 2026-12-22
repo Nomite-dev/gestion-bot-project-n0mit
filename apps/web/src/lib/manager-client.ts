@@ -30,6 +30,10 @@ export interface ManagerHealthResponse {
   serviceStatus?: string | null;
   /** Etat reel des modules (id, version, cut, error) pour le panneau. */
   modules?: unknown[];
+  /** Contrat de pilotage unifie V2-81 : sante modules, caches et configuration. */
+  moduleHealth?: unknown;
+  cacheHealth?: unknown;
+  pilotage?: unknown;
   errors?: unknown[];
   cutModules?: number;
   lastHeartbeatAt?: string | null;
@@ -69,6 +73,9 @@ export function parseManagerHealth(status: number, body: unknown): ManagerHealth
     starting: body.starting === true || text(body.status) === 'starting',
     serviceStatus: text(body.status),
     ...(modules ? { modules } : {}),
+    ...(body.moduleHealth !== undefined ? { moduleHealth: body.moduleHealth } : {}),
+    ...(body.cacheHealth !== undefined ? { cacheHealth: body.cacheHealth } : {}),
+    ...(body.pilotage !== undefined ? { pilotage: body.pilotage } : {}),
     ...(errors ? { errors } : {}),
     ...(typeof body.cutModules === 'number' ? { cutModules: body.cutModules } : {}),
     lastHeartbeatAt: typeof body.lastHeartbeatAt === 'string' || body.lastHeartbeatAt === null ? body.lastHeartbeatAt as string | null : payload.lastHeartbeatAt,

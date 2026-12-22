@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
-import { allLogChannels, applyConfigPreview, evaluateLicence, isLogLoopMessage, licenceAllows, normalizeLogRoutes, previewConfigChange, resolveLogChannel, type ConfigPreview, type LicenceSnapshot, type LogRouteCategory, type LogRoutes, type Logger, type ModuleManifest } from '@nomite/core';
+import { allLogChannels, applyConfigPreview, buildPilotageAuditReport, evaluateLicence, isLogLoopMessage, licenceAllows, normalizeLogRoutes, PilotageAuditTrail, previewConfigChange, resolveLogChannel, type ConfigPreview, type LicenceSnapshot, type LogRouteCategory, type LogRoutes, type Logger, type ModuleManifest } from '@nomite/core';
 import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
@@ -7,7 +7,7 @@ import { commandCardPayload } from './command-cards';
 import { discoverModules } from './discover';
 import { ModuleManager, type FaultReport } from './manager';
 import { mergeModuleHealthReports, type ModuleHealthReport } from './module-health';
-import { BoundedCache } from './cache-policy';
+import { BoundedCache, cacheHealthReport } from './cache-policy';
 import { AlertThrottle, deliverModuleAlert } from './module-alerts';
 import { buildIntentNoticeModel, intentJournalWarning, mergeNotifiedIntents, newlyMissingPrivilegedIntents, summarizePrivilegedIntents } from './intent-notices';
 import { SettingsStore } from './settings';
@@ -363,6 +363,7 @@ export class BotRunner {
   private readonly shardPlan: ShardPlan;
   private readonly shardGuard: ShardIsolationGuard;
   private readonly spamCache: ShardedStateMap<number[]>;
+  private readonly pilotageAudit = new PilotageAuditTrail({ maxEntries: 200 });
 
   constructor(private logger: Logger, options: { shardGuard?: ShardIsolationGuard; shardPlan?: ShardPlan } = {}) {
     this.shardPlan = options.shardPlan ?? buildShardPlan();
@@ -433,6 +434,41 @@ export class BotRunner {
     const reports: ModuleHealthReport[] = [];
     for (const b of this.running.values()) if (b.modules) reports.push(b.modules.healthReport(now));
     return mergeModuleHealthReports(reports);
+  }
+
+  /** Dernieres actions client privilegiees tracees en memoire, bornees et masquees. */
+  pilotageAuditSnapshot(limit: number = 20) {
+    return this.pilotageAudit.list(limit);
+  }
+
+  /** Resume sans identifiant des actions client tracees, expose dans le rapport de pilotage. */
+  pilotageAuditSummary() {
+    return this.pilotageAudit.summary();
+  }
+
+  private recordClientCommand(
+    botId: string,
+    actorId: string,
+    guildId: string | null,
+    cmd: { name: string; category?: string; owner?: boolean; permission?: unknown },
+    outcome: 'succeeded' | 'denied' | 'failed',
+    source: 'prefix' | 'slash',
+    detail?: string,
+  ) {
+    const privileged = Boolean(cmd.owner || cmd.permission || cmd.category === 'Administration' || cmd.category === 'Owner' || cmd.category === 'Moderation');
+    if (!privileged) return;
+    try {
+      const action = 'client.command.' + cmd.name;
+      this.pilotageAudit.record({ actorId, action, target: guildId, guildId, source: 'command', outcome, detail });
+      void prisma.auditLog.create({
+        data: {
+          actorId,
+          action,
+          target: guildId,
+          details: { botId, guildId, command: cmd.name, outcome, source } as never,
+        },
+      }).catch(() => {});
+    } catch { /* audit best effort, jamais bloquant */ }
   }
 
   isRunning(id: string) {
@@ -1043,6 +1079,7 @@ export class BotRunner {
         return;
       }
       if (cmd.permission && !msg.member?.permissions.has(cmd.permission) && msg.author.id !== authorOwner) {
+        self.recordClientCommand(bot.id, msg.author.id, msg.guild?.id ?? null, cmd, 'denied', 'prefix', 'permission manquante');
         await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Tu n as pas la permission pour ' + cmd.name + '.' })] }).catch(() => {});
         return;
       }
@@ -1115,12 +1152,14 @@ export class BotRunner {
           }
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
+        self.recordClientCommand(bot.id, msg.author.id, msg.guild?.id ?? null, cmd, 'succeeded', 'prefix', cmd.category);
         if (isStructuredPanelCommand(cmd.name)) {
           await msg.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
         } else {
           await msg.reply({ embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] });
         }
       } catch (err) {
+        self.recordClientCommand(bot.id, msg.author.id, msg.guild?.id ?? null, cmd, 'failed', 'prefix', cmd.category);
         self.logger.error('Commande en echec', { cmd: cmd.name, error: String(err) });
         await msg.reply('Erreur pendant l execution de ' + prefix + cmd.name + '.').catch(() => {});
       }
@@ -1968,6 +2007,7 @@ export class BotRunner {
         return;
       }
       if (cmd.permission && !i.memberPermissions?.has(cmd.permission) && i.user.id !== userOwner) {
+        self.recordClientCommand(bot.id, i.user.id, i.guild?.id ?? null, cmd, 'denied', 'slash', 'permission manquante');
         await i.reply({ content: 'Tu n as pas la permission pour ' + cmd.name + '.', ephemeral: true }).catch(() => {});
         return;
       }
@@ -2047,12 +2087,14 @@ export class BotRunner {
           }
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
+        self.recordClientCommand(bot.id, i.user.id, i.guild?.id ?? null, cmd, 'succeeded', 'slash', cmd.category);
         if (isStructuredPanelCommand(cmd.name)) {
           await i.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
         } else {
           await i.reply({ embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] });
         }
       } catch (err) {
+        self.recordClientCommand(bot.id, i.user.id, i.guild?.id ?? null, cmd, 'failed', 'slash', cmd.category);
         self.logger.error('Commande slash en echec', { cmd: cmd.name, error: String(err) });
         if (!i.replied) await i.reply({ content: 'Erreur pendant la commande.', ephemeral: true }).catch(() => {});
       }
@@ -2121,10 +2163,28 @@ export class BotRunner {
     return buildSetupWizard(state, step);
   }
 
+  private contextPilotage(bot: RunningBot) {
+    const modulesList = bot.modules ? bot.modules.list() : [];
+    const moduleHealthSnapshot = bot.modules ? bot.modules.healthReport() : this.moduleHealthReport();
+    const cacheSnapshot = cacheHealthReport();
+    const pilotage = buildPilotageAuditReport({
+      moduleHealth: moduleHealthSnapshot,
+      cacheHealth: cacheSnapshot,
+      modules: modulesList,
+      configuration: modulesList.map((m) => ({ id: m.id, version: m.version, enabled: !m.cut, cut: m.cut, configured: !m.cut })),
+      audit: this.pilotageAudit.summary(),
+      version: VERSION,
+      revision: process.env.RENDER_GIT_COMMIT ?? null,
+      generatedAt: new Date().toISOString(),
+    });
+    return { modulesList, moduleHealthSnapshot, cacheSnapshot, pilotage };
+  }
+
   private context(bot: RunningBot, guild: Guild | null, member: GuildMember | null, args: string[], prefix: string, channelId: string): Ctx {
     const guildCount = bot.client.guilds.cache.size;
     const uptimeSec = Math.round((Date.now() - bot.startedAt) / 1000);
     const pingMs = Math.round(bot.client.ws.ping);
+    const { modulesList, moduleHealthSnapshot, cacheSnapshot, pilotage } = this.contextPilotage(bot);
     const health = buildServerHealthSummary({
       ok: true,
       starting: false,
@@ -2133,7 +2193,10 @@ export class BotRunner {
       pingMs,
       uptimeSec,
       version: VERSION,
-      modules: bot.modules ? bot.modules.list() : [],
+      modules: modulesList,
+      moduleHealth: moduleHealthSnapshot,
+      cacheHealth: cacheSnapshot,
+      pilotage,
       intents: summarizePrivilegedIntents([{ id: bot.id, name: bot.name, ready: true, prefixEnabled: bot.prefixEnabled, membersEnabled: bot.membersEnabled }]),
     });
     return {

@@ -165,9 +165,10 @@ describe('V2-80 - caches memoire P1 bornes et metriques eviction', () => {
     expect(read('apps/bot/src/index.ts')).toContain('cacheHealth: cacheHealthReport()');
   });
 
-  it('publie 0.3.16, documente la livraison et garde 25 migrations', () => {
-    expect(VERSION).toBe('0.3.16');
-    expect(CHANGELOG[0]?.version).toBe('0.3.16');
+  it('publie 0.3.16 dans l historique, documente la livraison et garde 25 migrations', () => {
+    expect(VERSION).toBe(CHANGELOG[0]?.version);
+    expect(CHANGELOG.some((entry) => entry.version === '0.3.16')).toBe(true);
+    expect(read('apps/bot/src/changelog.ts')).toContain("version: '0.3.16'");
     const note = read('docs/v2-80-caches-p1.md');
     expect(note).toContain('V2-80');
     expect(note).toContain('435 / 223 / 23');
