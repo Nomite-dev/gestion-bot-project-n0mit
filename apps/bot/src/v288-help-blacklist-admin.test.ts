@@ -270,9 +270,10 @@ describe('V2-88 - Help synchronise et vue Admin Blacklist', () => {
     expect(state.whitelist).toContainEqual(expect.objectContaining({ id: wlJson.whitelist.id, status: 'REVOKED' }));
   });
 
-  it('publie 0.3.24, documente V2-88 et garde slash, migrations et tests help inchanges', () => {
-    expect(VERSION).toBe('0.3.24');
+  it('publie la version courante, documente V2-88 et garde slash, migrations et tests help inchanges', () => {
+    expect(VERSION).toBe('0.3.25');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
+    expect(CHANGELOG.some((entry) => entry.version === '0.3.24')).toBe(true);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.23')).toBe(true);
     const note = read('docs/v2-88-help-admin-blacklist.md');
     expect(note).toContain('V2-88');
