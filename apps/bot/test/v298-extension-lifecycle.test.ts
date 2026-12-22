@@ -55,7 +55,7 @@ describe('V2-98 cycle de vie des extensions', () => {
     const entries = await listExtensionLifecycle(rt, prisma, scope);
     expect(entries.find((e) => e.id === 'partenariats')?.protected).toBe(true);
     expect(entries.find((e) => e.id === 'faq-auto')?.protected).toBe(true);
-    expect(entries.find((e) => e.id === 'blacklist')?.protected).toBe(true);
+    expect(entries.find((e) => e.id === 'blacklist-n0mit-api')?.protected).toBe(true);
     expect(entries.find((e) => e.id === 'veille-statuts')?.installed).toBe(false);
   });
 
@@ -81,7 +81,7 @@ describe('V2-98 cycle de vie des extensions', () => {
   it('refuse la suppression et le statut indisponible sur une extension socle', async () => {
     const rt = runtime();
     const { prisma } = memoryPrisma();
-    const remove = await applyExtensionAdminAction(rt, prisma, scope, 'free', { action: 'remove', id: 'blacklist' });
+    const remove = await applyExtensionAdminAction(rt, prisma, scope, 'free', { action: 'remove', id: 'blacklist-n0mit-api' });
     expect(remove.ok).toBe(false);
     expect(remove.code).toBe('protected');
     const unavailable = await applyExtensionAdminAction(rt, prisma, scope, 'free', { action: 'unavailable', id: 'faq-auto', unavailable: true });

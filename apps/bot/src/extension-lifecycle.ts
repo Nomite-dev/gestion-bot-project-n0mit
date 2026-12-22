@@ -9,7 +9,7 @@ import type { ExtensionRuntime, ExtensionRuntimeEntry, ExtensionScope } from './
 export const EXTENSION_ADMIN_PATH = '/api/admin/extensions';
 export const EXTENSION_UNAVAILABLE_MAX = 128;
 export const EXTENSION_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
-export const PROTECTED_EXTENSION_IDS: ReadonlySet<string> = new Set(['partenariats', 'faq-auto', 'blacklist']);
+export const PROTECTED_EXTENSION_IDS: ReadonlySet<string> = new Set(['partenariats', 'faq-auto', 'blacklist', 'blacklist-n0mit-api']);
 
 export interface ExtensionAdminPrismaLike {
   guildExtensionState?: {
