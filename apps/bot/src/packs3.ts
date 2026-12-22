@@ -7,6 +7,7 @@ import { maskLicenceKey } from './licence-admin';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, storageFailureEmbed } from './command-quality';
 import { buildForbiddenWordsEmbed, buildOpenTicketsEmbed, buildRecentSanctionsEmbed, OPEN_TICKETS_LIMIT, RECENT_SANCTIONS_LIMIT } from './command-quality-lot2';
+import { boundEmbedSpec, buildLicenceInfoEmbed, buildShopAddedEmbed, buildWelcomeTestEmbed, parseRoleColor, parseShopItemInput, renderWelcomeMessage, SHOP_MAX_ITEMS } from './command-quality-lot3';
 
 const U = 'Outils';
 const S = 'Serveur';
@@ -433,11 +434,20 @@ add('supprimer-role', AD, 'Supprime un rôle.', async (ctx) => {
   return { title: 'Role supprime', description: name };
 }, { permission: perm.ManageRoles, options: [{ name: 'role', description: 'Nom du rôle à supprimer', type: 'string', required: true, autocomplete: true }] });
 add('couleur-role', AD, 'Change la couleur d\'un rôle.', async (ctx) => {
-  const name = ctx.args[0] || ''; const color = ctx.args[1] || '#2f62f0'; const g = guild(ctx);
+  const g = guild(ctx);
+  if (!g) return boundedNotice('Serveur uniquement', 'Change la couleur d un role depuis un serveur.');
+  const name = (ctx.args[0] || '').trim();
+  if (!name) return boundedNotice('Role manquant', 'Donne le nom exact du role en premier.');
+  const parsed = parseRoleColor(ctx.args[1] || '#2f62f0');
+  if (!parsed.ok) return boundedNotice('Couleur invalide', parsed.description);
   const r = [...g.roles.cache.values()].find((x: any) => x.name.toLowerCase() === name.toLowerCase());
-  if (!r) return { title: 'Role introuvable', description: 'Nom exact du role en premier.' };
-  await r.setColor(color as any).catch(() => {});
-  return { title: 'Couleur changee', description: r.name + ' en ' + color };
+  if (!r) return boundedNotice('Role introuvable', 'Donne le nom exact du role en premier.');
+  const changed = await attemptDiscordAction(() => r.setColor(parsed.color as any));
+  if (!changed.ok) return failureEmbed('Couleur impossible', changed.error, { action: 'Changer la couleur du role', target: r.name });
+  return successEmbed('Couleur changee', r.name + ' en ' + parsed.color + '.', [
+    { name: 'Role', value: r.name, inline: true },
+    { name: 'Couleur', value: parsed.color, inline: true },
+  ]);
 }, { permission: perm.ManageRoles, options: [{ name: 'role', description: 'Nom du rôle à colorer', type: 'string', required: true, autocomplete: true }, { name: 'couleur', description: 'Couleur hexadécimale, par exemple #2f62f0', type: 'string', required: true }] });
 add('renommer-role', AD, 'Renomme un rôle.', async (ctx) => {
   const old = ctx.args[0] || ''; const name = ctx.args.slice(1).join(' '); const g = guild(ctx);
@@ -680,23 +690,21 @@ add('classement', AC, 'Classement XP du serveur.', async (ctx) => {
 });
 add('bienvenue-test', 'Accueil', 'Teste le message de bienvenue sur toi.', async (ctx) => {
   const g = guild(ctx); const m = member(ctx);
-  if (!g || !m) return { title: 'Serveur uniquement', description: '-' };
-  const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } }).catch(() => null);
-  const ch = cfg?.welcomeChannelId ? g.channels.cache.get(cfg.welcomeChannelId) : null;
-  if (!ch) return { title: 'Salon d accueil non configure', description: 'Regle-le depuis le panneau ou !config.' };
-  await ch.send('Bienvenue ' + m.user.username + ' sur ' + g.name + ' !').catch(() => {});
-  return { title: 'Message envoye', description: '#' + ch.name };
+  if (!g || !m) return boundedNotice('Serveur uniquement', 'Cette commande se lance dans un serveur.');
+  const loaded = await attemptDiscordAction(() => prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } }));
+  if (!loaded.ok) return storageFailureEmbed('Accueil indisponible', 'La configuration d accueil n a pas pu etre lue. Reessaie dans un instant.');
+  const cfg = loaded.value;
+  const channelId = cfg?.welcomeChannelId ? String(cfg.welcomeChannelId) : '';
+  const ch = channelId ? g.channels.cache.get(channelId) : null;
+  if (!ch || typeof ch.send !== 'function') return boundedNotice('Salon d accueil non configure', 'Choisis un salon d accueil dans le panneau ou avec !config.');
+  const memberLabel = m.id ? '<@' + m.id + '>' : String(m.user?.username ?? 'membre test');
+  const content = renderWelcomeMessage(cfg?.welcomeText, memberLabel, String(g.name ?? 'ce serveur'), Number(g.memberCount));
+  const sent = await attemptDiscordAction(() => (ch as any).send({ content }));
+  if (!sent.ok) return failureEmbed('Message de test impossible', sent.error, { action: 'Envoyer le message d accueil', target: '#' + String((ch as any).name ?? 'salon') });
+  return buildWelcomeTestEmbed(channelId, content);
 }, { permission: perm.ManageGuild });
 add('maintenance', 'Owner', 'Bascule le bot en maintenance (owner).', async () => ({ title: 'Maintenance', description: 'Mode maintenance a piloter depuis le panneau, pas depuis Discord.' }), { owner: true });
-add('licence-info', 'Owner', 'Affiche la licence et le plan du bot.', async (ctx) => ({
-  title: 'Licence du bot',
-  description: 'Licence et plan du bot, clé toujours masquée.',
-  fields: [
-    { name: 'Clé masquée', value: maskLicenceKey(ctx.licence), inline: false },
-    { name: 'Plan', value: String(ctx.plan || 'gratuit'), inline: true },
-  ],
-  footer: 'La clé complète reste dans l’onglet Licences du panneau.',
-}));
+add('licence-info', 'Owner', 'Affiche la licence et le plan du bot.', async (ctx) => buildLicenceInfoEmbed(ctx.licence, ctx.plan));
 
 export const EXTRA_PACKS: Command[] = OUT;
 
@@ -829,8 +837,10 @@ add('bases', U, 'Convertit un nombre dans plusieurs bases.', async (ctx) => {
 
 add('setup', 'Owner', 'Etat de la configuration du serveur et prochaines etapes.', async (ctx) => {
   const g = guild(ctx);
-  if (!g) return { title: 'Serveur uniquement', description: 'Cette commande se lance dans un serveur.' };
-  const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } }).catch(() => null);
+  if (!g) return boundedNotice('Serveur uniquement', 'Cette commande se lance dans un serveur.');
+  const loaded = await attemptDiscordAction(() => prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId: g.id } } }));
+  if (!loaded.ok) return storageFailureEmbed('Configuration indisponible', 'La configuration du serveur n a pas pu etre lue. Reessaie dans un instant.');
+  const cfg = loaded.value;
   const locale = normalizeLocale((cfg as any)?.locale);
   const guide = buildSetupGuide([
     { id: 'onboarded', label: translate(locale, 'setup.step.onboarded'), done: Boolean(cfg?.onboarded), hint: translate(locale, 'setup.hint.onboarded') },
@@ -838,7 +848,7 @@ add('setup', 'Owner', 'Etat de la configuration du serveur et prochaines etapes.
     { id: 'welcome', label: translate(locale, 'setup.step.welcome'), done: Boolean(cfg?.welcomeChannelId), hint: translate(locale, 'setup.hint.welcome', { cmd: '/config' }) },
     { id: 'logs', label: translate(locale, 'setup.step.logs'), done: Boolean(cfg?.logChannelId), hint: translate(locale, 'setup.hint.logs', { cmd: '/logs configurer' }) },
   ], locale);
-  return {
+  return boundEmbedSpec({
     title: uxTitle(guide.tone, guide.title),
     tone: guide.tone,
     description: guide.checklist,
@@ -848,7 +858,7 @@ add('setup', 'Owner', 'Etat de la configuration du serveur et prochaines etapes.
       { name: translate(locale, 'setup.field.panel'), value: translate(locale, 'setup.panel_hint'), inline: false },
     ],
     footer: guide.footer,
-  };
+  });
 }, { owner: true });
 /* ---------------- troisieme vague : actions rapides ---------------- */
 const QUICK: Array<[string, string, string, string]> = [
@@ -1241,5 +1251,24 @@ add('daily', 'Jeux', 'Récupère ta récompense quotidienne.', async (ctx) => { 
 add('payer', 'Jeux', 'Transfère des pièces à un membre.', async (ctx) => { const who=(ctx.args[0]||'').replace(/[^0-9]/g,''); const amount=Math.floor(Number(String(ctx.args[1]||'').replace(',','.'))); if(!who||!isFinite(amount)||amount<=0) return {title:'Transfert',description:'Mentionne un membre puis un montant : payer @nom 50.'}; if(who===(ctx.member as any).id) return {title:'Transfert',description:'Tu ne peux pas te payer toi-même.'}; const gid='eco:'+guild(ctx).id; const rd=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}}}).catch(()=>null); const bd=Number(((rd?.settings??{}) as any)?.balance)||0; if(bd<amount) return {title:'Transfert',description:'Solde insuffisant : tu as **'+bd+'** pièces.'}; const rr=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:who}}}).catch(()=>null); const br=Number(((rr?.settings??{}) as any)?.balance)||0; await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}},update:{settings:{balance:bd-amount} as any},create:{guildId:gid,moduleId:(ctx.member as any).id,settings:{balance:0} as any}}).catch(()=>{}); await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:who}},update:{settings:{balance:br+amount} as any},create:{guildId:gid,moduleId:who,settings:{balance:amount} as any}}).catch(()=>{}); return {title:'Transfert',description:amount+' pièces envoyées à <@'+who+'>. Ton solde : **'+(bd-amount)+'**.'}; });
 add('riche', 'Jeux', 'Affiche les plus gros soldes du serveur.', async (ctx) => { const rows=await prisma.moduleSettings.findMany({where:{guildId:'eco:'+guild(ctx).id},take:200}).catch(()=>[]); const l=rows.map((r)=>({id:r.moduleId,b:Number(((r.settings??{}) as any)?.balance)||0})).filter((x)=>x.b>0).sort((a,b)=>b.b-a.b).slice(0,10); return {title:'Classement des soldes',description:l.length?l.map((x,i)=>(i+1)+'. <@'+x.id+'> — **'+x.b+'**').join('\n'):'Personne n a encore de pièces.'}; });
 add('boutique', 'Jeux', 'Affiche la boutique du serveur.', async (ctx) => { const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:'eco:'+guild(ctx).id,moduleId:'__shop__'}}}).catch(()=>null); const items=(((r?.settings??{}) as any)?.items??[]) as any[]; return {title:'Boutique',description:items.length?items.map((i)=>'**'+i.name+'** — '+i.price+' pièces'+(i.stock!==null&&i.stock!==undefined?' · stock '+i.stock:'')).join('\n'):'Boutique vide. Un administrateur peut ajouter un article avec boutique-ajouter.'}; });
-add('boutique-ajouter', 'Administration', 'Ajoute un article à la boutique.', async (ctx) => { const p=text(ctx).split('|').map((s)=>s.trim()); if(p.length<2||!p[0]) return {title:'Ajouter un article',description:'Nom puis prix, séparés par une barre : boutique-ajouter Carte cadeau | 500'}; const price=Math.floor(Number((p[1] ?? '').replace(',','.'))); if(!isFinite(price)||price<1) return {title:'Ajouter un article',description:'Le prix doit être un nombre de pièces supérieur à zéro.'}; const gid='eco:'+guild(ctx).id; const r=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:'__shop__'}}}).catch(()=>null); const items=((((r?.settings??{}) as any)?.items??[]) as any[]).slice(0,50); if(items.some((i)=>String(i.name).toLowerCase()===(p[0] ?? '').toLowerCase())) return {title:'Ajouter un article',description:'Cet article existe déjà.'}; items.push({name:p[0],price}); await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:'__shop__'}},update:{settings:{items} as any},create:{guildId:gid,moduleId:'__shop__',settings:{items} as any}}).catch(()=>{}); return {title:'Article ajouté',description:'**'+p[0]+'** à '+price+' pièces.'}; });
+add('boutique-ajouter', 'Administration', 'Ajoute un article à la boutique.', async (ctx) => {
+  const g = guild(ctx);
+  if (!g) return boundedNotice('Serveur uniquement', 'Ajoute un article depuis un serveur.');
+  const parsed = parseShopItemInput(text(ctx));
+  if (!parsed.ok) return boundedNotice('Ajouter un article', parsed.description);
+  const gid = 'eco:' + g.id;
+  const loaded = await attemptDiscordAction(() => prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId: gid, moduleId: '__shop__' } } }));
+  if (!loaded.ok) return storageFailureEmbed('Boutique indisponible', 'La boutique n a pas pu etre lue. Reessaie dans un instant.');
+  const items = ((((loaded.value?.settings ?? {}) as any)?.items ?? []) as any[]).slice(0, SHOP_MAX_ITEMS);
+  if (items.length >= SHOP_MAX_ITEMS) return boundedNotice('Boutique pleine', 'La boutique contient deja ' + SHOP_MAX_ITEMS + ' articles maximum.');
+  if (items.some((i) => String(i.name).toLowerCase() === parsed.name.toLowerCase())) return boundedNotice('Article deja present', 'Cet article existe deja dans la boutique.');
+  const next = [...items, { name: parsed.name, price: parsed.price }];
+  const saved = await attemptDiscordAction(() => prisma.moduleSettings.upsert({
+    where: { guildId_moduleId: { guildId: gid, moduleId: '__shop__' } },
+    update: { settings: { items: next } as any },
+    create: { guildId: gid, moduleId: '__shop__', settings: { items: next } as any },
+  }));
+  if (!saved.ok) return storageFailureEmbed('Ajout impossible', 'La boutique n a pas pu etre enregistree. Reessaie dans un instant.');
+  return buildShopAddedEmbed(parsed.name, parsed.price, next.length);
+});
 add('boutique-acheter', 'Jeux', 'Achète un article de la boutique.', async (ctx) => { const name=text(ctx).trim(); if(!name) return {title:'Achat',description:'boutique-acheter Carte cadeau'}; const gid='eco:'+guild(ctx).id; const rs=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:'__shop__'}}}).catch(()=>null); const items=((((rs?.settings??{}) as any)?.items??[]) as any[]); const it=items.find((i)=>String(i.name).toLowerCase()===name.toLowerCase()); if(!it) return {title:'Achat',description:'Article introuvable dans la boutique.'}; const rd=await prisma.moduleSettings.findUnique({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}}}).catch(()=>null); const b=Number(((rd?.settings??{}) as any)?.balance)||0; if(b<it.price) return {title:'Achat',description:'Il te manque '+(it.price-b)+' pièces.'}; await prisma.moduleSettings.upsert({where:{guildId_moduleId:{guildId:gid,moduleId:(ctx.member as any).id}},update:{settings:{balance:b-it.price} as any},create:{guildId:gid,moduleId:(ctx.member as any).id,settings:{balance:0} as any}}).catch(()=>{}); return {title:'Achat effectué',description:'**'+it.name+'** pour '+it.price+' pièces. Nouveau solde : **'+(b-it.price)+'**.'}; });

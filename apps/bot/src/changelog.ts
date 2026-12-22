@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.20';
+export const VERSION = '0.3.21';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,17 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.21',
+    date: '2026-12-22',
+    titre: 'Qualite reelle du troisieme lot de commandes historiques',
+    points: [
+      'Boutique-ajouter, couleur-role et bienvenue-test : validation des entrees, lecture et ecriture reelles, erreurs de stockage ou Discord explicites et fin des faux succes.',
+      'Giveaway et delchannel : durees et couleurs validees, publication puis enregistrement verifies, suppression programmee avec signalement reel en cas d echec.',
+      'Licence, licence-info, config, responsable et repli partenariats : embeds bornes, cles toujours masquees, sources de donnees verifiees et repli explicite sans message fantome.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.20',
     date: '2026-12-22',

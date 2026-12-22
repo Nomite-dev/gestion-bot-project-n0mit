@@ -5,6 +5,7 @@ import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { commandCardPayload } from './command-cards';
 import { boundedNotice, checkPrefixInput, saveGuildPrefix, storageFailureEmbed } from './command-quality';
+import { buildPartnersUnavailableEmbed } from './command-quality-lot3';
 import { attemptDiscordAction, failureEmbed, successEmbed } from './action-feedback';
 import { discoverModules } from './discover';
 import { ModuleManager, type FaultReport } from './manager';
@@ -1104,11 +1105,13 @@ export class BotRunner {
       if (cmd.name === 'setup' && msg.guild) {
         const payload = await self.setupPayload(bot, msg.guild, 'apercu').catch(() => null);
         if (payload) await msg.reply(payload).catch(() => {});
+        else await msg.reply({ embeds: [toEmbed(storageFailureEmbed('Configuration indisponible', 'Le guide de configuration n a pas pu etre ouvert. Reessaie dans un instant.'))] }).catch(() => {});
         return;
       }
       if (cmd.name === 'config') {
         const payload = await self.cfgPayload(bot, msg.guild).catch(() => null);
         if (payload) await msg.reply(payload).catch(() => {});
+        else await msg.reply({ embeds: [toEmbed(storageFailureEmbed('Configuration indisponible', 'Le panneau de configuration n a pas pu etre ouvert. Reessaie dans un instant.'))] }).catch(() => {});
         return;
       }
       if (cmd.name === 'modpanel') {
@@ -1132,6 +1135,7 @@ export class BotRunner {
       if (cmd.name === 'partenariat') {
         const payload = await self.partnersPayload(msg.guild, msg.member ?? null, args).catch(() => null);
         if (payload) await msg.reply(payload).catch(() => {});
+        else await msg.reply({ embeds: [toEmbed(buildPartnersUnavailableEmbed())] }).catch(() => {});
         return;
       }
       const t = await self.targetFromArgs(ctx, args);
@@ -2095,6 +2099,7 @@ export class BotRunner {
       if (cmd.name === 'config') {
         const payload = await self.cfgPayload(bot, i.guild).catch(() => null);
         if (payload) await i.reply(payload).catch(() => {});
+        else await i.reply({ embeds: [toEmbed(storageFailureEmbed('Configuration indisponible', 'Le panneau de configuration n a pas pu etre ouvert. Reessaie dans un instant.'))] }).catch(() => {});
         return;
       }
       if (cmd.name === 'modpanel') {
@@ -2118,6 +2123,7 @@ export class BotRunner {
         const argList = optionData.filter((o) => o.type === 3).map((o) => String(o.value));
         const payload = await self.partnersPayload(i.guild, (i.member as GuildMember | null) ?? null, argList).catch(() => null);
         if (payload) await i.reply(payload).catch(() => {});
+        else await i.reply({ embeds: [toEmbed(buildPartnersUnavailableEmbed())] }).catch(() => {});
         return;
       }
       const args = optionData.map((o) => (o.type === 6 ? '<@' + String(o.value) + '>' : String(o.value)));
