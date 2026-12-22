@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.25';
+export const VERSION = '0.3.26';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,18 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.3.26',
+    date: '2026-12-22',
+    titre: 'Gestion et depannage des salons et roles dans le panneau admin',
+    points: [
+      'Routes admin protegees session + CSRF pour lister les salons et les roles d un serveur connecte, modifier un salon (nom, sujet, slowmode) et creer ou modifier un role (nom, couleur, position, permissions explicites).',
+      'Garde-fous stricts : bornes refusees hors limite (nom 100, sujet 1024, slowmode 21600 secondes, position 250, couleur 0xFFFFFF), permissions Discord et hierarchie controlees, @everyone et roles integres refuses, liste blanche de permissions sans Administrator.',
+      'Dry-run sans ecriture ni audit, confirmation explicite obligatoire, repli propre sans faux succes, erreurs Discord mappees et journalisation audit_logs des modifications reelles.',
+      'Vue Salons et roles dediee dans le panneau admin embarque : selection du serveur, editeurs de salon et de role, creation de role, dry-run, confirmation et journal d audit recent.',
+      'Sans nouvelle commande slash (435 / 223 / 23) ni migration Prisma (25 inchangees).'
+    ],
+  },
   {
     version: '0.3.25',
     date: '2026-12-22',

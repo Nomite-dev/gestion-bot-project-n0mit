@@ -367,10 +367,10 @@ describe('V2-89 - bannissements multi-serveurs admin', () => {
   });
 
   it('conserve slash 435/223/23, 25 migrations et publie 0.3.25', async () => {
-    expect(VERSION).toBe('0.3.25');
+    expect(VERSION).toBe('0.3.26');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.24')).toBe(true);
-    expect(CHANGELOG[0]?.points.join(' ')).toContain('300');
+    expect(CHANGELOG.find((entry) => entry.version === '0.3.25')?.points.join(' ')).toContain('300');
     const note = read('docs/v2-89-bans-multi-serveurs.md');
     expect(note).toContain('V2-89');
     expect(note).toContain('435 / 223 / 23');

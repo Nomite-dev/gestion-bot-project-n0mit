@@ -40,6 +40,7 @@ import { embedCharterColor, embedCharterTitle } from './embed-charter';
 import { routePrefixMessage } from './prefix-router';
 import { BlacklistBotGuard, loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
 import { BanOperationError, executeGuildBan, executeGuildUnban, listGuildBansForPanel, type BanGuildRef, type GuildBanListing, type GuildBanMutation } from './multi-guild-bans';
+import { GuildAdminError, GUILD_CHANNEL_LIST_MAX, GUILD_ROLE_LIST_MAX, executeChannelUpdate, executeRoleCreate, executeRoleUpdate, listGuildChannelsForPanel, listGuildRolesForPanel, type GuildAdminGuildRef, type GuildAdminMutation, type GuildChannelListing, type GuildRoleListing } from './guild-admin';
 import {
   buildLicenceBlockPanel,
   buildLicenceNoticePanel,
@@ -767,6 +768,74 @@ export class BotRunner {
     const out = await executeGuildUnban(guild, userId, reason, options);
     if (options.dryRun !== true) void prisma.botEvent.create({ data: { botId, kind: 'admin', message: 'debannissement administrateur via panneau' } }).catch(() => {});
     return { ...out, botId, guildId, guildName: guild.name, userId };
+  }
+
+  /** V2-90 - serveurs gerables (salons et roles), un representant par serveur. */
+  guildAdminGuilds(): GuildAdminGuildRef[] {
+    const byGuild = new Map<string, GuildAdminGuildRef[]>();
+    for (const b of this.running.values()) {
+      if (!b.client.isReady()) continue;
+      for (const g of b.client.guilds.cache.values()) {
+        const me = g.members.me;
+        let canManageChannels = false;
+        let canManageRoles = false;
+        try {
+          canManageChannels = Boolean(me && (me.permissions.has(PermissionFlagsBits.ManageChannels) || me.permissions.has(PermissionFlagsBits.Administrator)));
+          canManageRoles = Boolean(me && (me.permissions.has(PermissionFlagsBits.ManageRoles) || me.permissions.has(PermissionFlagsBits.Administrator)));
+        } catch { canManageChannels = false; canManageRoles = false; }
+        const ref: GuildAdminGuildRef = { botId: b.id, botName: b.name, guildId: g.id, guildName: g.name, memberCount: g.memberCount, canManageChannels, canManageRoles };
+        const arr = byGuild.get(g.id) ?? [];
+        arr.push(ref);
+        byGuild.set(g.id, arr);
+      }
+    }
+    const out: GuildAdminGuildRef[] = [];
+    for (const arr of byGuild.values()) out.push(arr.find((x) => x.canManageChannels && x.canManageRoles) ?? arr.find((x) => x.canManageChannels || x.canManageRoles) ?? arr[0]!);
+    return out.sort((a, b) => a.guildName.localeCompare(b.guildName) || a.guildId.localeCompare(b.guildId));
+  }
+
+  private guildForAdmin(botId: string, guildId: string) {
+    const bot = this.running.get(botId);
+    if (!bot) throw new GuildAdminError('bot_offline', 'bot hors ligne', 409);
+    const guild = bot.client.guilds.cache.get(guildId);
+    if (!guild) throw new GuildAdminError('guild_not_found', 'serveur introuvable pour ce bot', 404);
+    return { bot, guild };
+  }
+
+  /** V2-90 - liste bornee des salons d un serveur, controlee par permission. */
+  async listGuildChannels(botId: string, guildId: string): Promise<GuildChannelListing> {
+    const { guild } = this.guildForAdmin(botId, guildId);
+    return listGuildChannelsForPanel(guild, GUILD_CHANNEL_LIST_MAX);
+  }
+
+  /** V2-90 - liste bornee des roles d un serveur, controlee par permission et hierarchie. */
+  async listGuildRoles(botId: string, guildId: string): Promise<GuildRoleListing> {
+    const { guild } = this.guildForAdmin(botId, guildId);
+    return listGuildRolesForPanel(guild, GUILD_ROLE_LIST_MAX);
+  }
+
+  /** V2-90 - modification bornee d un salon avec dry-run et journal bot. */
+  async updateGuildChannel(botId: string, guildId: string, channelId: string, input: Record<string, unknown>, options: { dryRun?: boolean } = {}): Promise<GuildAdminMutation> {
+    const { guild } = this.guildForAdmin(botId, guildId);
+    const out = await executeChannelUpdate(guild, channelId, input, { dryRun: options.dryRun, botId, guildId, guildName: guild.name });
+    if (options.dryRun !== true) void prisma.botEvent.create({ data: { botId, kind: 'admin', message: 'salon modifie administrateur via panneau' } }).catch(() => {});
+    return out;
+  }
+
+  /** V2-90 - creation bornee d un role avec dry-run et journal bot. */
+  async createGuildRole(botId: string, guildId: string, input: Record<string, unknown>, options: { dryRun?: boolean } = {}): Promise<GuildAdminMutation> {
+    const { guild } = this.guildForAdmin(botId, guildId);
+    const out = await executeRoleCreate(guild, input, { dryRun: options.dryRun, botId, guildId, guildName: guild.name });
+    if (options.dryRun !== true) void prisma.botEvent.create({ data: { botId, kind: 'admin', message: 'role cree administrateur via panneau' } }).catch(() => {});
+    return out;
+  }
+
+  /** V2-90 - modification bornee d un role avec dry-run et journal bot. */
+  async updateGuildRole(botId: string, guildId: string, roleId: string, input: Record<string, unknown>, options: { dryRun?: boolean } = {}): Promise<GuildAdminMutation> {
+    const { guild } = this.guildForAdmin(botId, guildId);
+    const out = await executeRoleUpdate(guild, roleId, input, { dryRun: options.dryRun, botId, guildId, guildName: guild.name });
+    if (options.dryRun !== true) void prisma.botEvent.create({ data: { botId, kind: 'admin', message: 'role modifie administrateur via panneau' } }).catch(() => {});
+    return out;
   }
 
   private buildClient(flags: { content: boolean; members: boolean }) {
