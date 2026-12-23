@@ -7,7 +7,7 @@ vi.mock('@nomite/database', () => ({
   sanctionEvents: { on: () => {} },
 }));
 
-import { buildServerHandoverReport, handleServerHandoverRequest, HANDOVER_CRITICAL_PERMISSIONS, type ServerDiscordFacts, type ServerHandoverPrismaLike, type ServerHandoverRuntime } from './server-handover';
+import { buildServerHandoverReport, handleServerHandoverRequest, HANDOVER_CRITICAL_PERMISSIONS, type ServerDiscordFacts, type ServerHandoverPrismaLike, type ServerHandoverRuntime } from '../src/server-handover';
 import {
   buildHandoverDiagnosticsExport,
   HANDOVER_EXPORT_ITEMS_MAX,
@@ -16,18 +16,18 @@ import {
   normalizeHandoverExportFormat,
   renderHandoverDiagnosticsJson,
   renderHandoverDiagnosticsMarkdown,
-} from './diagnostics-export';
+} from '../src/diagnostics-export';
 import {
   AUDIT_FILTER_ACTION_MAX,
   AUDIT_FILTER_LIMIT_MAX,
   AUDIT_FILTER_SEARCH_MAX,
   filterAuditEntries,
   normalizeAuditFilters,
-} from './audit-filter';
-import { documentedSlashDiagnostic } from './slash-report';
-import { CHANGELOG, VERSION } from './changelog';
-import { REGISTRY, SLASH_JSON } from './commands';
-import { planSlashSync } from './slash-sync';
+} from '../src/audit-filter';
+import { documentedSlashDiagnostic } from '../src/slash-report';
+import { CHANGELOG, VERSION } from '../src/changelog';
+import { REGISTRY, SLASH_JSON } from '../src/commands';
+import { planSlashSync } from '../src/slash-sync';
 
 const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
