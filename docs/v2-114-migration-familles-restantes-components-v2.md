@@ -1,1 +1,71 @@
-–‡—ö z{rêëz{éŞ­«^wø§µêçj_ëzš5×àzËb¢vè¶šèç-ŸI¢¶f¢Ÿ÷hrÏïÛ]xš(+jØ¨ö¦ŠY^²·¬µ©ízÇ(šš'z{l¿i
+# V2-114 â€” Migration des six familles restantes en Components V2
+
+## Objet
+
+Dernier lot de migration Discord : les six familles qui n'avaient pas encore de
+rendu Components V2 passent au socle V2-105/106, avec conservation systÃ©matique
+de l'embed historique comme repli.
+
+| Famille | Domaine de charte | Commandes couvertes |
+| --- | --- | --- |
+| Partenariats | `general` | `partenariat` (panneau interactif) |
+| Automatisations | `administration` | aucune commande Ã  vue : centre admin web et notices runtime |
+| Ã‰conomie et boutique | `jeux` | `solde`, `daily`, `payer`, `riche`, `boutique`, `boutique-ajouter`, `boutique-acheter`, `aide-economie` |
+| Tirages, sondages et suggestions | `jeux` | `giveaway` (`tirage`), `sondage` (`poll`) |
+| Niveaux et progression | `activite` | `niveau`, `topniveau` (`classement`, `level`, `rank`), `stats-messages`, `ma-fiche` |
+| Assistant IA | `outils` | aucune commande Ã  vue : rÃ©ponse en contenu simple sur mention |
+
+Les familles Â« automatisations Â», Â« suggestions Â» et Â« assistant IA Â» n'Ã©mettent
+aucune vue embed cÃ´tÃ© Discord : leur rendu est un panneau web ou une rÃ©ponse en
+contenu simple. Elles n'ont donc pas de vue Ã  convertir ; le module fournit tout
+de mÃªme leurs domaines de charte et leurs libellÃ©s pour rester homogÃ¨ne.
+
+## Principe
+
+Un seul module, `apps/bot/src/families-v2.ts`, porte le rendu texte des six
+familles. Les specs existantes (`EmbedSpec`) ne sont pas rÃ©Ã©crites : elles
+reÃ§oivent un `v2Text` calculÃ© Ã  partir de leur titre, description, champs et
+pied, via `withFamilyV2Text(name, spec)`.
+
+Deux points d'accroche seulement dans `bots.ts` :
+
+- chemin prÃ©fixe : `const spec = withFamilyV2Text(cmd.name, await cmd.run(ctx, t));`
+- chemin slash : `const spec = withFamilyV2Text(cmd.name, await cmd.run(ctx, target));`
+
+Les vues dÃ©jÃ  migrÃ©es (tickets, aide, structure, diagnostics, modÃ©ration,
+extensions, statut API, version) ne sont jamais Ã©crasÃ©es : un `spec.v2Text`
+existant est conservÃ© tel quel. Les commandes hors familles traversent la
+fonction sans modification (mÃªme rÃ©fÃ©rence d'objet).
+
+Le panneau `partenariat` ne passe pas par le chemin des specs : il est construit
+comme `PanelPayload`. Ses deux branches d'envoi (prÃ©fixe et slash) passent
+dÃ©sormais par `sendSpecWithV2Fallback` avec `buildPartnersPanelV2Text(payload)`,
+les rangÃ©es de boutons Ã©tant conservÃ©es via `v2Rows`.
+
+## Garanties
+
+- Payload strict : conteneur type 17 + texte type 10, `flags: IsComponentsV2`,
+  aucun `content` ni `embeds` ; le flag reste confinÃ© dans `components-v2-compat.ts`.
+- Repli garanti : tout refus du payload V2 (code 50035, client incompatible,
+  vue absente) rÃ©expÃ©die l'embed historique via `sendSpecWithV2Fallback`.
+- Douze emojis Lucide de la charte en pied de conteneur, via `appEmoji` (signature
+  Ã  deux arguments : domaine + repli Unicode).
+- Troncature Ã  4000 caractÃ¨res, champs bornÃ©s (10 champs, description 1200,
+  valeur 400, pied 200).
+- Masquage systÃ©matique : `redactSecrets`, licences `NT-*`, jetons Discord,
+  clÃ©s `sk-*`, affectations `clÃ©=valeur`, identifiants Discord hors mentions.
+- Aucun marqueur `V2-*` dans le texte rendu.
+- Aucun bouton ni modal existant n'est modifiÃ©.
+
+## Tests
+
+`apps/bot/src/v2114-families-components-v2.test.ts` vÃ©rifie le rendu des six
+familles, le masquage, la troncature, la conservation des vues dÃ©jÃ  migrÃ©es,
+le payload V2 strict, le repli 50035, l'absence de `IsComponentsV2` et de
+`ContainerBuilder` dans le module, et les invariants du dÃ©pÃ´t (25 migrations,
+version 0.4.0, 12 emojis, plan slash 435/223/23, registre complet).
+
+## Invariants conservÃ©s
+
+25 migrations, compteurs slash 435 / 223 / 23, version 0.4.0, 12 emojis
+d'application synchronisÃ©s de faÃ§on idempotente, aucun secret dans le dÃ©pÃ´t.
