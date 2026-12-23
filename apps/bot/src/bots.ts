@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, MessageFlags, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, MessageFlags, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type InteractionReplyOptions, type Message } from 'discord.js';
 import { BLACKLIST_EXTENSION_ID, allLogChannels, applyConfigPreview, buildPilotageAuditReport, evaluateLicence, isLogLoopMessage, licenceAllows, normalizeLogRoutes, PilotageAuditTrail, previewConfigChange, resolveLogChannel, type ConfigPreview, type LicenceSnapshot, type LogRouteCategory, type LogRoutes, type Logger, type ModuleManifest } from '@nomite/core';
 import { z } from 'zod';
 import { prisma } from '@nomite/database';
@@ -2483,7 +2483,7 @@ export class BotRunner {
           await i.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
         } else {
           const legacy = { embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] };
-          await sendSpecWithV2Fallback((payload) => i.reply(payload), spec, legacy, {
+          await sendSpecWithV2Fallback((payload) => i.reply(payload as unknown as InteractionReplyOptions), spec, legacy, {
             category: cmd.category,
             onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
           });
