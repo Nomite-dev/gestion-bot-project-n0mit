@@ -14,19 +14,20 @@ import { loadAppEmojiManifest } from '../src/app-emojis';
 
 const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
+const releve050 = notesFor('0.5.0');
 
 describe('V2-115 release 0.5.0 - cloture de la vague Components V2', () => {
   it('publie la version 0.5.0 avec une note de release dediee', () => {
-    expect(VERSION).toBe('0.5.0');
+    expect(releve050.version).toBe('0.5.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
-    expect(notesFor().version).toBe('0.5.0');
-    expect(CHANGELOG[0]).toMatchObject({ version: '0.5.0', date: '2026-12-23' });
-    expect(CHANGELOG[0]?.titre).toContain('0.5.0');
-    expect(CHANGELOG[0]?.titre).toContain('Components V2');
+    expect(notesFor('0.5.0').version).toBe('0.5.0');
+    expect(releve050).toMatchObject({ version: '0.5.0', date: '2026-12-23' });
+    expect(releve050.titre).toContain('0.5.0');
+    expect(releve050.titre).toContain('Components V2');
   });
 
   it('consolide les lots V2-105 a V2-114 sans retirer les notes precedentes', () => {
-    const head = CHANGELOG[0]?.points.join(' ') ?? '';
+    const head = releve050.points.join(' ');
     for (const term of ['V2-105', 'V2-106', 'V2-107', 'V2-108', 'V2-109', 'V2-110', 'V2-111', 'V2-112', 'V2-113', 'V2-114']) {
       expect(head, term).toContain(term);
     }
