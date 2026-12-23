@@ -1544,7 +1544,7 @@ export class BotRunner {
                 : (payload.flags ?? MessageFlags.Ephemeral),
             } as unknown as InteractionReplyOptions),
             buildBotApiStatusEmbed(status),
-            { content: botApiStatusText(status), flags: MessageFlags.Ephemeral },
+            { content: botApiStatusText(status), flags: MessageFlags.Ephemeral } as unknown as Parameters<typeof sendSpecWithV2Fallback>[2],
             {
               category: 'outils',
               onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: 'api', reason: info.reason }),

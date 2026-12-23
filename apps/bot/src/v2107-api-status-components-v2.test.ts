@@ -123,12 +123,13 @@ describe('V2-107 statut API / extensions en Components V2 avec repli embed', () 
       return true;
     });
     const onFallback = vi.fn();
-    const result = await sendSpecWithV2Fallback(refused, spec, { content: botApiStatusText(status()), flags: MessageFlags.Ephemeral }, { category: 'outils', onFallback });
+    const legacyEphemeral = { content: botApiStatusText(status()), flags: MessageFlags.Ephemeral } as unknown as MessageCreateOptions;
+    const result = await sendSpecWithV2Fallback(refused, spec, legacyEphemeral, { category: 'outils', onFallback });
     expect(result.mode).toBe('legacy');
     expect(result.reason).toBe('refuse');
     expect(sent[0]?.flags).toBe(MessageFlags.IsComponentsV2);
     expect('embeds' in sent[0]!).toBe(false);
-    expect(sent[1]).toEqual({ content: botApiStatusText(status()), flags: MessageFlags.Ephemeral });
+    expect(sent[1]).toBe(legacyEphemeral);
     expect(onFallback).toHaveBeenCalledWith(expect.objectContaining({ reason: 'refuse' }));
 
     const bots = readFileSync(join(ROOT, 'apps/bot/src/bots.ts'), 'utf8');
