@@ -6,6 +6,7 @@ import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed
 import { commandCardPayload } from './command-cards';
 import { payloadWithComponentsV2Ephemeral } from './components-v2-compat';
 import { sendSpecWithV2Fallback } from './components-v2-response';
+import { buildPartnersPanelV2Text, withFamilyV2Text } from './families-v2';
 import { sendExtensionsPanelWithV2Fallback } from './extensions-panel-v2';
 import { boundedNotice, checkPrefixInput, saveGuildPrefix, storageFailureEmbed } from './command-quality';
 import { buildPartnersUnavailableEmbed } from './command-quality-lot3';
@@ -1461,13 +1462,18 @@ export class BotRunner {
       }
       if (cmd.name === 'partenariat') {
         const payload = await self.partnersPayload(msg.guild, msg.member ?? null, args).catch(() => null);
-        if (payload) await msg.reply(payload).catch(() => {});
-        else await msg.reply({ embeds: [toEmbed(buildPartnersUnavailableEmbed())] }).catch(() => {});
+        if (payload) {
+          await sendSpecWithV2Fallback((reply) => msg.reply(reply), { title: 'Partenariats', domain: 'general', v2Text: buildPartnersPanelV2Text(payload) }, payload, {
+            category: 'Partenariats',
+            v2Rows: payload.components as unknown as ReadonlyArray<ActionRowBuilder<ButtonBuilder>>,
+            onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
+          }).catch(() => {});
+        } else await msg.reply({ embeds: [toEmbed(buildPartnersUnavailableEmbed())] }).catch(() => {});
         return;
       }
       const t = await self.targetFromArgs(ctx, args);
       try {
-        const spec = await cmd.run(ctx, t);
+        const spec = withFamilyV2Text(cmd.name, await cmd.run(ctx, t));
         if (cmd.name === 'prefixe') {
           const checked = checkPrefixInput(args[0] ?? '');
           if (checked.ok && msg.member?.permissions.has(cmd.permission ?? 0n)) {
@@ -2507,7 +2513,13 @@ export class BotRunner {
       if (cmd.name === 'partenariat') {
         const argList = optionData.filter((o) => o.type === 3).map((o) => String(o.value));
         const payload = await self.partnersPayload(i.guild, (i.member as GuildMember | null) ?? null, argList).catch(() => null);
-        if (payload) await i.reply(payload).catch(() => {});
+        if (payload) {
+          await sendSpecWithV2Fallback((reply) => i.reply(reply as unknown as InteractionReplyOptions), { title: 'Partenariats', domain: 'general', v2Text: buildPartnersPanelV2Text(payload) }, payload, {
+            category: 'Partenariats',
+            v2Rows: payload.components as unknown as ReadonlyArray<ActionRowBuilder<ButtonBuilder>>,
+            onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
+          }).catch(() => {});
+        }
         else await i.reply({ embeds: [toEmbed(buildPartnersUnavailableEmbed())] }).catch(() => {});
         return;
       }
@@ -2515,7 +2527,7 @@ export class BotRunner {
       const ctx = self.context(bot, i.guild, (i.member as GuildMember | null) ?? null, args, prefix, i.channelId);
       const target = await self.targetFromArgs(ctx, args);
       try {
-        const spec = await cmd.run(ctx, target);
+        const spec = withFamilyV2Text(cmd.name, await cmd.run(ctx, target));
         if (cmd.name === 'prefixe') {
           const checked = checkPrefixInput(target.value ?? '');
           if (checked.ok) {
