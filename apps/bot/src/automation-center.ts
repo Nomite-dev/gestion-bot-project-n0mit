@@ -13,6 +13,7 @@ import {
   type AutomationIdempotencyStore,
   type AutomationJournalReader,
 } from '@nomite/automations';
+import { createConditionalRulesRuntime, type ConditionalRulesRuntime } from './automation-rules-wiring';
 
 export interface AutomationCenterOptions {
   botId?: string;
@@ -44,12 +45,32 @@ export function createAutomationCenter(options: AutomationCenterOptions = {}) {
     definitions: options.definitions ?? (() => loadActiveAutomationDefinitions({ botId })),
   });
   if (!options.definitions) void runtime.refreshDefinitions();
-  return { journal, executor, engine, runtime, snapshot: (limit: number = 20) => runtime.panelSnapshot(limit) };
+  /** V2-130 : regles conditionnelles V2-124 branchees sur les memes definitions (dry-run sans action). */
+  const rules: ConditionalRulesRuntime = createConditionalRulesRuntime({
+    definitions: options.definitions ?? (() => loadActiveAutomationDefinitions({ botId })),
+  });
+  return { journal, executor, engine, runtime, rules, snapshot: (limit: number = 20) => runtime.panelSnapshot(limit) };
 }
 
 /** Branche les événements Discord clés sur le runtime d'automatisations (aucune exception propagée). */
-export function bindAutomationEvents(client: Client, runtime: AutomationRuntime): void {
+export function bindAutomationEvents(client: Client, runtime: AutomationRuntime, rules?: ConditionalRulesRuntime): void {
   client.on('messageCreate', (message) => {
+    if (rules) {
+      try {
+        rules.observeMessage({
+          content: message.content,
+          authorName: message.author?.username ?? null,
+          isBot: message.author?.bot ?? null,
+          authorCreatedAt: message.author?.createdTimestamp ?? null,
+          channelName: message.channel && 'name' in message.channel ? (message.channel.name ?? null) : null,
+          hasAttachment: (message.attachments?.size ?? 0) > 0,
+          memberRoles: message.member?.roles?.cache ? [...message.member.roles.cache.keys()] : null,
+          createdAt: message.createdTimestamp,
+        });
+      } catch {
+        /* un apercu en echec ne bloque jamais l'execution des automatisations */
+      }
+    }
     void runtime.handleMessageCreate({
       id: message.id,
       guildId: message.guildId,
