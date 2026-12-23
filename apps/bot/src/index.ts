@@ -133,6 +133,7 @@ async function main() {
         prefixe: managed.every((b) => b.prefixEnabled !== false),
         version: VERSION,
         revision,
+        slash: runner.slashDiagnostic(),
         startedAt: new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString(),
         uptimeSec: Math.round(process.uptime()),
         automations: automationCenter.snapshot(5),
