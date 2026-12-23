@@ -9,7 +9,10 @@ import { loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './black
 import type { ExtensionRuntime, ExtensionScope } from './extension-registry';
 import { listExtensionLifecycle, type ExtensionAdminPrismaLike } from './extension-lifecycle';
 import { emptyApiTestLog, loadApiTestLog, loadBlacklistVaultRecord, type ApiTestLog, type ApiTestRecord } from './api-key-admin';
-import { appEmojiPrefix } from './app-emoji-views';
+import type { EmbedSpec } from './commands';
+import { appEmoji, appEmojiPrefix } from './app-emoji-views';
+import { COMPONENTS_V2_MAX_TEXT_LENGTH, truncateComponentsV2Text } from './components-v2-compat';
+import { EMBED_CHARTER, EMBED_DOMAINS } from './embed-charter';
 
 export const BOT_API_TEXT_MAX = 1800;
 
@@ -99,4 +102,75 @@ export function botApiCheckResult(status: BotApiStatus, action: 'ai' | 'blacklis
   const text = botApiCheckText(status, action);
   if (action === 'ai') return { ok: Boolean(status.ai && status.ai.enabled && status.ai.configured), text };
   return { ok: Boolean(status.blacklist && status.blacklist.enabled), text };
+}
+
+/** V2-107 : masquage strict d'une valeur dynamique de la vue API. */
+export function maskApiValue(value: unknown, max = 80): string {
+  return mask(value, max).replace(
+    /[A-Za-z0-9_+=\/-]{20,}/g,
+    (token) => (/[0-9]/.test(token) && /[A-Za-z]/.test(token) ? '••••' : token),
+  );
+}
+
+/**
+ * V2-107 : rendu Components V2 de la vue statut API / extensions.
+ * Memes donnees que l'embed historique, masquage strict et troncature 4000 caracteres.
+ */
+export function buildBotApiStatusV2Text(
+  status: BotApiStatus,
+  maxLength: number = COMPONENTS_V2_MAX_TEXT_LENGTH,
+): string {
+  const aiEmoji = appEmoji('outils', '🧰');
+  const blacklistEmoji = appEmoji('moderation', '🛡️');
+  const adminEmoji = appEmoji('administration', '⚙️');
+  const activiteEmoji = appEmoji('activite', '📊');
+  const ownerEmoji = appEmoji('owner', '🔑');
+
+  const tests = status.lastTests;
+  const lines: string[] = ['### ' + appEmoji('general', '📘') + ' État des API', ''];
+
+  if (!status.ai) lines.push(aiEmoji + ' **IA (BYOK)** · indisponible (lecture impossible)');
+  else if (!status.ai.enabled) lines.push(aiEmoji + ' **IA (BYOK)** · désactivée (opt-in)');
+  else if (!status.ai.configured) lines.push(aiEmoji + ' **IA (BYOK)** · activée mais clé absente');
+  else {
+    lines.push(
+      aiEmoji + ' **IA (BYOK)** · active · ' + maskApiValue(status.ai.provider) + ' / ' +
+        maskApiValue(status.ai.model) + ' · clé ' + maskApiValue(status.ai.keyMasked),
+    );
+  }
+
+  if (!status.blacklist) lines.push(blacklistEmoji + ' **Blacklist** · indisponible (lecture impossible)');
+  else {
+    const vault = status.blacklist.apiConfigured ? ' · clé gérée ' + maskApiValue(status.blacklist.keyMasked) : '';
+    lines.push(
+      blacklistEmoji + ' **Blacklist** · ' + (status.blacklist.enabled ? 'active' : 'désactivée') + ' · ' +
+        status.blacklist.entries + ' entrée(s)' + vault,
+    );
+  }
+
+  lines.push(
+    adminEmoji + ' **Extensions** · ' + status.extensions.active + ' active(s) / ' +
+      status.extensions.installed + ' installée(s) · ' + status.extensions.unavailable + ' indisponible(s)',
+  );
+
+  lines.push('', '### ' + activiteEmoji + ' Derniers contrôles');
+  lines.push(aiEmoji + ' **Test IA** · ' + maskApiValue(lastTestLabel(tests?.ai), 140));
+  lines.push(blacklistEmoji + ' **Test Blacklist** · ' + maskApiValue(lastTestLabel(tests?.blacklist), 140));
+  lines.push('', ownerEmoji + ' **Aucun secret affiché** · contrôles locaux de configuration, sans appel externe.');
+  lines.push('', '**Domaines de la charte** · ' + EMBED_DOMAINS.map((domain) => appEmoji(domain, EMBED_CHARTER[domain].emoji)).join(' '));
+
+  return truncateComponentsV2Text(lines.join('\n'), maxLength);
+}
+
+/**
+ * V2-107 : spec de la vue statut API / extensions.
+ * L'embed historique (title + description bornee) reste le repli automatique.
+ */
+export function buildBotApiStatusEmbed(status: BotApiStatus): EmbedSpec {
+  return {
+    title: 'Etat des API',
+    domain: 'outils',
+    description: botApiStatusText(status),
+    v2Text: buildBotApiStatusV2Text(status),
+  };
 }
