@@ -17,6 +17,8 @@ import { syncApplicationEmojis } from './app-emojis';
 import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@nomite/automations';
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
 import { createStaffMacroRegistry } from './staff-macros-wiring';
+import { createReputationRegistry } from './reputation-wiring';
+import { buildRuntimeSelfCheck, selfCheckSnapshot } from './module-selfcheck-wiring';
 import { createDiscordAutomationGateway } from './automation-discord';
 import { createVictorHugoPartnersRuntime } from './partners-vh-runtime';
 import { createConnectorRuntime, resolveConnectorRuntimeConfig } from './connector-runtime';
@@ -39,6 +41,8 @@ const automationCenter = createAutomationCenter({
 });
 /** Registre des macros staff V2-125 (cablage V2-130) : amorce par serveur avec les macros d'exemple. */
 const staffMacroRegistry = createStaffMacroRegistry();
+/** Registre de réputation opt-in V2-127 (câblage V2-131) : opt-in désactivé par défaut. */
+const reputationRegistry = createReputationRegistry();
 /** Integration Partenariats : opt-in par VH_PARTNER_KEY, inactive sinon. */
 const partnersRuntime = createVictorHugoPartnersRuntime({
   apiKey: env.VH_PARTNER_KEY,
@@ -100,7 +104,7 @@ startServer({
     encryptionKey: env.BOT_ENCRYPTION_KEY,
     deployHookUrl: env.DEPLOY_HOOK_URL,
     bots: runner,
-    automations: () => Object.assign(automationCenter.snapshot(25), { staffMacros: staffMacroRegistry.list('global').length }),
+    automations: () => Object.assign(automationCenter.snapshot(25), { staffMacros: staffMacroRegistry.list('global').length, reputationMembers: reputationRegistry.count() }),
     partners: () => partnersRuntime.status(),
     connectors: () => connectorRuntime.snapshot(),
     blacklist: blacklistService,
@@ -133,7 +137,8 @@ startServer({
         revision,
         generatedAt: new Date().toISOString(),
       });
-      return {
+      const selfCheck = selfCheckSnapshot(buildRuntimeSelfCheck(modulesList, moduleHealthSnapshot));
+      return Object.assign({
         ...state,
         guilds: readyManaged.reduce((n, b) => n + b.guilds, 0) + (legacy ? legacy.client.guilds.cache.size : 0),
         pingMs: legacy
@@ -172,7 +177,7 @@ startServer({
             eventsProcessed: p.eventsProcessed,
           };
         })(),
-      };
+      }, { selfCheck });
     },
   });
   logger.info('Service HTTP pret', { port: env.HEALTH_PORT });
