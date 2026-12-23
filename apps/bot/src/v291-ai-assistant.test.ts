@@ -317,7 +317,7 @@ describe('V2-91 assistant IA opt-in BYOK', () => {
   });
 
   it('conserve slash 435/223/23, 25 migrations et publie 0.3.29', async () => {
-    expect(VERSION).toBe('0.5.0');
+    expect(VERSION).toBe('0.6.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG.find((entry) => entry.version === '0.3.26')?.points.join(' ')).toContain('21600');
     expect(CHANGELOG.find((entry) => entry.version === '0.3.27')?.points.join(' ')).toContain('BYOK');

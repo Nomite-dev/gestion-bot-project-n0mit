@@ -10,7 +10,7 @@ vi.mock('@nomite/database', () => ({
 import { CHANGELOG, VERSION, notesFor } from '../src/changelog';
 import { REGISTRY, SLASH_JSON } from '../src/commands';
 import { planSlashSync } from '../src/slash-sync';
-import { loadAppEmojiManifest } from '../src/app-emoji';
+import { loadAppEmojiManifest } from '../src/app-emojis';
 
 const ROOT = process.cwd();
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');

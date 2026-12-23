@@ -271,7 +271,7 @@ describe('V2-88 - Help synchronise et vue Admin Blacklist', () => {
   });
 
   it('publie la version courante, documente V2-88 et garde slash, migrations et tests help inchanges', () => {
-    expect(VERSION).toBe('0.5.0');
+    expect(VERSION).toBe('0.6.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.24')).toBe(true);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.23')).toBe(true);
