@@ -79,7 +79,7 @@ describe('V2-101 - documentation stricte des 23 commandes slash ignorees', () =>
     const diag = summarizeSlashPlan(plan);
     expect(diag.counts.ignored).toBe(23);
     expect(diag.ignored.names).toHaveLength(23);
-    expect(VERSION).toBe('0.4.0');
+    expect(VERSION).toBe('0.5.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     const migrations = readdirSync(join(ROOT, 'packages/database/prisma/migrations'), { withFileTypes: true }).filter((entry) => entry.isDirectory() && readFileSync(join(ROOT, 'packages/database/prisma/migrations', entry.name, 'migration.sql'), 'utf8').length > 0).length;
     expect(migrations).toBe(25);

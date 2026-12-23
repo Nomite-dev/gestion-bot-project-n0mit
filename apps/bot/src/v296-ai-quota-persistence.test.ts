@@ -200,9 +200,9 @@ describe('V2-96 persistance des quotas IA et seuils 80 / 100', () => {
   });
 
   it('conserve slash 435/223/23, 25 migrations et la note V2-96', () => {
-    expect(VERSION).toBe('0.4.0');
+    expect(VERSION).toBe('0.5.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
-    expect(CHANGELOG[0]?.points.join(' ')).toContain('V2-96');
+    expect(CHANGELOG.some((entry) => entry.points.join(' ').includes('V2-96'))).toBe(true);
     const note = read('docs/v2-96-quota-persistence.md');
     expect(note).toContain('V2-96');
     expect(note).toContain('435 / 223 / 23');

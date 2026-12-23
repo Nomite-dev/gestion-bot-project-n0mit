@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,23 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.5.0',
+    date: '2026-12-23',
+    titre: 'Release 0.5.0 : vague Components V2 (V2-105 a V2-114)',
+    points: [
+      'Socle Components V2 (V2-105) : discord.js >= 14.19.0 dans les 21 manifests, sonde version/flag/builders et conteneur type 17 + texte type 10 borne a 4000 caracteres.',
+      'Version et statut API (V2-106 / V2-107) : vues ?version et statut API en V2 avec repli embed automatique.',
+      'Panneau extensions et aide (V2-108 / V2-109) : conteneurs V2 conservant boutons, selecteurs et pagination existants.',
+      'Diagnostics et moderation (V2-110 / V2-111) : statistiques, diagnostic et vues de moderation en V2, masquage strict des secrets.',
+      'Tickets et extensions (V2-112) : panneau ticket, tickets ouverts, aide tickets et retours d extension en V2.',
+      'Accueil, roles/salons et journal (V2-113) : bienvenue, listes de salons et de roles, guide et test du journal en V2.',
+      'Six familles restantes (V2-114) : partenariats, automatisations, economie/boutique, tirages-sondages, niveaux et assistant IA en V2.',
+      'Repli garanti : toute vue V2 refusee (code 50035) ou client incompatible reexpedie l embed historique via sendSpecWithV2Fallback, sans perte de bouton ni de modal.',
+      'Douze emojis Lucide de la charte en pied de conteneur, synchronisation idempotente verifiee a chaque deploiement.',
+      'Release de cloture de la vague V2-105 a V2-114 : 25 migrations et slash 435 / 223 / 23 inchanges, aucune nouvelle commande ni secret.',
+    ],
+  },
   {
     version: '0.4.0',
     date: '2026-12-23',

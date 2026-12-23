@@ -206,10 +206,11 @@ describe('V2-94 quotas journaliers IA et coupure par serveur', () => {
   });
 
   it('conserve slash 435/223/23, 25 migrations et publie 0.4.0', () => {
-    expect(VERSION).toBe('0.4.0');
+    expect(VERSION).toBe('0.5.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
-    expect(CHANGELOG[0]?.points.join(' ')).toContain('Triage');
-    expect(CHANGELOG[0]?.points.join(' ')).toContain('tokens');
+    const noteV294 = CHANGELOG.find((entry) => entry.version === '0.4.0')?.points.join(' ') ?? '';
+    expect(noteV294).toContain('Triage');
+    expect(noteV294).toContain('tokens');
     expect(CHANGELOG.find((entry) => entry.version === '0.3.29')?.points.join(' ')).toContain('Triage');
     const note = read('docs/v2-94-quotas-ia.md');
     expect(note).toContain('V2-94');

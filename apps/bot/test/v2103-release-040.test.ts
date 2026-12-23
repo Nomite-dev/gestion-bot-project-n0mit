@@ -16,17 +16,18 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 
 describe('V2-103 release 0.4.0 - cloture du cycle V2-91 a V2-102', () => {
   it('publie la version applicative 0.4.0 avec une note de release dediee', () => {
-    expect(VERSION).toBe('0.4.0');
+    expect(VERSION).toBe('0.5.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
-    expect(CHANGELOG[0]).toMatchObject({ version: '0.4.0', date: '2026-12-23' });
-    expect(CHANGELOG[0]?.titre).toContain('0.4.0');
-    expect(CHANGELOG[0]?.titre).toContain('V2-91');
-    expect(CHANGELOG[0]?.titre).toContain('V2-102');
-    expect(notesFor().version).toBe('0.4.0');
+    const release040 = CHANGELOG.find((entry) => entry.version === '0.4.0');
+    expect(release040).toMatchObject({ version: '0.4.0', date: '2026-12-23' });
+    expect(release040?.titre).toContain('0.4.0');
+    expect(release040?.titre).toContain('V2-91');
+    expect(release040?.titre).toContain('V2-102');
+    expect(notesFor().version).toBe('0.5.0');
   });
 
   it('resume tout le cycle V2-91 a V2-102 sans retirer les notes precedentes', () => {
-    const head = CHANGELOG[0]?.points.join(' ') ?? '';
+    const head = CHANGELOG.find((entry) => entry.version === '0.4.0')?.points.join(' ') ?? '';
     for (const term of ['BYOK', 'Execution', 'Triage', 'tokens', 'V2-96', 'V2-95', 'Coffre API', 'Slash-report', 'Export et audit', 'V2-102', '25 migrations', '435 / 223 / 23']) {
       expect(head).toContain(term);
     }
@@ -53,6 +54,6 @@ describe('V2-103 release 0.4.0 - cloture du cycle V2-91 a V2-102', () => {
     expect(migrations).toBe(25);
     const secretRe = /sk_live_[A-Za-z0-9]{6,}|gsk_[A-Za-z0-9]{6,}|Bearer\s+[A-Za-z0-9._-]{10,}|postgres:\/\/[^\s]+|NT-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}/i;
     expect(JSON.stringify(CHANGELOG[0])).not.toMatch(secretRe);
-    expect(read('apps/bot/src/changelog.ts')).toContain("export const VERSION = '0.4.0'");
+    expect(read('apps/bot/src/changelog.ts')).toContain("export const VERSION = '0.5.0'");
   });
 });
