@@ -9,6 +9,7 @@ import {
 import { createHash } from 'node:crypto';
 import { prisma } from '@nomite/database';
 import { PACKS } from './packs';
+import { buildStatsV2Text } from './diagnostics-v2';
 import { CommandRegistry } from './registry';
 import { loadExtensions } from './extensions';
 import { createExtensionRuntime, type ExtensionScope } from './extension-registry';
@@ -284,8 +285,21 @@ export const COMMANDS: Command[] = [
         { name: 'Plan', value: ctx.plan, inline: true },
       ];
       if (!ctx.health) return { title: 'Statistiques', fields };
-      const health = formatServerHealthForCommand(ctx.health);
-      return { title: 'Statistiques', description: health.description, fields: [...fields, ...health.fields], footer: health.footer };
+      const snapshot = ctx.health;
+      const health = formatServerHealthForCommand(snapshot);
+      return {
+        title: 'Statistiques',
+        description: health.description,
+        fields: [...fields, ...health.fields],
+        footer: health.footer,
+        v2Text: buildStatsV2Text({
+          health: snapshot,
+          guilds: ctx.guildCount,
+          pingMs: ctx.pingMs,
+          plan: ctx.plan,
+          version: snapshot.version ?? '',
+        }),
+      };
     },
   },
 
