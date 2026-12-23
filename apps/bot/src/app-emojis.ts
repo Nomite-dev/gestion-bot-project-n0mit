@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { publishAppEmojiEntries } from './app-emoji-registry';
 
 /** Manifeste et synchroniseur des emojis d'application (charte unifiee V2-103). */
 export const APP_EMOJI_MANIFEST_SCHEMA = 1;
@@ -263,7 +264,7 @@ function unicodeResult(manifest: AppEmojiManifest, status: AppEmojiSyncStatus, e
 }
 
 /** Synchronisation idempotente, bornee et non bloquante pour le boot : une lecture, creations des seuls manquants, repli Unicode. */
-export async function syncApplicationEmojis(options: AppEmojiSyncOptions = {}): Promise<AppEmojiSyncResult> {
+async function runAppEmojiSync(options: AppEmojiSyncOptions = {}): Promise<AppEmojiSyncResult> {
   const scope = options.scope ?? 'app';
   const enabled = options.enabled ?? appEmojiSyncEnabled(options.envValue);
   let manifest: AppEmojiManifest;
@@ -333,6 +334,21 @@ export async function syncApplicationEmojis(options: AppEmojiSyncOptions = {}): 
     options.logger?.info('Emojis application synchronises', {
       scope, crees: created, existants: existing, total: manifest.icons.length,
     });
+  }
+  return result;
+}
+
+/**
+ * V2-104 : la synchronisation publie ses entrees resolues pour les vues Discord
+ * (help, panneaux extensions/API, retours d'action). Le stockage est borne et
+ * ne peut jamais faire echouer la synchronisation ni le boot.
+ */
+export async function syncApplicationEmojis(options: AppEmojiSyncOptions = {}): Promise<AppEmojiSyncResult> {
+  const result = await runAppEmojiSync(options);
+  try {
+    publishAppEmojiEntries(result.entries);
+  } catch {
+    /* l affichage ne doit jamais casser la synchronisation */
   }
   return result;
 }

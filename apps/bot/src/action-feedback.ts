@@ -4,6 +4,7 @@
  * sans exposer de message brut ni de secret.
  */
 import type { EmbedSpec } from './commands';
+import { appEmojiPrefix } from './app-emoji-views';
 
 const MAX_TITLE = 100;
 const MAX_DESCRIPTION = 900;
@@ -63,7 +64,7 @@ export function failureEmbed(title: string, error: unknown, options: { action?: 
   const reason = describeDiscordFailure(error, options.action);
   const target = options.target ? ' Cible : ' + clipActionText(options.target, 120) + '.' : '';
   return {
-    title: clipActionText(title || 'Action impossible', MAX_TITLE),
+    title: clipActionText(appEmojiPrefix('moderation') + (title || 'Action impossible'), MAX_TITLE),
     description: clipActionText(reason + target, MAX_DESCRIPTION),
     footer: 'n0mit GestionBot -Ext',
   };
@@ -80,7 +81,7 @@ export function successEmbed(
     inline: field.inline === true,
   }));
   return {
-    title: clipActionText(title || 'Action effectuee', MAX_TITLE),
+    title: clipActionText(appEmojiPrefix('general') + (title || 'Action effectuee'), MAX_TITLE),
     description: clipActionText(description, MAX_DESCRIPTION),
     ...(safeFields.length ? { fields: safeFields } : {}),
     footer: 'n0mit GestionBot -Ext',

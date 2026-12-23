@@ -9,6 +9,7 @@ import { loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './black
 import type { ExtensionRuntime, ExtensionScope } from './extension-registry';
 import { listExtensionLifecycle, type ExtensionAdminPrismaLike } from './extension-lifecycle';
 import { emptyApiTestLog, loadApiTestLog, loadBlacklistVaultRecord, type ApiTestLog, type ApiTestRecord } from './api-key-admin';
+import { appEmojiPrefix } from './app-emoji-views';
 
 export const BOT_API_TEXT_MAX = 1800;
 
@@ -63,18 +64,20 @@ function lastTestLabel(last: ApiTestRecord | null | undefined): string {
 }
 
 export function botApiStatusText(status: BotApiStatus): string {
-  const lines = ['Etat des API du bot', ''];
-  if (!status.ai) lines.push('IA BYOK : indisponible (lecture impossible)');
-  else if (!status.ai.enabled) lines.push('IA BYOK : desactivee (opt-in)');
-  else if (!status.ai.configured) lines.push('IA BYOK : activee mais cle absente');
-  else lines.push('IA BYOK : active, ' + status.ai.provider + ' / ' + status.ai.model + ', cle ' + status.ai.keyMasked);
+  const lines = [appEmojiPrefix('administration') + 'Etat des API du bot', ''];
+  const aiPrefix = appEmojiPrefix('outils');
+  if (!status.ai) lines.push(aiPrefix + 'IA BYOK : indisponible (lecture impossible)');
+  else if (!status.ai.enabled) lines.push(aiPrefix + 'IA BYOK : desactivee (opt-in)');
+  else if (!status.ai.configured) lines.push(aiPrefix + 'IA BYOK : activee mais cle absente');
+  else lines.push(aiPrefix + 'IA BYOK : active, ' + status.ai.provider + ' / ' + status.ai.model + ', cle ' + status.ai.keyMasked);
   const vaultBlacklist = status.blacklist && status.blacklist.apiConfigured ? ', cle geree ' + status.blacklist.keyMasked : '';
-  if (!status.blacklist) lines.push('Blacklist : indisponible (lecture impossible)');
-  else lines.push('Blacklist : ' + (status.blacklist.enabled ? 'active' : 'desactivee') + ', ' + status.blacklist.entries + ' entree(s)' + vaultBlacklist);
-  lines.push('Extensions : ' + status.extensions.active + ' active(s) / ' + status.extensions.installed + ' installee(s), ' + status.extensions.unavailable + ' indisponible(s)');
+  const blacklistPrefix = appEmojiPrefix('moderation');
+  if (!status.blacklist) lines.push(blacklistPrefix + 'Blacklist : indisponible (lecture impossible)');
+  else lines.push(blacklistPrefix + 'Blacklist : ' + (status.blacklist.enabled ? 'active' : 'desactivee') + ', ' + status.blacklist.entries + ' entree(s)' + vaultBlacklist);
+  lines.push(appEmojiPrefix('administration') + 'Extensions : ' + status.extensions.active + ' active(s) / ' + status.extensions.installed + ' installee(s), ' + status.extensions.unavailable + ' indisponible(s)');
   const tests = status.lastTests;
-  lines.push('Dernier test IA : ' + lastTestLabel(tests?.ai));
-  lines.push('Dernier test Blacklist : ' + lastTestLabel(tests?.blacklist));
+  lines.push(appEmojiPrefix('outils') + 'Dernier test IA : ' + lastTestLabel(tests?.ai));
+  lines.push(appEmojiPrefix('moderation') + 'Dernier test Blacklist : ' + lastTestLabel(tests?.blacklist));
   lines.push('', 'Aucun secret affiche. Les tests sont des controles de configuration locaux, sans appel externe.');
   return lines.join('\n').slice(0, BOT_API_TEXT_MAX);
 }
