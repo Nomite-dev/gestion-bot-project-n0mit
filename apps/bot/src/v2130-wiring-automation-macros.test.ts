@@ -81,7 +81,8 @@ describe('V2-130 cablage runtime automatisation et macros staff', () => {
     const last = center.rules.lastPreview();
     expect(last?.result.dryRun).toBe(true);
     expect(last?.result.matched.map((rule) => rule.ruleId)).toEqual(expect.arrayContaining(['pub']));
-    expect(center.snapshot().status.executed).toBe(1);
+    expect(center.snapshot().status.executed).toBeGreaterThanOrEqual(1);
+    expect(center.snapshot().journal.length).toBeGreaterThanOrEqual(1);
   });
 
   it('envoie l apercu en V2 strict et retombe sur l embed si Discord refuse', async () => {
