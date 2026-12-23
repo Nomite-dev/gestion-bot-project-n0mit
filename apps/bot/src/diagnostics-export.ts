@@ -172,7 +172,7 @@ function normalizeModules(raw: unknown): SectionResult {
       executions: intOr(row.executions),
       faultsRecent: intOr(row.faultsRecent),
     };
-  }).filter((item): item is Record<string, unknown> => item !== null);
+  }).filter((item) => item !== null) as Array<Record<string, unknown>>;
   const totals = asRecord(rec.totals) ?? {};
   const total = intOr(totals.modules, rawModules.length);
   const cut = intOr(totals.cut, items.filter((item) => item.cut === true).length);
@@ -271,7 +271,7 @@ function normalizeExtensions(raw: unknown): SectionResult {
       health: { status: clean(health.status, 24) || 'unknown', label: clean(health.label, 80) },
       commands: Array.isArray(row.commands) ? row.commands.slice(0, 12).map((command) => clean(command, 40)).filter(Boolean) : [],
     };
-  }).filter((item): item is Record<string, unknown> => item !== null);
+  }).filter((item) => item !== null) as Array<Record<string, unknown>>;
   return {
     available: true,
     value: { count: raw.length, items, listTruncated: raw.length > HANDOVER_EXPORT_ITEMS_MAX },
