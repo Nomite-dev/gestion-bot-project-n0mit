@@ -155,7 +155,7 @@ describe('V2-105 compatibilite Components V2 et plancher discord.js', () => {
     expect(raw.components[2]?.components?.[0]?.type).toBe(2);
   });
 
-  it('n utilise aucune API retiree et ne branche encore aucun bloc V2 dans les vues', () => {
+  it('n utilise aucune API retiree et garde les primitives V2 encapsulees hors des autres vues', () => {
     const files = productionSourceFiles(join(ROOT, 'apps/bot/src'));
     const sources = files.map((file) => ({ file: file.replace(ROOT + '/', ''), text: readFileSync(file).toString('utf8') }));
     const all = sources.map((entry) => entry.text).join('\n');
@@ -174,6 +174,7 @@ describe('V2-105 compatibilite Components V2 et plancher discord.js', () => {
       expect(text, view).not.toContain('IsComponentsV2');
       expect(text, view).not.toContain('ContainerBuilder');
     }
+    expect(readFileSync(join(ROOT, 'apps/bot/src/version-info.ts'), 'utf8')).toContain('buildVersionV2Text');
   });
 
   it('conserve slash 435 / 223 / 23, les 25 migrations et la sync idempotente des 12 emojis', async () => {

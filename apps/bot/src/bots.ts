@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { commandCardPayload } from './command-cards';
+import { sendSpecWithV2Fallback } from './components-v2-response';
 import { boundedNotice, checkPrefixInput, saveGuildPrefix, storageFailureEmbed } from './command-quality';
 import { buildPartnersUnavailableEmbed } from './command-quality-lot3';
 import { attemptDiscordAction, failureEmbed, successEmbed } from './action-feedback';
@@ -1474,7 +1475,11 @@ export class BotRunner {
         if (isStructuredPanelCommand(cmd.name)) {
           await msg.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
         } else {
-          await msg.reply({ embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] });
+          const legacy = { embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] };
+          await sendSpecWithV2Fallback((payload) => msg.reply(payload), spec, legacy, {
+            category: cmd.category,
+            onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
+          });
         }
       } catch (err) {
         self.recordClientCommand(bot.id, msg.author.id, msg.guild?.id ?? null, cmd, 'failed', 'prefix', cmd.category);
@@ -2477,7 +2482,11 @@ export class BotRunner {
         if (isStructuredPanelCommand(cmd.name)) {
           await i.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
         } else {
-          await i.reply({ embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] });
+          const legacy = { embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] };
+          await sendSpecWithV2Fallback((payload) => i.reply(payload), spec, legacy, {
+            category: cmd.category,
+            onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
+          });
         }
       } catch (err) {
         self.recordClientCommand(bot.id, i.user.id, i.guild?.id ?? null, cmd, 'failed', 'slash', cmd.category);

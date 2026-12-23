@@ -1,5 +1,8 @@
 import { CHANGELOG, VERSION, notesFor, type ReleaseNote } from './changelog';
 import type { Ctx, EmbedSpec } from './commands';
+import { appEmoji } from './app-emoji-views';
+import { EMBED_CHARTER, EMBED_DOMAINS } from './embed-charter';
+import { truncateComponentsV2Text } from './components-v2-compat';
 
 export type NotesSource = 'github' | 'local';
 
@@ -138,6 +141,34 @@ export async function resolveVersionSummary(options: VersionSummaryOptions = {})
   return { version: VERSION, revision, revisionShort, notesSource: 'local', notes: localRecentNotes(limit), fallbackReason: 'github_indisponible' };
 }
 
+export function buildVersionV2Text(summary: VersionSummary, ctx: Pick<Ctx, 'guildCount' | 'pingMs' | 'uptimeSec' | 'licence' | 'plan'>): string {
+  const top = summary.notes[0] ?? notesFor(summary.version);
+  const points = top.points.slice(0, 6).map((p) => '• ' + p).join('\n') || 'Aucune note pour cette version.';
+  const history = summary.notes.map((n) => n.version + ' · ' + n.titre).join('\n') || 'Première version.';
+  const source = summary.notesSource === 'github'
+    ? 'GitHub Releases'
+    : 'changelog embarqué' + (summary.fallbackReason === 'github_indisponible' ? ' (repli : GitHub indisponible)' : '');
+  const domainStrip = EMBED_DOMAINS.map((domain) => appEmoji(domain, EMBED_CHARTER[domain].emoji)).join(' ');
+  const text = [
+    '### ' + appEmoji('general', '📘') + ' Nomite ' + summary.version + ' · ' + top.titre,
+    '',
+    appEmoji('outils', '🧰') + ' **Version** · v' + summary.version + ' · révision ' + summary.revisionShort,
+    appEmoji('activite', '📊') + ' **État** · ' + ctx.guildCount + ' serveur(s) · ' + ctx.pingMs + ' ms · ' + Math.round(ctx.uptimeSec / 60) + ' min',
+    appEmoji('owner', '🔑') + ' **Licence** · ' + ctx.licence + ' (' + ctx.plan + ')',
+    '',
+    '### ' + appEmoji('general', '📘') + ' Nouveautés récentes',
+    points,
+    '',
+    '### ' + appEmoji('administration', '⚙️') + ' Historique',
+    history,
+    '',
+    appEmoji('administration', '⚙️') + ' **Source des notes** · ' + source + ' · ' + (top.date || 'date inconnue'),
+    '',
+    '**Domaines de la charte** · ' + domainStrip,
+  ].join('\n');
+  return truncateComponentsV2Text(text);
+}
+
 export function buildVersionEmbed(summary: VersionSummary, ctx: Pick<Ctx, 'guildCount' | 'pingMs' | 'uptimeSec' | 'licence' | 'plan'>): EmbedSpec {
   const top = summary.notes[0] ?? notesFor(summary.version);
   const points = top.points.slice(0, 6).map((p) => '• ' + p).join('\n') || 'Aucune note pour cette version.';
@@ -156,5 +187,6 @@ export function buildVersionEmbed(summary: VersionSummary, ctx: Pick<Ctx, 'guild
       { name: 'Source des notes', value: source, inline: true },
     ],
     footer: 'Notes de version · ' + (top.date || 'date inconnue') + ' · ' + source,
+    v2Text: buildVersionV2Text(summary, ctx),
   };
 }

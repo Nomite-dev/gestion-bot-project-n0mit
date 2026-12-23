@@ -38,6 +38,8 @@ export interface EmbedSpec {
   description?: string;
   footer?: string;
   fields?: Array<{ name: string; value: string; inline?: boolean }>;
+  /** Texte Components V2 optionnel ; l'embed ci-dessus reste le repli automatique. */
+  v2Text?: string;
 }
 
 export interface Ctx {
