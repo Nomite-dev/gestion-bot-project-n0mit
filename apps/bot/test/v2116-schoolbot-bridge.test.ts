@@ -188,7 +188,7 @@ describe('pont SchoolBot n0mit : masquage et revue staff', () => {
     expect(legacy.embed.description.length).toBeLessThanOrEqual(4096);
 
     const long = buildSchoolbotIncidentPreview(
-      buildSchoolbotStaffReview({ incidents: Array.from({ length: 10 }, (_, index) => ({ severity: 'info', title: 'Incident ' + String(index), detail: 'x'.repeat(240) })) }, { now: () => NOW }),
+      buildSchoolbotStaffReview({ incidents: Array.from({ length: 10 }, (_, index) => ({ severity: 'info', title: 'Incident ' + String(index), detail: 'Le portail a repondu lentement pendant la verification des comptes.' })) }, { now: () => NOW }),
       { v2Available: true, maxLength: 600 },
     );
     expect(long.truncated).toBe(true);
