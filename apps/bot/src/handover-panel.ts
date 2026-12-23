@@ -32,7 +32,7 @@ function hoView(){
   var list=hoGuildList();
   if(!list.length)h+='<option value="">aucun serveur disponible</option>';
   list.forEach(function(g){h+='<option value="'+hoEscape(g.botId+'|'+g.guildId)+'"'+(S.hoSel===g.botId+'|'+g.guildId?' selected':'')+'>'+hoEscape(g.guildName||g.name||g.guildId)+' - '+hoEscape(g.botName||g.botId)+'</option>'});
-  h+='</select></label><button class="primary" onclick="hoRun(false)"'+(S.hoBusy?' disabled':'')+'>Generer le rapport</button><button onclick="hoRun(true)"'+(S.hoBusy?' disabled':'')+'>Exporter le texte</button><button onclick="hoExportFormat('json')"'+(S.hoBusy?' disabled':'')+'>Exporter JSON</button><button onclick="hoExportFormat('markdown')"'+(S.hoBusy?' disabled':'')+'>Exporter Markdown</button></div>';
+  h+='</select></label><button class="primary" onclick="hoRun(false)"'+(S.hoBusy?' disabled':'')+'>Generer le rapport</button><button onclick="hoRun(true)"'+(S.hoBusy?' disabled':'')+'>Exporter le texte</button><button onclick="hoExportFormat(\'json\')"'+(S.hoBusy?' disabled':'')+'>Exporter JSON</button><button onclick="hoExportFormat(\'markdown\')"'+(S.hoBusy?' disabled':'')+'>Exporter Markdown</button></div>';
   h+='<div class="sub" style="margin-top:8px">Lecture seule. Session et jeton CSRF exiges. Aucune cle ni token dans le rapport.</div></div>';
   if(S.hoError)h+='<div class="card sub" style="margin-top:12px">'+hoEscape(S.hoError)+'</div>';
   if(S.hoMsg)h+='<div class="card sub" style="margin-top:12px">'+hoEscape(S.hoMsg)+'</div>';

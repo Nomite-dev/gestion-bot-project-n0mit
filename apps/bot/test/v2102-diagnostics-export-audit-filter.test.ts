@@ -273,8 +273,8 @@ describe('V2-102 filtre audit admin', () => {
     expect(read('apps/bot/src/server-handover.ts')).toContain('renderHandoverDiagnosticsJson');
     expect(read('apps/bot/src/server-handover.ts')).toContain('renderHandoverDiagnosticsMarkdown');
     expect(read('apps/bot/src/handover-panel.ts')).toContain('hoExportFormat');
-    expect(read('apps/bot/src/handover-panel.ts')).toContain("hoExportFormat('json')");
-    expect(read('apps/bot/src/handover-panel.ts')).toContain("hoExportFormat('markdown')");
+    expect(read('apps/bot/src/handover-panel.ts')).toContain("hoExportFormat(\\'json\\')");
+    expect(read('apps/bot/src/handover-panel.ts')).toContain("hoExportFormat(\\'markdown\\')");
     expect(read('apps/bot/src/audit-panel.ts')).toContain('aud_status');
     expect(read('apps/bot/src/audit-panel.ts')).toContain('aud_q');
     expect(read('apps/bot/src/audit-panel.ts')).toContain('/api/pilotage/audit');
