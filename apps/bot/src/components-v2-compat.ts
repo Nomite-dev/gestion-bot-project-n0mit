@@ -4,6 +4,8 @@
  * construit un conteneur de texte minimal, testable avant toute migration.
  */
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
   ContainerBuilder,
   FileBuilder,
   MediaGalleryBuilder,
@@ -32,6 +34,8 @@ export interface ComponentsV2Compatibility {
 export interface ComponentsV2TextContainerOptions {
   accentColor?: number;
   spoiler?: boolean;
+  /** V2-108 : rangees d'actions (boutons de panneau) rendues dans le meme Container. */
+  rows?: ReadonlyArray<ActionRowBuilder<ButtonBuilder>>;
 }
 
 /** Compare une version discord.js (x.y.z, suffixe tolere) a un plancher semver simple. */
@@ -107,6 +111,10 @@ export function buildComponentsV2TextContainer(
     container.setAccentColor(Math.max(0, Math.min(0xffffff, Math.trunc(options.accentColor))));
   }
   if (options.spoiler === true) container.setSpoiler(true);
+  const rows = options.rows;
+  if (Array.isArray(rows) && rows.length > 0) {
+    container.addActionRowComponents(...(rows as ActionRowBuilder<ButtonBuilder>[]));
+  }
   return container;
 }
 

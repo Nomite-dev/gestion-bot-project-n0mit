@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, MessageFlags, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type InteractionReplyOptions, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, MessageFlags, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type InteractionEditReplyOptions, type InteractionReplyOptions, type Message } from 'discord.js';
 import { BLACKLIST_EXTENSION_ID, allLogChannels, applyConfigPreview, buildPilotageAuditReport, evaluateLicence, isLogLoopMessage, licenceAllows, normalizeLogRoutes, PilotageAuditTrail, previewConfigChange, resolveLogChannel, type ConfigPreview, type LicenceSnapshot, type LogRouteCategory, type LogRoutes, type Logger, type ModuleManifest } from '@nomite/core';
 import { z } from 'zod';
 import { prisma } from '@nomite/database';
@@ -6,6 +6,7 @@ import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed
 import { commandCardPayload } from './command-cards';
 import { payloadWithComponentsV2Ephemeral } from './components-v2-compat';
 import { sendSpecWithV2Fallback } from './components-v2-response';
+import { sendExtensionsPanelWithV2Fallback } from './extensions-panel-v2';
 import { boundedNotice, checkPrefixInput, saveGuildPrefix, storageFailureEmbed } from './command-quality';
 import { buildPartnersUnavailableEmbed } from './command-quality-lot3';
 import { attemptDiscordAction, failureEmbed, successEmbed } from './action-feedback';
@@ -77,7 +78,7 @@ import {
 import { createPartnerInviteProvider, type PartnerInviteGuildLike } from './partners-invite';
 import { ackPartnerPanelUpdate, isPartnerChannelSelectInteraction, isPartnerStringSelectInteraction } from './partners-interactions';
 import { routeHelpInteraction } from './help-router';
-import { EXTENSIONS_REFRESH_ID, EXTENSIONS_API_ID, EXTENSIONS_API_TEST_PREFIX, buildExtensionsPanel, canManageExtensions, parseExtensionToggleId } from './extensions-panel';
+import { EXTENSIONS_REFRESH_ID, EXTENSIONS_API_ID, EXTENSIONS_API_TEST_PREFIX, canManageExtensions, parseExtensionToggleId } from './extensions-panel';
 import { botApiCheckResult, botApiStatusText, buildBotApiStatusEmbed, collectBotApiStatus } from './bot-api-status';
 import { recordApiTest } from './api-key-admin';
 import {
@@ -1420,7 +1421,9 @@ export class BotRunner {
           await msg.reply({ embeds: [toEmbed({ title: 'Permission manquante', description: 'Réservé au propriétaire du bot, au propriétaire du serveur ou à un manager (Gérer le serveur).' })] }).catch(() => {});
           return;
         }
-        await msg.reply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix, scope: extensionScope })).catch(() => {});
+        await sendExtensionsPanelWithV2Fallback((payload) => msg.reply(payload), EXTENSION_RUNTIME, { plan: bot.plan, prefix, scope: extensionScope }, {
+          onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: 'extensions', reason: info.reason }),
+        }).catch(() => {});
         return;
       }
       if (cmd.name === 'setup' && msg.guild) {
@@ -1563,7 +1566,9 @@ export class BotRunner {
           }
         }
         const extensionPrefix = await prefixFor(bot.id, i.guild.id, '!');
-        await i.editReply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix: extensionPrefix, scope: extensionScope })).catch(() => {});
+        await sendExtensionsPanelWithV2Fallback((payload) => i.editReply(payload as unknown as InteractionEditReplyOptions), EXTENSION_RUNTIME, { plan: bot.plan, prefix: extensionPrefix, scope: extensionScope }, {
+          onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: 'extensions', reason: info.reason }),
+        }).catch(() => {});
         await i.followUp({ content: extensionNotice, flags: MessageFlags.Ephemeral }).catch(() => {});
         return;
       }
@@ -2429,7 +2434,9 @@ export class BotRunner {
           await i.reply({ content: 'Réservé au propriétaire du bot, au propriétaire du serveur ou à un manager (Gérer le serveur).', flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
-        await i.reply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix, scope: slashExtensionScope })).catch(() => {});
+        await sendExtensionsPanelWithV2Fallback((payload) => i.reply(payload as unknown as InteractionReplyOptions), EXTENSION_RUNTIME, { plan: bot.plan, prefix, scope: slashExtensionScope }, {
+          onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: 'extensions', reason: info.reason }),
+        }).catch(() => {});
         return;
       }
       if (cmd.name === 'aide') {
