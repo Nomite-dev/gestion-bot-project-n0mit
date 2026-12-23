@@ -4,6 +4,7 @@ import type { ExtensionScope } from './extension-registry';
 import { buttonRow, createPanelCard, paginate, paginationRow, panelPayload, selectRow, whitelabelText, type PanelButtonInput } from './panel-kit';
 import { CATEGORIES } from './registry';
 import { commandVisibility } from '@nomite/core';
+import { appEmoji, appEmojiForCategory } from './app-emoji-views';
 
 export interface HelpContext {
   prefix: string;
@@ -831,7 +832,7 @@ function metaOf(name: string) {
 
 function labelOf(name: string) {
   const m = metaOf(name);
-  return m ? m.emoji + ' ' + m.label : name;
+  return m ? appEmojiForCategory(m.name, m.emoji) + ' ' + m.label : name;
 }
 
 export function helpCategories(ctx: HelpContext): string[] {
@@ -872,16 +873,16 @@ function mainMenu(available: Array<{ value: string; label: string; description?:
 function entriesFor(allowed: Command[], cats: string[], secondaryCount = 0, scope?: ExtensionScope) {
   const entries: Array<{ value: string; label: string; description?: string; emoji?: string }> = cats.map((c) => {
     const m = metaOf(c);
-    return { value: c, label: shortHelpLabel(m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length, description: m?.description, emoji: m?.emoji };
+    return { value: c, label: shortHelpLabel(m ? m.label : c) + ' · ' + allowed.filter((x) => x.category === c).length, description: m?.description, emoji: m ? appEmojiForCategory(m.name, m.emoji) : undefined };
   });
   // Les gadgets ne disparaissent pas : ils sont repliés derrière une entrée dédiée.
   if (secondaryCount > 0 && entries.length < 25) {
-    entries.push({ value: 'secondaire', label: 'Autres · ' + secondaryCount, description: 'Guides, conversions, texte, calculs et jeux (repliés)', emoji: '🧰' });
+    entries.push({ value: 'secondaire', label: 'Autres · ' + secondaryCount, description: 'Guides, conversions, texte, calculs et jeux (repliés)', emoji: appEmoji('outils', '🧰') });
   }
   // Onglet discret Extensions : badges Bientôt disponible / Invalide dans la vue dédiée.
   if (entries.length < 25) {
     const ext = EXTENSION_RUNTIME.helpItems(scope);
-    entries.push({ value: 'extensions', label: 'Extensions · ' + ext.length, description: 'Ext. installées, bientôt disponible, invalide', emoji: '🧩' });
+    entries.push({ value: 'extensions', label: 'Extensions · ' + ext.length, description: 'Ext. installées, bientôt disponible, invalide', emoji: appEmoji('administration', '🧩') });
   }
   return entries.slice(0, 25);
 }
@@ -900,7 +901,7 @@ function extensionsHelpPayload(scope?: ExtensionScope) {
   const invalid = items.filter((item) => item.status === 'invalid').length;
   const badges = '⏳ Bientôt disponible : ' + comingSoon + ' · ⚠️ Invalide : ' + invalid;
   const card = createPanelCard({
-    title: '🧩 Extensions',
+    title: appEmoji('administration', '🧩') + ' Extensions',
     domain: 'owner',
     description: 'Seules les extensions installées et actives sont visibles dans les commandes d’aide. Une extension disponible s’installe à son premier usage selon le quota.\n' + badges + '\n\n' + (lines.join('\n') || 'Aucune extension enregistrée.') + '.',
     footer: 'Extensions installées par défaut, à venir ou invalides',
@@ -917,7 +918,7 @@ function homePayload(ctx: HelpContext) {
   const blocs = cats.map((c) => {
     const m = metaOf(c);
     const n = primary.filter((x) => x.category === c).length;
-    return (m ? m.emoji : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
+    return (m ? appEmojiForCategory(m.name, m.emoji) : '•') + ' **' + (m ? m.label : c) + '** · ' + n + ' commandes' + (m ? ' · _' + m.description + '_' : '');
   });
   const ergonomie = [
     '🖱️ Menus contextuels : clic droit sur un membre ou un message pour le dossier, l’avertissement, le signalement, la suppression ou la citation.',
@@ -927,7 +928,7 @@ function homePayload(ctx: HelpContext) {
   ].join('\n');
   const description = blocs.join('\n') + (secondary.length ? '\n\n🧰 **' + secondary.length + ' autres commandes** (guides, conversions, texte, calculs, jeux) sont repliées hors de l’affichage principal : choisis « Autres commandes » ou tape \u0060' + ctx.prefix + 'aide secondaire\u0060.' : '') + '\n\n' + ergonomie + '\n\nChoisis une rubrique dans le menu, ou tape \u0060' + ctx.prefix + 'aide <catégorie>\u0060.\n🔎 La recherche ignore les accents et couvre les alias et les options.';
   const card = createPanelCard({
-    title: "📚 Centre d'aide · " + primary.length + ' commandes',
+    title: appEmoji('general', '📚') + " Centre d'aide · " + primary.length + ' commandes',
     domain: 'outils',
     description,
     footer: 'Préfixe ' + ctx.prefix + ' · plan ' + ctx.plan + ' · chaque commande existe aussi en slash',
@@ -958,7 +959,7 @@ export function buildHelp(ctx: HelpContext, category?: string, page = 0) {
   const entries = entriesFor(primary, cats, secondary.length, ctx.extensionScope);
   const pageSuffix = pageInfo.pages > 1 ? ' · page ' + (pageInfo.page + 1) + '/' + pageInfo.pages : '';
   const title = isSecondaryView
-    ? '🧰 Autres commandes · ' + list.length + ' commandes' + pageSuffix
+    ? appEmoji('outils', '🧰') + ' Autres commandes · ' + list.length + ' commandes' + pageSuffix
     : labelOf(chosen) + (group ? ' · ' + group.emoji + ' ' + group.label : '') + ' · ' + list.length + ' commandes' + pageSuffix;
   const hint = isSecondaryView && !list.length
     ? 'Aucune commande secondaire accessible.'
@@ -1000,7 +1001,7 @@ export function searchHelp(ctx: HelpContext, query: string) {
   const haystack = (c: Command) => [c.name, c.description, ...(c.alias ?? []), ...(c.options ?? []).flatMap((o) => [o.name, o.description ?? ''])].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const hits = allowed.filter((c) => haystack(c).includes(q)).sort((a, b) => (commandVisibility(a) === commandVisibility(b) ? 0 : commandVisibility(a) === 'primary' ? -1 : 1));
   const card = createPanelCard({
-    title: '🔎 Recherche : ' + query.slice(0, 60),
+    title: appEmoji('outils', '🔎') + ' Recherche : ' + query.slice(0, 60),
     domain: 'outils',
     description: hits.slice(0, 30).map((c) => '\u0060' + ctx.prefix + c.name + '\u0060 · ' + c.description).join('\n') || 'Aucun résultat.',
     footer: hits.length + ' résultat(s)',

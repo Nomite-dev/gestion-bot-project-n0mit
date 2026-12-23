@@ -1,6 +1,7 @@
 import { PermissionFlagsBits } from 'discord.js';
 import { buttonRow, createPanelCard, panelPayload, type PanelButtonInput, type PanelField, type PanelPayload } from './panel-kit';
 import { describeExtensionStatus, extensionStatusLabel, type ExtensionRuntime, type ExtensionRuntimeEntry, type ExtensionScope } from './extension-registry';
+import { appEmoji, appEmojiPrefix } from './app-emoji-views';
 
 export const EXTENSIONS_REFRESH_ID = 'ext:refresh';
 export const EXTENSIONS_TOGGLE_PREFIX = 'ext:toggle:';
@@ -106,7 +107,7 @@ export function buildExtensionsPanel(runtime: ExtensionRuntime, options: Extensi
   });
 
   const card = createPanelCard({
-    title: '🧩 Extensions · ' + active.length + ' active(s) / ' + installed.length + ' installée(s)',
+    title: appEmoji('administration', '🧩') + ' Extensions · ' + active.length + ' active(s) / ' + installed.length + ' installée(s)',
     domain: 'owner',
     description: 'Panneau manager : active, désactive ou isole une extension sans interrompre le bot. Seules les extensions installées et actives sont visibles dans l’aide.',
     fields,
@@ -142,9 +143,9 @@ export function extensionStatusBadges(runtime: ExtensionRuntime): string {
 }
 
 export function extensionActionNotice(kind: 'enabled' | 'disabled' | 'invalid' | 'unavailable' | 'unchanged', name: string): string {
-  if (kind === 'enabled') return '✅ ' + name + ' activée.';
-  if (kind === 'disabled') return '⏸️ ' + name + ' désactivée : ses commandes sont masquées de l’aide et isolées.';
-  if (kind === 'invalid') return '⚠️ ' + name + ' est invalide : aucune action possible.';
-  if (kind === 'unavailable') return '⏳ Bientôt disponible : aucune installation possible sans handler réel.';
-  return 'Aucun changement.';
+  if (kind === 'enabled') return appEmoji('administration', '✅') + ' ' + name + ' activée.';
+  if (kind === 'disabled') return appEmoji('administration', '⏸️') + ' ' + name + ' désactivée : ses commandes sont masquées de l’aide et isolées.';
+  if (kind === 'invalid') return appEmoji('moderation', '⚠️') + ' ' + name + ' est invalide : aucune action possible.';
+  if (kind === 'unavailable') return appEmoji('administration', '⏳') + ' Bientôt disponible : aucune installation possible sans handler réel.';
+  return appEmojiPrefix('administration') + 'Aucun changement.';
 }
