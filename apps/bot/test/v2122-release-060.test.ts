@@ -17,15 +17,16 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 
 describe('V2-122 release 0.6.0 - cloture supervision, presets et audit', () => {
   it('publie la version 0.6.0 en tete du changelog', () => {
-    expect(VERSION).toBe('0.6.0');
+    expect(VERSION).toBe('0.7.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
-    expect(notesFor().version).toBe('0.6.0');
-    expect(CHANGELOG[0]).toMatchObject({ version: '0.6.0', date: '2026-12-23' });
-    expect(CHANGELOG[0]?.titre).toContain('0.6.0');
+    expect(notesFor().version).toBe('0.7.0');
+    const release060 = CHANGELOG.find((entry) => entry.version === '0.6.0');
+    expect(release060).toMatchObject({ version: '0.6.0', date: '2026-12-23' });
+    expect(release060?.titre).toContain('0.6.0');
   });
 
   it('consolide les lots V2-119 a V2-121 sans retirer les notes precedentes', () => {
-    const head = CHANGELOG[0]?.points.join(' ') ?? '';
+    const head = CHANGELOG.find((entry) => entry.version === '0.6.0')?.points.join(' ') ?? '';
     for (const term of ['V2-119', 'V2-120', 'V2-121']) {
       expect(head, term).toContain(term);
     }

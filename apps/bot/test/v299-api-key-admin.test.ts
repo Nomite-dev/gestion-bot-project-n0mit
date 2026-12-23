@@ -213,7 +213,7 @@ describe('V2-99 coffre de cles API', () => {
   });
 
   it('conserve les gardes catalogue, migrations, version et routes admin', () => {
-    expect(VERSION).toBe('0.6.0');
+    expect(VERSION).toBe('0.7.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     const rappelPayload = { name: 'rappel', description: 'Creer, lister ou annuler un rappel personnel borne.', options: [{ type: 3, name: 'action', description: 'Action', required: true, choices: [{ name: 'Creer', value: 'creer' }] }] };
     const autresModules = Array.from({ length: 19 }, (_, i) => ({ name: 'module-neutre-' + String(i + 1).padStart(2, '0'), description: 'Commande de module existante' }));
