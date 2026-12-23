@@ -18,6 +18,13 @@ function hoRun(exportOnly){
     render();
   }).catch(function(e){S.hoBusy=false;S.hoError=(e&&e.message)||'diagnostic indisponible';render()});
 }
+function hoExportFormat(fmt){
+  var g=hoPick();if(!g){toast('Choisir un serveur');return}
+  S.hoBusy=true;S.hoError='';S.hoMsg='';S.ho=null;render();
+  post('/api/admin/handover/export',{botId:g.botId,guildId:g.guildId,format:fmt}).then(function(j){
+    S.hoBusy=false;S.hoMsg='Export '+(fmt==='json'?'JSON':'Markdown')+' pret : '+(j.filename||'passation');S.hoExport=j.text||'';render();
+  }).catch(function(e){S.hoBusy=false;S.hoError=(e&&e.message)||'export indisponible';render()});
+}
 function hoView(){
   var h=head('Passation staff','Diagnostic serveur borne : permissions, hierarchie, salons, Blacklist et IA BYOK');
   h+='<div class="card" style="margin-top:14px"><div class="row" style="gap:10px;align-items:flex-end">';
@@ -25,10 +32,11 @@ function hoView(){
   var list=hoGuildList();
   if(!list.length)h+='<option value="">aucun serveur disponible</option>';
   list.forEach(function(g){h+='<option value="'+hoEscape(g.botId+'|'+g.guildId)+'"'+(S.hoSel===g.botId+'|'+g.guildId?' selected':'')+'>'+hoEscape(g.guildName||g.name||g.guildId)+' - '+hoEscape(g.botName||g.botId)+'</option>'});
-  h+='</select></label><button class="primary" onclick="hoRun(false)"'+(S.hoBusy?' disabled':'')+'>Generer le rapport</button><button onclick="hoRun(true)"'+(S.hoBusy?' disabled':'')+'>Exporter le texte</button></div>';
+  h+='</select></label><button class="primary" onclick="hoRun(false)"'+(S.hoBusy?' disabled':'')+'>Generer le rapport</button><button onclick="hoRun(true)"'+(S.hoBusy?' disabled':'')+'>Exporter le texte</button><button onclick="hoExportFormat('json')"'+(S.hoBusy?' disabled':'')+'>Exporter JSON</button><button onclick="hoExportFormat('markdown')"'+(S.hoBusy?' disabled':'')+'>Exporter Markdown</button></div>';
   h+='<div class="sub" style="margin-top:8px">Lecture seule. Session et jeton CSRF exiges. Aucune cle ni token dans le rapport.</div></div>';
   if(S.hoError)h+='<div class="card sub" style="margin-top:12px">'+hoEscape(S.hoError)+'</div>';
   if(S.hoMsg)h+='<div class="card sub" style="margin-top:12px">'+hoEscape(S.hoMsg)+'</div>';
+  if(S.hoExport&&!S.ho)h+='<div class="card" style="margin-top:14px"><h3>Export</h3><pre id="ho_txt">'+hoEscape(S.hoExport)+'</pre><div class="row" style="margin-top:8px"><button onclick="hoCopy()">Copier</button></div></div>';
   if(S.ho){
     var r=S.ho;
     h+='<div class="card" style="margin-top:14px"><h3>'+hoEscape(r.guild&&r.guild.name)+' <span>'+badge(r.ok?'ok':(r.partial?'partiel':'a corriger'),r.ok?'on':(r.partial?'warn':'off'))+'</span></h3>';

@@ -8,6 +8,7 @@
 import { redactSecrets } from '@nomite/core';
 import { isAiActive, loadStoredAiConfig, type AiPrismaLike } from './ai-assistant';
 import { BLACKLIST_STATE_GUILD_ID, BLACKLIST_STATE_MODULE_ID, loadPrismaBlacklistGuardState } from './blacklist-antiraid';
+import { buildHandoverDiagnosticsExport, normalizeHandoverExportFormat, renderHandoverDiagnosticsJson, renderHandoverDiagnosticsMarkdown, type HandoverDiagnosticsProviders, type HandoverDiagnosticsSources } from './diagnostics-export';
 
 export const HANDOVER_TEXT_MAX = 4000;
 export const HANDOVER_CHECKS_MAX = 12;
@@ -76,6 +77,8 @@ export interface ServerHandoverReport {
 
 export interface ServerHandoverRuntime {
   serverFactsOf(botId: string, guildId: string): ServerDiscordFacts;
+  slashDiagnostic?(): unknown;
+  moduleHealthReport?(): unknown;
 }
 
 export interface ServerHandoverPrismaLike {
@@ -86,11 +89,13 @@ export interface ServerHandoverPrismaLike {
 export interface ServerHandoverRouteInput {
   method: string;
   path: string;
+  query?: URLSearchParams;
   body: Record<string, unknown>;
   session: boolean;
   csrf: boolean;
   runtime: ServerHandoverRuntime;
   prisma: ServerHandoverPrismaLike;
+  diagnostics?: HandoverDiagnosticsProviders;
   now?: () => number;
 }
 
@@ -300,6 +305,25 @@ export async function collectServerHandover(params: {
   return buildServerHandoverReport({ discord, logChannelId, ticketChannelId, ticketCategoryId, blacklist, ai }, (params.now ?? Date.now)());
 }
 
+async function safeDiagnosticRead(read: (() => unknown | Promise<unknown>) | undefined): Promise<unknown> {
+  if (!read) return undefined;
+  try { return await read(); } catch { return undefined; }
+}
+
+async function collectExportDiagnostics(input: ServerHandoverRouteInput, scope: { botId: string; guildId: string }): Promise<HandoverDiagnosticsSources> {
+  const slashReader = input.diagnostics?.slash ?? (input.runtime.slashDiagnostic ? () => input.runtime.slashDiagnostic!() : undefined);
+  const modulesReader = input.diagnostics?.modules ?? (input.runtime.moduleHealthReport ? () => input.runtime.moduleHealthReport!() : undefined);
+  const apiKeysReader = input.diagnostics?.apiKeys ? () => input.diagnostics!.apiKeys!(scope) : undefined;
+  const extensionsReader = input.diagnostics?.extensions ? () => input.diagnostics!.extensions!(scope) : undefined;
+  const [slash, modules, apiKeys, extensions] = await Promise.all([
+    safeDiagnosticRead(slashReader),
+    safeDiagnosticRead(modulesReader),
+    safeDiagnosticRead(apiKeysReader),
+    safeDiagnosticRead(extensionsReader),
+  ]);
+  return { slash, modules, apiKeys, extensions };
+}
+
 function readIds(body: Record<string, unknown>): { botId: string; guildId: string } | null {
   const botId = typeof body.botId === 'string' ? body.botId.trim() : '';
   const guildId = typeof body.guildId === 'string' ? body.guildId.trim() : '';
@@ -322,7 +346,17 @@ export async function handleServerHandoverRequest(input: ServerHandoverRouteInpu
   try {
     const report = await collectServerHandover({ runtime: input.runtime, prisma: input.prisma, botId: ids.botId, guildId: ids.guildId, now: input.now });
     if (action === '/export') {
-      return { status: 200, body: { ok: true, filename: `passation-${report.guild.id}-${report.generatedAt.slice(0, 10)}.txt`, text: report.text } };
+      const format = normalizeHandoverExportFormat(input.body?.format ?? input.query?.get('format'));
+      const baseName = 'passation-' + report.guild.id + '-' + report.generatedAt.slice(0, 10);
+      if (format === 'json' || format === 'markdown') {
+        const diagnostics = await collectExportDiagnostics(input, ids);
+        const bundle = buildHandoverDiagnosticsExport(report, diagnostics, (input.now ?? Date.now)());
+        if (format === 'json') {
+          return { status: 200, body: { ok: true, format: 'json', mime: 'application/json', filename: baseName + '.json', text: renderHandoverDiagnosticsJson(bundle) } };
+        }
+        return { status: 200, body: { ok: true, format: 'markdown', mime: 'text/markdown', filename: baseName + '.md', text: renderHandoverDiagnosticsMarkdown(bundle) } };
+      }
+      return { status: 200, body: { ok: true, format: 'txt', mime: 'text/plain', filename: baseName + '.txt', text: report.text } };
     }
     return { status: 200, body: { ok: true, report } };
   } catch {
