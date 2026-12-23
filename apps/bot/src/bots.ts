@@ -17,7 +17,8 @@ import { BoundedCache, cacheHealthReport } from './cache-policy';
 import { AlertThrottle, deliverModuleAlert } from './module-alerts';
 import { buildIntentNoticeModel, intentJournalWarning, mergeNotifiedIntents, newlyMissingPrivilegedIntents, summarizePrivilegedIntents } from './intent-notices';
 import { SettingsStore } from './settings';
-import { buildHelp, searchHelp } from './help';
+import { buildHelp, searchHelp, type HelpContext } from './help';
+import { buildHelpV2Payload, sendHelpWithV2Fallback } from './help-v2';
 import { ackReplyThenEdit, ackUpdateThenEdit } from './interaction-ack';
 import { CATEGORIES } from './registry';
 import { buildConfig, type ConfigState } from './config-ui';
@@ -1448,12 +1449,14 @@ export class BotRunner {
         return;
       }
       if (cmd.name === 'aide' || cmd.name === 'help') {
-        const pending = await (msg.channel as any).send({ embeds: [new EmbedBuilder().setDescription('Préparation de l’aide…')] }).catch(() => null);
-        const payload = await self.helpPayload(bot, msg.guild, msg.member ?? null, args[0], Number(args[1] ?? 0)).catch(() => null);
-        if (payload) {
-          if (pending) await pending.edit(payload).catch(() => {});
-          else await msg.reply(payload).catch(() => {});
-        } else if (pending) await pending.delete().catch(() => {});
+        const helpCtx = await self.helpContext(bot, msg.guild, msg.member ?? null).catch(() => null);
+        if (!helpCtx) {
+          await msg.reply({ embeds: [toEmbed(storageFailureEmbed('Aide indisponible', 'Le centre d aide n a pas pu etre prepare. Reessaie dans un instant.'))] }).catch(() => {});
+          return;
+        }
+        await sendHelpWithV2Fallback((payload) => msg.reply(payload), helpCtx, args[0], Number(args[1] ?? 0), {
+          onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
+        }).catch(() => {});
         return;
       }
       if (cmd.name === 'partenariat') {
@@ -1503,7 +1506,13 @@ export class BotRunner {
 
     client.on(Events.InteractionCreate, async (i) => {
       const helpRouter = {
-        buildFor: (inter: any, category?: string, page?: number) => {
+        buildFor: async (inter: any, category?: string, page?: number) => {
+          const guild = inter?.guild;
+          if (!guild) return null;
+          const helpCtx = await self.helpContext(bot, guild, (inter.member as GuildMember | null) ?? null);
+          return buildHelpV2Payload(helpCtx, category, page ?? 0) as any;
+        },
+        fallbackFor: (inter: any, category?: string, page?: number) => {
           const guild = inter?.guild;
           if (!guild) return Promise.resolve(null);
           return self.helpPayload(bot, guild, (inter.member as GuildMember | null) ?? null, category, page ?? 0);
@@ -2442,7 +2451,15 @@ export class BotRunner {
       if (cmd.name === 'aide') {
         const guild = i.guild;
         const member = (i.member as GuildMember | null) ?? null;
-        await ackReplyThenEdit(i, { flags: MessageFlags.Ephemeral }, () => self.helpPayload(bot, guild, member));
+        const helpCtx = await self.helpContext(bot, guild, member).catch(() => null);
+        if (!helpCtx) {
+          await i.reply({ content: "Le centre d'aide n'a pas pu etre prepare. Reessaie dans un instant.", flags: MessageFlags.Ephemeral }).catch(() => {});
+          return;
+        }
+        if (!i.deferred && !i.replied) await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+        await sendHelpWithV2Fallback((payload) => i.editReply(payload as unknown as InteractionEditReplyOptions), helpCtx, undefined, 0, {
+          onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
+        }).catch(() => {});
         return;
       }
       if (cmd.name === 'setup' && i.guild) {
@@ -2469,7 +2486,15 @@ export class BotRunner {
         const guild = i.guild;
         const member = (i.member as GuildMember | null) ?? null;
         const p = optionData.filter((o) => o.type === 3).map((o) => String(o.value));
-        await ackReplyThenEdit(i, {}, () => self.helpPayload(bot, guild, member, p[0], Number(p[1] ?? 0)));
+        const helpCtx = await self.helpContext(bot, guild, member).catch(() => null);
+        if (!helpCtx) {
+          await i.reply({ content: "Le centre d'aide n'a pas pu etre prepare. Reessaie dans un instant.", flags: MessageFlags.Ephemeral }).catch(() => {});
+          return;
+        }
+        if (!i.deferred && !i.replied) await i.deferReply().catch(() => {});
+        await sendHelpWithV2Fallback((payload) => i.editReply(payload as unknown as InteractionEditReplyOptions), helpCtx, p[0], Number(p[1] ?? 0), {
+          onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
+        }).catch(() => {});
         return;
       }
       if (cmd.name === 'partenariat') {
@@ -2522,7 +2547,7 @@ export class BotRunner {
   }
 
   /** Menu d aide : categories, pagination et permissions, identique en prefixe et en slash. */
-  private async helpPayload(bot: RunningBot, guild: Guild, member: GuildMember | null, category?: string, page = 0) {
+  private async helpContext(bot: RunningBot, guild: Guild, member: GuildMember | null): Promise<HelpContext> {
     const [prefix, modules] = await Promise.all([
       prefixFor(bot.id, guild.id, '!'),
       prisma.botModule.findMany({ where: { botId: bot.id } }).catch(() => []),
@@ -2534,7 +2559,12 @@ export class BotRunner {
     if (off.has('niveaux')) enabled.delete('Activite');
     if (off.has('accueil')) enabled.delete('Accueil');
     await EXTENSION_RUNTIME.loadGuild(bot.id, guild.id);
-    return buildHelp({ prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member, enabledCategories: enabled, extensionScope: { botId: bot.id, guildId: guild.id }, publicUrl: process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com' }, category, page);
+    return { prefix, plan: bot.plan, licence: maskLicenceKey(bot.licence), member, enabledCategories: enabled, extensionScope: { botId: bot.id, guildId: guild.id }, publicUrl: process.env.PUBLIC_URL || 'https://nomite-bot-aeus.onrender.com' };
+  }
+
+  /** Menu d aide historique : repli embed garanti du rendu V2-109. */
+  private async helpPayload(bot: RunningBot, guild: Guild, member: GuildMember | null, category?: string, page = 0) {
+    return buildHelp(await this.helpContext(bot, guild, member), category, page);
   }
 
   private modPanelPayload() {

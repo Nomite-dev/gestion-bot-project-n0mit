@@ -25,6 +25,8 @@ export interface HelpRouterInteractionLike {
 
 export interface HelpRouterDeps {
   buildFor: (interaction: HelpRouterInteractionLike, category?: string, page?: number) => Promise<PanelPayload | null>;
+  /** V2-109 : repli embed garanti si le panneau V2 est refuse par Discord. */
+  fallbackFor?: (interaction: HelpRouterInteractionLike, category?: string, page?: number) => Promise<PanelPayload | null>;
   searchFor: (interaction: HelpRouterInteractionLike, query: string) => Promise<PanelPayload | null>;
   onError?: (step: string, error: unknown) => void;
 }
@@ -56,6 +58,7 @@ async function present(
   deps: HelpRouterDeps,
   step: string,
   build: () => Promise<PanelPayload | null>,
+  fallback?: () => Promise<PanelPayload | null>,
 ): Promise<boolean> {
   let payload: PanelPayload | null = null;
   try {
@@ -85,6 +88,27 @@ async function present(
   } catch (error) {
     deps.onError?.(step + ':editReply', error);
   }
+  if (fallback) {
+    try {
+      const legacy = await fallback();
+      if (legacy) {
+        if (typeof interaction.update === 'function') {
+          try {
+            await interaction.update(legacy);
+            return true;
+          } catch (error) {
+            deps.onError?.(step + ':fallbackUpdate', error);
+          }
+        }
+        if (typeof interaction.editReply === 'function') {
+          await interaction.editReply(legacy);
+          return true;
+        }
+      }
+    } catch (error) {
+      deps.onError?.(step + ':fallback', error);
+    }
+  }
   await notifyError(interaction, deps, step + ':failed', undefined);
   return false;
 }
@@ -105,7 +129,8 @@ export async function routeHelpInteraction(deps: HelpRouterDeps, interaction: un
       await notifyError(live, deps, 'select:empty-value', undefined);
       return true;
     }
-    await present(live, deps, 'select', () => deps.buildFor(live, choice, 0));
+    const fallback = deps.fallbackFor ? () => deps.fallbackFor!(live, choice, 0) : undefined;
+    await present(live, deps, 'select', () => deps.buildFor(live, choice, 0), fallback);
     return true;
   }
 
@@ -139,7 +164,8 @@ export async function routeHelpInteraction(deps: HelpRouterDeps, interaction: un
   if (typeof live.isButton === 'function' && live.isButton()) {
     if (customId === 'aide:home') {
       if (!live.guild) return false;
-      await present(live, deps, 'home', () => deps.buildFor(live));
+      const fallback = deps.fallbackFor ? () => deps.fallbackFor!(live) : undefined;
+      await present(live, deps, 'home', () => deps.buildFor(live), fallback);
       return true;
     }
     if (customId === 'aide:close') {
@@ -187,7 +213,8 @@ export async function routeHelpInteraction(deps: HelpRouterDeps, interaction: un
       const requestedPage = Number(parts[3] ?? '0');
       if (!viewKey) return false;
       const page = Number.isFinite(requestedPage) && requestedPage > 0 ? Math.floor(requestedPage) : 0;
-      await present(live, deps, 'nav', () => deps.buildFor(live, viewKey, page));
+      const fallback = deps.fallbackFor ? () => deps.fallbackFor!(live, viewKey, page) : undefined;
+      await present(live, deps, 'nav', () => deps.buildFor(live, viewKey, page), fallback);
       return true;
     }
     return false;
