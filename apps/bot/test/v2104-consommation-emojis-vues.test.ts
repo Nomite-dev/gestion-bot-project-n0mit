@@ -152,9 +152,9 @@ describe('V2-104 consommation des emojis application dans les vues cles', () => 
     expect(failureEmbed('Bannissement impossible', { code: 50013 }, { action: 'Bannir' }).title).toBe('<:nomite_moderation:100000000000000003> Bannissement impossible');
   });
 
-  it('documente la contrainte discord.js actuelle sans bump dans la PR', () => {
+  it('conserve le plancher discord.js releve par V2-105 et la note V2-104 sans bump', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'apps/bot/package.json'), 'utf8')) as { dependencies?: Record<string, string> };
-    expect(pkg.dependencies?.['discord.js']).toBe('^14.16.0');
+    expect(pkg.dependencies?.['discord.js']).toBe('^14.19.0');
     expect(trackedInRepository('package-lock.json')).toBe(false);
     expect(trackedInRepository('npm-shrinkwrap.json')).toBe(false);
     expect(trackedInRepository('apps/bot/package.json')).toBe(true);

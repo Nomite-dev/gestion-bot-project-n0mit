@@ -7,7 +7,7 @@
     "@nomite/core": "*",
     "@nomite/sdk": "*",
     "@nomite/database": "*",
-    "discord.js": "^14.16.0",
+    "discord.js": "^14.19.0",
     "zod": "^3.23.8"
   }
 }

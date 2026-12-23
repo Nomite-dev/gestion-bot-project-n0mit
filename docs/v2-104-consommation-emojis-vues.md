@@ -1,5 +1,7 @@
 # V2-104 — Consommation des émojis d’application dans les vues clés
 
+> Mise à jour V2-105 (23/12/2026) : le plancher déclaré est relevé à `discord.js: ^14.19.0` sans migration de vue ; la section 3 ci-dessous conserve le constat historique V2-104.
+
 Date : 2026-12-23. Périmètre : `apps/bot`. Aucune nouvelle migration, aucune nouvelle commande slash, aucun changement de version applicative. Les fichiers cœurs `bots.ts`, `http.ts`, `packs.ts` et `packs3.ts` ne sont pas modifiés.
 
 ## 1. Chaîne de résolution

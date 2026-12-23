@@ -1,5 +1,7 @@
 # V2-103 — Socle d'émojis d'application et audit des composants V2
 
+> Mise à jour V2-105 (23/12/2026) : le plancher déclaré est relevé à `discord.js: ^14.19.0` dans les 21 manifests du monorepo ; le constat ci-dessous reste l’audit historique V2-103.
+
 Date : 2026-12-23. Périmètre : `apps/bot`. Aucune nouvelle migration, aucune nouvelle commande slash, aucun changement de version applicative.
 
 ## 1. Jeu d'icônes et licence
