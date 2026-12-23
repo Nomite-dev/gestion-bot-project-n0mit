@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { commandCardPayload } from './command-cards';
+import { payloadWithComponentsV2Ephemeral } from './components-v2-compat';
 import { sendSpecWithV2Fallback } from './components-v2-response';
 import { boundedNotice, checkPrefixInput, saveGuildPrefix, storageFailureEmbed } from './command-quality';
 import { buildPartnersUnavailableEmbed } from './command-quality-lot3';
@@ -77,7 +78,7 @@ import { createPartnerInviteProvider, type PartnerInviteGuildLike } from './part
 import { ackPartnerPanelUpdate, isPartnerChannelSelectInteraction, isPartnerStringSelectInteraction } from './partners-interactions';
 import { routeHelpInteraction } from './help-router';
 import { EXTENSIONS_REFRESH_ID, EXTENSIONS_API_ID, EXTENSIONS_API_TEST_PREFIX, buildExtensionsPanel, canManageExtensions, parseExtensionToggleId } from './extensions-panel';
-import { botApiCheckResult, botApiStatusText, collectBotApiStatus } from './bot-api-status';
+import { botApiCheckResult, botApiStatusText, buildBotApiStatusEmbed, collectBotApiStatus } from './bot-api-status';
 import { recordApiTest } from './api-key-admin';
 import {
   createDiscordPartnerTransport,
@@ -1358,7 +1359,16 @@ export class BotRunner {
         }
         await EXTENSION_RUNTIME.loadGuild(bot.id, msg.guild.id);
         const status = await collectBotApiStatus(EXTENSION_RUNTIME, prisma as any, { botId: bot.id, guildId: msg.guild.id });
-        await msg.reply({ embeds: [toEmbed({ title: 'Etat des API', description: botApiStatusText(status) })] }).catch(() => {});
+        const apiSpec = buildBotApiStatusEmbed(status);
+        await sendSpecWithV2Fallback(
+          (payload) => msg.reply(payload),
+          apiSpec,
+          { embeds: [toEmbed({ title: apiSpec.title, description: apiSpec.description })] },
+          {
+            category: 'outils',
+            onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: 'api', reason: info.reason }),
+          },
+        ).catch(() => {});
         return;
       }
       if (!cmd) return;
@@ -1527,7 +1537,15 @@ export class BotRunner {
             await i.reply({ content: outcome.text, flags: MessageFlags.Ephemeral }).catch(() => {});
             return;
           }
-          await i.reply({ content: botApiStatusText(status), flags: MessageFlags.Ephemeral }).catch(() => {});
+          await sendSpecWithV2Fallback(
+            (payload) => i.reply(payloadWithComponentsV2Ephemeral(payload) as unknown as InteractionReplyOptions),
+            buildBotApiStatusEmbed(status),
+            { content: botApiStatusText(status), flags: MessageFlags.Ephemeral } as unknown as Parameters<typeof sendSpecWithV2Fallback>[2],
+            {
+              category: 'outils',
+              onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: 'api', reason: info.reason }),
+            },
+          ).catch(() => {});
           return;
         }
         await i.deferUpdate().catch(() => {});
