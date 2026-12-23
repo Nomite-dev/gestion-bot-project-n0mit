@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-23",
+  "library": {
+    "name": "Lucide",
+    "url": "https://lucide.dev",
+    "license": "ISC",
+    "licenseFile": "LICENSE-lucide.txt",
+    "note": "ISC pour Lucide ; MIT pour les pictogrammes derives de Feather (voir LICENSE-lucide.txt)."
+  },
+  "image": {
+    "format": "png",
+    "width": 128,
+    "height": 128,
+    "maxBytes": 262144,
+    "background": "transparent",
+    "foreground": "#ffffff"
+  },
+  "icons": [
+    {
+      "key": "general",
+      "domain": "general",
+      "name": "nomite_general",
+      "fallback": "📘",
+      "file": "nomite-general.png",
+      "source": "lucide:book-open",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/book-open.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "administration",
+      "domain": "administration",
+      "name": "nomite_administration",
+      "fallback": "⚙️",
+      "file": "nomite-administration.png",
+      "source": "lucide:settings",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/settings.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "moderation",
+      "domain": "moderation",
+      "name": "nomite_moderation",
+      "fallback": "🛡️",
+      "file": "nomite-moderation.png",
+      "source": "lucide:shield",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/shield.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "membres",
+      "domain": "membres",
+      "name": "nomite_membres",
+      "fallback": "👥",
+      "file": "nomite-membres.png",
+      "source": "lucide:users",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/users.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "serveur",
+      "domain": "serveur",
+      "name": "nomite_serveur",
+      "fallback": "🏠",
+      "file": "nomite-serveur.png",
+      "source": "lucide:server",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/server.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "accueil",
+      "domain": "accueil",
+      "name": "nomite_accueil",
+      "fallback": "👋",
+      "file": "nomite-accueil.png",
+      "source": "lucide:hand",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/hand.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "automod",
+      "domain": "automod",
+      "name": "nomite_automod",
+      "fallback": "🤖",
+      "file": "nomite-automod.png",
+      "source": "lucide:bot",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/bot.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "tickets",
+      "domain": "tickets",
+      "name": "nomite_tickets",
+      "fallback": "🎫",
+      "file": "nomite-tickets.png",
+      "source": "lucide:ticket",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/ticket.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "jeux",
+      "domain": "jeux",
+      "name": "nomite_jeux",
+      "fallback": "🎲",
+      "file": "nomite-jeux.png",
+      "source": "lucide:gamepad-2",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/gamepad-2.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "activite",
+      "domain": "activite",
+      "name": "nomite_activite",
+      "fallback": "📊",
+      "file": "nomite-activite.png",
+      "source": "lucide:chart-column",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/chart-column.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "outils",
+      "domain": "outils",
+      "name": "nomite_outils",
+      "fallback": "🧰",
+      "file": "nomite-outils.png",
+      "source": "lucide:wrench",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/wrench.svg",
+      "license": "ISC"
+    },
+    {
+      "key": "owner",
+      "domain": "owner",
+      "name": "nomite_owner",
+      "fallback": "🔑",
+      "file": "nomite-owner.png",
+      "source": "lucide:key-round",
+      "sourceUrl": "https://github.com/lucide-icons/lucide/blob/main/icons/key-round.svg",
+      "license": "ISC"
+    }
+  ]
+}
