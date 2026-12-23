@@ -180,7 +180,8 @@ describe('V2-99 coffre de cles API', () => {
   });
 
   it('enregistre le dernier test IA, sans secret, et l expose dans la commande api', async () => {
-    const { prisma } = memoryPrisma();
+    const { prisma, settings } = memoryPrisma();
+    settings.set(GUILD + '|' + BOT + ':ai-assistant', { settings: { enabled: true, provider: 'groq', model: 'llama-3.1-8b-instant', apiKeyEncrypted: null, apiKeyMasked: null } });
     const rt = runtime();
     const rot = await handleApiKeyAdminRequest({ method: 'POST', path: API_KEY_ADMIN_PATH + '/rotate', body: { botId: BOT, guildId: GUILD, target: 'ai', apiKey: AI_KEY_2, confirm: true }, session: true, csrf: true, prisma, encryptionKey: ENC });
     expect(rot?.status).toBe(200);
