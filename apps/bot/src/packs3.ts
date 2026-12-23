@@ -4,6 +4,7 @@ import type { Command, Ctx, EmbedSpec } from './commands';
 import { buildSetupGuide, normalizeLocale, translate, uxTitle } from '@nomite/core';
 import { formatConnectors } from './connector-display';
 import { maskLicenceKey } from './licence-admin';
+import { buildDiagnosticV2Text, buildStatisticsV2Text } from './diagnostics-v2';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, storageFailureEmbed } from './command-quality';
 import { buildForbiddenWordsEmbed, buildOpenTicketsEmbed, buildRecentSanctionsEmbed, OPEN_TICKETS_LIMIT, RECENT_SANCTIONS_LIMIT } from './command-quality-lot2';
@@ -1128,7 +1129,12 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
     }
     case 'statistiques': {
       const sanctions = await cnt('sanction', { guildId: gid }); const tickets = await cnt('ticket', { guildId: gid }); const giveaways = await cnt('giveaway', { guildId: gid });
-      return { title: 'Statistiques du serveur', description: 'Membres : **' + (g.memberCount ?? 0) + '**. Sanctions : **' + sanctions + '**. Tickets : **' + tickets + '**. Tirages : **' + giveaways + '**.' };
+      const members = Number(g.memberCount ?? 0) || 0;
+      return {
+        title: 'Statistiques du serveur',
+        description: 'Membres : **' + (g.memberCount ?? 0) + '**. Sanctions : **' + sanctions + '**. Tickets : **' + tickets + '**. Tirages : **' + giveaways + '**.',
+        v2Text: buildStatisticsV2Text({ guildName: g.name, members, sanctions, tickets, giveaways }),
+      };
     }
     case 'etat-modules': {
       let rows: any[] = []; try { rows = await (prisma as any).botModule.findMany({ where: { botId: b } }); } catch { /* ignore */ }
@@ -1178,15 +1184,23 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
       const partnerLine = p
         ? (p.configured ? (p.connected ? '✅ Connectée' : '⚠️ Configurée mais non connectée') + ' · clé ' + (p.keyMasked ?? 'masquée') : '⚪ Non configurée (aucune clé VH_PARTNER_KEY)') + (p.lastError ? ' · dernière erreur : ' + String(p.lastError).slice(0, 120) : '')
         : '⚪ Runtime Partenariats indisponible dans ce contexte';
+      const botLine = ctx.botName + ' · ping ' + ctx.pingMs + ' ms · ' + ctx.uptimeSec + ' s';
       return {
         title: 'Diagnostic du serveur',
         description: checks.join('\n'),
         fields: [
           { name: 'Références mortes', value: missingRefs.length ? missingRefs.join('\n') : 'Aucune', inline: false },
           { name: 'API Partenariats', value: partnerLine, inline: false },
-          { name: 'Bot', value: ctx.botName + ' · ping ' + ctx.pingMs + ' ms · ' + ctx.uptimeSec + ' s', inline: true },
+          { name: 'Bot', value: botLine, inline: true },
         ],
         footer: 'Diagnostic serveur — aucune clé secrète affichée',
+        v2Text: buildDiagnosticV2Text({
+          guildName: g.name,
+          checks,
+          deadRefs: missingRefs,
+          partnerLine,
+          botLine,
+        }),
       };
     }
     case 'aide-roles-temp':
