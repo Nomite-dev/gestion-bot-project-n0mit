@@ -206,7 +206,7 @@ describe('V2-94 quotas journaliers IA et coupure par serveur', () => {
   });
 
   it('conserve slash 435/223/23, 25 migrations et publie 0.4.0', () => {
-    expect(VERSION).toBe('0.4.0');
+    expect(VERSION).toBe('0.5.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG[0]?.points.join(' ')).toContain('Triage');
     expect(CHANGELOG[0]?.points.join(' ')).toContain('tokens');
