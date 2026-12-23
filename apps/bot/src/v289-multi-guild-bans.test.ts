@@ -367,7 +367,7 @@ describe('V2-89 - bannissements multi-serveurs admin', () => {
   });
 
   it('conserve slash 435/223/23, 25 migrations et publie 0.3.25', async () => {
-    expect(VERSION).toBe('0.6.0');
+    expect(VERSION).toBe('0.7.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG.some((entry) => entry.version === '0.3.24')).toBe(true);
     expect(CHANGELOG.find((entry) => entry.version === '0.3.25')?.points.join(' ')).toContain('300');

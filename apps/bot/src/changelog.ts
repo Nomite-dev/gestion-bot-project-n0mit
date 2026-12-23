@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,19 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.7.0',
+    date: '2026-12-23',
+    titre: 'Release 0.7.0 : regles conditionnelles, macros staff, annonces, reputation et autodiagnostic (V2-124 a V2-128)',
+    points: [
+      'Regles d automatisation conditionnelles (V2-124) : conditions combinables all/any sur neuf faits, onze operateurs, negation, priorite, cooldown avec retryAt, plan dry-run sans action reelle, masquage strict des secrets et des mentions de masse, apercu Components V2 borne a 4000 caracteres avec repli embed.',
+      'Macros staff reutilisables (V2-125) : variables a moustache autorisees, echappement et neutralisation des mentions, validation, rendu borne a 1900 caracteres, quatre macros predefinies et apercu Components V2 avec repli embed.',
+      'Planificateur d annonces et rappels dedupliques (V2-126) : cle de deduplication stable, controle des permissions par salon, calcul de la prochaine occurrence, masquage des textes et apercu Components V2 avec repli embed.',
+      'Reputation membre opt-in et recompenses boutique dynamiques (V2-127) : application d evenements, rachat de recompenses, partage des gratifications, masquage des identifiants, cinq regles par defaut et apercu Components V2 avec repli embed.',
+      'Self-check interactif par module (V2-128) : seuils d avertissement 250 ms et critique 800 ms, agregation par module, texte Components V2 borne a 4000 caracteres et repli embed.',
+      'Invariants conserves : 435 / 223 / 23 commandes slash, 228 groupees, 0 doublon, 25 migrations, 12 emojis Lucide, fichiers coeur bots.ts http.ts packs.ts packs3.ts intacts.',
+    ],
+  },
   {
     version: '0.6.0',
     date: '2026-12-23',
