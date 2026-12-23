@@ -13,6 +13,23 @@ export const BLACKLIST_CREDENTIALS_GUILD_ID = '__blacklist__';
 export const BLACKLIST_CREDENTIALS_MODULE_ID = 'api-credentials';
 export const API_TEST_SUMMARY_MAX = 240;
 export const API_TEST_MODULE_SUFFIX = ':api-tests';
+export const API_KEY_AGE_WARN_DAYS = 90;
+export const API_KEY_AGE_EXPIRE_DAYS = 180;
+export const API_KEY_AGE_MAX_DAYS = 3650;
+export type ApiKeyAgeStatus = 'missing' | 'ok' | 'warn' | 'expired' | 'unknown';
+export interface ApiKeyAgeInfo {
+  updatedAt: string | null;
+  ageDays: number | null;
+  warnAfterDays: number;
+  expiresAt: string | null;
+  expiresInDays: number | null;
+  status: ApiKeyAgeStatus;
+  message: string;
+}
+export interface ApiKeyHygiene extends ApiKeyAgeInfo {
+  formatValid: boolean | null;
+  formatMessage: string;
+}
 
 export interface ApiKeyPrismaLike {
   moduleSettings: {
@@ -59,6 +76,47 @@ export function maskApiKeyStrict(raw: unknown): string {
   if (!value) return '';
   if (value.length <= 8) return '****';
   return '****' + value.slice(-4);
+}
+
+/** Indicateur borne d anciennete et d expiration de cle, sans aucun secret. */
+export function assessApiKeyAge(updatedAt: unknown, now: Date = new Date(), configured = true): ApiKeyAgeInfo {
+  const base = { updatedAt: null as string | null, ageDays: null as number | null, warnAfterDays: API_KEY_AGE_WARN_DAYS, expiresAt: null as string | null, expiresInDays: null as number | null };
+  if (!configured) return { ...base, status: 'missing', message: 'aucune cle configuree' };
+  const raw = typeof updatedAt === 'string' ? updatedAt.trim() : '';
+  const parsed = raw ? Date.parse(raw) : NaN;
+  if (!raw || !Number.isFinite(parsed)) return { ...base, status: 'unknown', message: 'anciennete inconnue' };
+  const dayMs = 86400000;
+  const ageDays = Math.min(API_KEY_AGE_MAX_DAYS, Math.max(0, Math.floor((now.getTime() - parsed) / dayMs)));
+  const expiryMs = parsed + API_KEY_AGE_EXPIRE_DAYS * dayMs;
+  const expiresInDays = Math.max(-API_KEY_AGE_MAX_DAYS, Math.min(API_KEY_AGE_MAX_DAYS, Math.ceil((expiryMs - now.getTime()) / dayMs)));
+  let status: ApiKeyAgeStatus = 'ok';
+  let message = 'cle recente (' + ageDays + ' j)';
+  if (ageDays >= API_KEY_AGE_EXPIRE_DAYS) { status = 'expired'; message = 'cle expiree (' + ageDays + ' j) : rotation requise'; }
+  else if (ageDays >= API_KEY_AGE_WARN_DAYS) { status = 'warn'; message = 'cle ancienne (' + ageDays + ' j) : rotation recommandee'; }
+  return { ...base, updatedAt: new Date(parsed).toISOString(), ageDays, expiresAt: new Date(expiryMs).toISOString(), expiresInDays, status, message };
+}
+
+/** Verifie le format de la cle IA stockee sans jamais renvoyer son contenu. */
+export function assessStoredAiKeyFormat(provider: unknown, encrypted: unknown, encryptionKey?: string): boolean | null {
+  if (typeof encrypted !== 'string' || !encrypted || !encryptionKey) return null;
+  try { return validateAiKeyFormat(provider, decryptSecret(encrypted, encryptionKey)).ok; } catch { return null; }
+}
+
+/** Verifie le format de la cle Blacklist stockee sans jamais renvoyer son contenu. */
+export function assessStoredBlacklistKeyFormat(encrypted: unknown, encryptionKey?: string): boolean | null {
+  if (typeof encrypted !== 'string' || !encrypted || !encryptionKey) return null;
+  try { return validateBlacklistKeyFormat(decryptSecret(encrypted, encryptionKey)).ok; } catch { return null; }
+}
+
+function formatMessage(configured: boolean, formatValid: boolean | null): string {
+  if (!configured) return 'aucun format a verifier';
+  if (formatValid === true) return 'format valide';
+  if (formatValid === false) return 'format invalide : rotation requise';
+  return 'format non verifiable';
+}
+
+function buildHygiene(configured: boolean, updatedAt: unknown, formatValid: boolean | null, now: Date): ApiKeyHygiene {
+  return { ...assessApiKeyAge(updatedAt, now, configured), formatValid, formatMessage: formatMessage(configured, formatValid) };
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -168,18 +226,22 @@ export interface ApiKeyVaultState {
   ok: true;
   botId: string;
   guildId: string;
-  ai: { configured: boolean; keyMasked: string | null; provider: string; active: boolean };
-  blacklist: { configured: boolean; keyMasked: string | null; updatedAt: string | null };
+  ai: { configured: boolean; keyMasked: string | null; provider: string; active: boolean; updatedAt: string | null; hygiene: ApiKeyHygiene };
+  blacklist: { configured: boolean; keyMasked: string | null; updatedAt: string | null; hygiene: ApiKeyHygiene };
+  policy: { warnAfterDays: number; expireAfterDays: number };
   lastTests: ApiTestLog;
 }
 
-export async function describeApiKeyVault(prisma: ApiKeyPrismaLike, scope: { botId: string; guildId: string }): Promise<ApiKeyVaultState> {
+export async function describeApiKeyVault(prisma: ApiKeyPrismaLike, scope: { botId: string; guildId: string }, options: { encryptionKey?: string; now?: Date } = {}): Promise<ApiKeyVaultState> {
+  const now = options.now ?? new Date();
   const [aiCfg, blRecord, lastTests] = await Promise.all([
     loadStoredAiConfig(prisma, scope.botId, scope.guildId).catch(() => null),
     loadBlacklistVaultRecord(prisma),
     loadApiTestLog(prisma, scope.botId, scope.guildId).catch(() => emptyApiTestLog()),
   ]);
   const configuredAi = Boolean(aiCfg && aiCfg.apiKeyEncrypted);
+  const aiFormat = configuredAi ? assessStoredAiKeyFormat(aiCfg?.provider, aiCfg?.apiKeyEncrypted, options.encryptionKey) : null;
+  const blFormat = blRecord ? assessStoredBlacklistKeyFormat(blRecord.apiKeyEncrypted, options.encryptionKey) : null;
   return {
     ok: true,
     botId: scope.botId,
@@ -189,12 +251,16 @@ export async function describeApiKeyVault(prisma: ApiKeyPrismaLike, scope: { bot
       keyMasked: configuredAi ? (aiCfg && aiCfg.apiKeyMasked ? aiCfg.apiKeyMasked : null) : null,
       provider: aiCfg ? aiCfg.provider : 'groq',
       active: aiCfg ? isAiActive(aiCfg) : false,
+      updatedAt: configuredAi && aiCfg ? (aiCfg.updatedAt || null) : null,
+      hygiene: buildHygiene(configuredAi, aiCfg?.updatedAt, aiFormat, now),
     },
     blacklist: {
       configured: Boolean(blRecord),
       keyMasked: blRecord ? blRecord.apiKeyMasked : null,
       updatedAt: blRecord ? blRecord.updatedAt : null,
+      hygiene: buildHygiene(Boolean(blRecord), blRecord?.updatedAt, blFormat, now),
     },
+    policy: { warnAfterDays: API_KEY_AGE_WARN_DAYS, expireAfterDays: API_KEY_AGE_EXPIRE_DAYS },
     lastTests,
   };
 }
@@ -304,7 +370,17 @@ export async function handleApiKeyAdminRequest(deps: ApiKeyAdminDeps): Promise<A
       const query = deps.query ?? new URLSearchParams();
       const scope = readScope({ botId: query.get('botId') ?? '', guildId: query.get('guildId') ?? '' });
       if (!scope) return { status: 400, body: { error: 'botId et guildId valides requis', code: 'invalid_input' } };
-      return { status: 200, body: await describeApiKeyVault(deps.prisma, scope) as unknown as Record<string, unknown> };
+      return { status: 200, body: await describeApiKeyVault(deps.prisma, scope, { encryptionKey: deps.encryptionKey }) as unknown as Record<string, unknown> };
+    }
+    if (method === 'POST' && deps.path === API_KEY_ADMIN_PATH + '/validate') {
+      const scope = readScope(body);
+      if (!scope) return { status: 400, body: { error: 'botId et guildId valides requis', code: 'invalid_input' } };
+      const target = readTarget(body.target);
+      if (!target) return { status: 400, body: { error: 'cible invalide : ai ou blacklist attendu', code: 'invalid_target' } };
+      const check = target === 'ai'
+        ? validateAiKeyFormat((await loadStoredAiConfig(deps.prisma, scope.botId, scope.guildId)).provider, body.apiKey)
+        : validateBlacklistKeyFormat(body.apiKey);
+      return { status: 200, body: { ok: true, target, valid: check.ok, code: check.ok ? null : check.code, error: check.ok ? null : check.error } };
     }
     if (method === 'POST' && (deps.path === API_KEY_ADMIN_PATH + '/rotate' || deps.path === API_KEY_ADMIN_PATH + '/revoke')) {
       const scope = readScope(body);
@@ -319,7 +395,7 @@ export async function handleApiKeyAdminRequest(deps: ApiKeyAdminDeps): Promise<A
       if (!result.ok) return { status: result.status, body: { error: result.error, code: result.code } };
       const payload: Record<string, unknown> = { ok: true, target: result.target, action: result.action, keyMasked: result.keyMasked, configured: result.configured };
       if (result.hadKey !== undefined) payload.hadKey = result.hadKey;
-      payload.state = (await describeApiKeyVault(deps.prisma, scope)) as unknown as Record<string, unknown>;
+      payload.state = (await describeApiKeyVault(deps.prisma, scope, { encryptionKey: deps.encryptionKey })) as unknown as Record<string, unknown>;
       return { status: 200, body: payload };
     }
     return { status: 404, body: { error: 'route cles API inconnue', code: 'not_found' } };
