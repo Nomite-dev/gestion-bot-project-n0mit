@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,18 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.6.0',
+    date: '2026-12-23',
+    titre: 'Release 0.6.0 : supervision et outils staff (V2-119 a V2-121)',
+    points: [
+      'Centre de sante et incidents (V2-119) : vue web en lecture seule sur /health et un historique de deploiements, seuils de latence 250 ms et 800 ms, detection du cold start sous 120 s, controle des invariants 435 / 223 / 23, 228 groupees, 0 doublon et 12 emojis Lucide, incidents deduits et masquage strict des secrets.',
+      'Presets de configuration en dry-run (V2-120) : trois profils prets a l emploi (communaute, staff, association), plan qui ne duplique jamais un element deja actif, garde-fous par profil et previsualisation Components V2 bornee a 4000 caracteres avec repli embed.',
+      'Exports d audit masques (V2-121) : CSV a en-tete fixe et JSON stable, identifiants pseudonymises par un sel, mentions, courriels, identifiants numeriques et jetons nettoyes avant serialisation.',
+      'Digests staff dedupliques (V2-121) : fenetre de 6 h, 5 entrees maximum, rejets motives et vue Components V2 avec repli embed.',
+      '25 migrations inchangees, aucune commande slash ajoutee, les quatre fichiers coeurs restent intacts.',
+    ],
+  },
   {
     version: '0.5.0',
     date: '2026-12-23',
