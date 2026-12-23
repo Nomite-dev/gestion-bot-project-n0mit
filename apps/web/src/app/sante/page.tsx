@@ -1,6 +1,6 @@
-import { readManagerClientConfig } from '../lib/env';
-import { fetchManagerHealth } from '../lib/manager-client';
-import { buildHealthCenter } from '../lib/health-center';
+import { readManagerClientConfig } from '../../lib/env';
+import { fetchManagerHealth } from '../../lib/manager-client';
+import { buildHealthCenter } from '../../lib/health-center';
 
 export const dynamic = 'force-dynamic';
 
