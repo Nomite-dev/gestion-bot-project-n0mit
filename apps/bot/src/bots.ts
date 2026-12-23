@@ -74,7 +74,8 @@ import { createPartnerInviteProvider, type PartnerInviteGuildLike } from './part
 import { ackPartnerPanelUpdate, isPartnerChannelSelectInteraction, isPartnerStringSelectInteraction } from './partners-interactions';
 import { routeHelpInteraction } from './help-router';
 import { EXTENSIONS_REFRESH_ID, EXTENSIONS_API_ID, EXTENSIONS_API_TEST_PREFIX, buildExtensionsPanel, canManageExtensions, parseExtensionToggleId } from './extensions-panel';
-import { botApiCheckText, botApiStatusText, collectBotApiStatus } from './bot-api-status';
+import { botApiCheckResult, botApiStatusText, collectBotApiStatus } from './bot-api-status';
+import { recordApiTest } from './api-key-admin';
 import {
   createDiscordPartnerTransport,
   defaultPartnerChannelSettings,
@@ -1500,8 +1501,14 @@ export class BotRunner {
         if (i.customId === EXTENSIONS_API_ID || i.customId.startsWith(EXTENSIONS_API_TEST_PREFIX)) {
           await EXTENSION_RUNTIME.loadGuild(bot.id, i.guild.id);
           const status = await collectBotApiStatus(EXTENSION_RUNTIME, prisma as any, { botId: bot.id, guildId: i.guild.id });
-          const check = i.customId === EXTENSIONS_API_ID ? null : (i.customId.slice(EXTENSIONS_API_TEST_PREFIX.length) === 'blacklist' ? 'blacklist' : 'ai');
-          await i.reply({ content: check ? botApiCheckText(status, check) : botApiStatusText(status), ephemeral: true }).catch(() => {});
+          const check: 'ai' | 'blacklist' | null = i.customId === EXTENSIONS_API_ID ? null : (i.customId.slice(EXTENSIONS_API_TEST_PREFIX.length) === 'blacklist' ? 'blacklist' : 'ai');
+          if (check) {
+            const outcome = botApiCheckResult(status, check);
+            await recordApiTest(prisma as any, bot.id, i.guild.id, check, { ok: outcome.ok, summary: outcome.text }).catch(() => {});
+            await i.reply({ content: outcome.text, ephemeral: true }).catch(() => {});
+            return;
+          }
+          await i.reply({ content: botApiStatusText(status), ephemeral: true }).catch(() => {});
           return;
         }
         await i.deferUpdate().catch(() => {});
