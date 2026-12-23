@@ -122,6 +122,20 @@ export function buildComponentsV2TextContainer(
  * Payload pret pour un envoi V2 : uniquement flags IsComponentsV2 + components.
  * Aucun content, embed, sticker ni poll n'est ajoute (incompatibles avec le flag).
  */
+/**
+ * V2-107 : conserve un flag supplementaire (typiquement Ephemeral) sur une reponse
+ * deja en Components V2, sans exposer le flag V2 hors de ce module.
+ */
+export function payloadWithComponentsV2Ephemeral<T extends { flags?: unknown }>(
+  payload: T,
+): T & { flags: number } {
+  const raw = payload.flags as number | undefined;
+  const flags = raw === MessageFlags.IsComponentsV2
+    ? MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral
+    : MessageFlags.Ephemeral;
+  return { ...payload, flags } as unknown as T & { flags: number };
+}
+
 export function buildComponentsV2TextPayload(
   text: string,
   options: ComponentsV2TextContainerOptions = {},
