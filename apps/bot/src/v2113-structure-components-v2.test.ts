@@ -68,7 +68,7 @@ describe('V2-113 accueil, roles/salons et journal en Components V2 avec repli em
     for (const icon of manifest.icons) expect(text, icon.key).toContain('<:' + icon.name + ':');
     expect(text).toContain('Accueil');
     expect(text).toContain('<#123456789012345678>');
-    expect(text).toContain('bienvenue {membre} sur {serveur}');
+    expect(text).toContain('Bienvenue {membre} sur {serveur}');
     expect(text).toContain('Domaines de la charte');
 
     const payload = buildSpecV2Payload({ title: 'Accueil', domain: WELCOME_V2_DOMAIN, v2Text: text }, WELCOME_V2_DOMAIN);
