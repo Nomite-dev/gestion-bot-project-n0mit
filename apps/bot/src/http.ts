@@ -30,6 +30,7 @@ import { API_KEY_PANEL_JS } from './api-key-panel';
 import { handleAiAdminRequest, type AiPrismaLike, type AiRuntime } from './ai-assistant';
 import { handleMultiGuildBanAdminRequest, type BanAuditPrismaLike, type MultiGuildBanRuntime } from './multi-guild-bans';
 import { BlacklistApiGuard, handleBlacklistAdminRequest, handleBlacklistExternalRequest, readBlacklistBodyLimited, type BlacklistPrismaLike, type BlacklistService } from './blacklist-antiraid';
+import { SCHOOLBOT_BRIDGE_MAX_BODY_BYTES, type SchoolbotBridgeRuntime } from './schoolbot-bridge';
 
 export interface HealthPayload {
   ok: boolean;
@@ -88,6 +89,8 @@ export interface ServerOptions {
   blacklistApiKey?: string;
   /** Secret HMAC de l API externe blacklist, jamais logge. */
   blacklistHmacSecret?: string;
+  /** Pont opt-in n0mit SchoolBot (V2-116) : desactive si l option est absente. */
+  schoolbot?: SchoolbotBridgeRuntime;
 }
 
 interface Ev { at: number; level: 'info' | 'ok' | 'error'; text: string }
@@ -401,6 +404,20 @@ export function startServer(opts: ServerOptions) {
     if ((path === BLACKLIST_DOC_PATH || path === BLACKLIST_DOC_PRINT_PATH) && req.method === 'GET') {
       const html = renderBlacklistDocHtml({ print: path === BLACKLIST_DOC_PRINT_PATH || url.searchParams.get('print') === '1' });
       return send(res, 200, html, 'text/html; charset=utf-8', { 'Cache-Control': 'public, max-age=300, must-revalidate' });
+    }
+
+    if (path.startsWith('/api/schoolbot/')) {
+      if (!opts.schoolbot) return send(res, 503, { ok: false, error: 'connecteur SchoolBot inactif' });
+      const schoolbotBody = await readBlacklistBodyLimited(req, SCHOOLBOT_BRIDGE_MAX_BODY_BYTES);
+      if (!schoolbotBody.ok) return send(res, schoolbotBody.status, { ok: false, error: schoolbotBody.error });
+      const schoolbotResult = await opts.schoolbot.handle({
+        method: req.method ?? 'GET',
+        path,
+        headers: req.headers,
+        ip: clientIp,
+        rawBody: schoolbotBody.raw,
+      });
+      return send(res, schoolbotResult.status, schoolbotResult.body, 'application/json; charset=utf-8', schoolbotResult.headers ?? {});
     }
 
     if (path.startsWith('/api/external/')) {
