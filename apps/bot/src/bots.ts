@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@nomite/database';
 import { COMMANDS, EXTENSION_RUNTIME, REGISTRY, SLASH_JSON, findCommand, toEmbed, type Ctx } from './commands';
 import { commandCardPayload } from './command-cards';
+import { payloadWithComponentsV2Ephemeral } from './components-v2-compat';
 import { sendSpecWithV2Fallback } from './components-v2-response';
 import { boundedNotice, checkPrefixInput, saveGuildPrefix, storageFailureEmbed } from './command-quality';
 import { buildPartnersUnavailableEmbed } from './command-quality-lot3';
@@ -1537,12 +1538,7 @@ export class BotRunner {
             return;
           }
           await sendSpecWithV2Fallback(
-            (payload) => i.reply({
-              ...payload,
-              flags: payload.flags === MessageFlags.IsComponentsV2
-                ? (MessageFlags.Ephemeral | MessageFlags.IsComponentsV2)
-                : (payload.flags ?? MessageFlags.Ephemeral),
-            } as unknown as InteractionReplyOptions),
+            (payload) => i.reply(payloadWithComponentsV2Ephemeral(payload) as unknown as InteractionReplyOptions),
             buildBotApiStatusEmbed(status),
             { content: botApiStatusText(status), flags: MessageFlags.Ephemeral } as unknown as Parameters<typeof sendSpecWithV2Fallback>[2],
             {
