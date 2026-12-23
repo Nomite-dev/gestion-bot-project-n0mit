@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 vi.mock('@nomite/database', () => ({
@@ -19,6 +20,15 @@ import { planSlashSync } from '../src/slash-sync';
 
 const ROOT = process.cwd();
 const manifestPath = join(ROOT, 'apps/bot/assets/app-emojis/manifest.json');
+
+function trackedInRepository(path: string): boolean {
+  try {
+    execFileSync('git', ['ls-files', '--error-unmatch', path], { cwd: ROOT, stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const helpCtx: HelpContext = {
   prefix: '?',
@@ -145,8 +155,9 @@ describe('V2-104 consommation des emojis application dans les vues cles', () => 
   it('documente la contrainte discord.js actuelle sans bump dans la PR', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'apps/bot/package.json'), 'utf8')) as { dependencies?: Record<string, string> };
     expect(pkg.dependencies?.['discord.js']).toBe('^14.16.0');
-    expect(existsSync(join(ROOT, 'package-lock.json'))).toBe(false);
-    expect(existsSync(join(ROOT, 'npm-shrinkwrap.json'))).toBe(false);
+    expect(trackedInRepository('package-lock.json')).toBe(false);
+    expect(trackedInRepository('npm-shrinkwrap.json')).toBe(false);
+    expect(trackedInRepository('apps/bot/package.json')).toBe(true);
     const note = readFileSync(join(ROOT, 'docs/v2-104-consommation-emojis-vues.md'), 'utf8');
     expect(note).toContain('^14.16.0');
     expect(note).toContain('14.19.0');
