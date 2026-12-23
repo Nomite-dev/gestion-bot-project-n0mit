@@ -16,6 +16,7 @@ import { VERSION } from './changelog';
 import { syncApplicationEmojis } from './app-emojis';
 import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@nomite/automations';
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
+import { createStaffMacroRegistry } from './staff-macros-wiring';
 import { createDiscordAutomationGateway } from './automation-discord';
 import { createVictorHugoPartnersRuntime } from './partners-vh-runtime';
 import { createConnectorRuntime, resolveConnectorRuntimeConfig } from './connector-runtime';
@@ -36,6 +37,8 @@ const automationCenter = createAutomationCenter({
   gateway: createDiscordAutomationGateway(() => legacy?.client ?? null),
   idempotency: createPrismaAutomationIdempotencyStore(),
 });
+/** Registre des macros staff V2-125 (cablage V2-130) : amorce par serveur avec les macros d'exemple. */
+const staffMacroRegistry = createStaffMacroRegistry();
 /** Integration Partenariats : opt-in par VH_PARTNER_KEY, inactive sinon. */
 const partnersRuntime = createVictorHugoPartnersRuntime({
   apiKey: env.VH_PARTNER_KEY,
@@ -97,7 +100,7 @@ startServer({
     encryptionKey: env.BOT_ENCRYPTION_KEY,
     deployHookUrl: env.DEPLOY_HOOK_URL,
     bots: runner,
-    automations: () => automationCenter.snapshot(25),
+    automations: () => Object.assign(automationCenter.snapshot(25), { staffMacros: staffMacroRegistry.list('global').length }),
     partners: () => partnersRuntime.status(),
     connectors: () => connectorRuntime.snapshot(),
     blacklist: blacklistService,
@@ -192,7 +195,7 @@ startServer({
 
   manager.register(await discoverModules(env.MODULES_DIR, logger));
   manager.bindEvents();
-  bindAutomationEvents(bot, automationCenter.runtime);
+  bindAutomationEvents(bot, automationCenter.runtime, automationCenter.rules);
 
   bot.on(Events.InteractionCreate, (i) => manager.handleInteraction(i));
   bot.on(Events.InteractionCreate, async (i) => {
