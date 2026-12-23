@@ -58,7 +58,7 @@ describe('V2-95 - nettoyage du centre d aide', () => {
   });
 
   it('laisse ?version intact avec la version courante et ses notes', () => {
-    expect(VERSION).toBe('0.3.30');
+    expect(VERSION).toBe('0.4.0');
     expect(CHANGELOG[0]?.version).toBe(VERSION);
     expect(typeof buildVersionEmbed).toBe('function');
     const embed = buildVersionEmbed({
