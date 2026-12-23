@@ -61,6 +61,8 @@ export interface HealthPayload {
   externalConnectors?: unknown;
   /** Synthese des intents privilegies (V2-72) : manquants par bot, exposee au panneau. */
   intents?: unknown;
+  /** Diagnostic borne des commandes slash ignorees (V2-101), sans secret. */
+  slash?: unknown;
 }
 
 export interface ServerOptions {
@@ -703,7 +705,7 @@ export function startServer(opts: ServerOptions) {
             out.push({ bot: b.name, error: String(err instanceof Error ? err.message : err), checks: [] });
           }
         }
-        return send(res, 200, { at: new Date().toISOString(), diagnostics: out });
+        return send(res, 200, { at: new Date().toISOString(), slash: bots.slashDiagnostic(), diagnostics: out });
       }
 
       if (path === '/api/panel-ops' && req.method === 'GET') {

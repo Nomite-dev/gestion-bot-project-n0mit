@@ -24,6 +24,7 @@ import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitin
 import { VERSION } from './changelog';
 import { planSlashSync } from './slash-sync';
 import { flattenSlashOptions, resolveGroupedSlashCommand } from './slash-groups';
+import { documentedSlashDiagnostic, summarizeSlashPlan, type SlashDiagnostic } from './slash-report';
 import { CONTEXT_MENU_JSON } from './context-menus';
 import { handleContextMenuInteraction } from './context-menu-runtime';
 import { handleAutocompleteInteraction } from './autocomplete';
@@ -439,6 +440,17 @@ export class BotRunner {
       }
     }
     return out;
+  }
+
+  /** Diagnostic borne des commandes slash ignorees (V2-101), lu par /health et /api/diagnostics. */
+  slashDiagnostic(): SlashDiagnostic {
+    for (const b of this.running.values()) {
+      const moduleCommands = b.modules?.commandsJson();
+      if (moduleCommands && moduleCommands.length) {
+        return summarizeSlashPlan(planSlashSync({ moduleCommands, botCommands: SLASH_JSON }));
+      }
+    }
+    return documentedSlashDiagnostic();
   }
 
   /** Rapport de sante borne des modules charges par les gestionnaires des bots en ligne. */
