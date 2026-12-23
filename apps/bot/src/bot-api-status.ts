@@ -1,12 +1,14 @@
 /**
- * V2-98 - etat des API du bot pour les administrateurs.
+ * V2-98/V2-99 - etat des API du bot pour les administrateurs.
  * Sortie bornee et masquee : aucune cle, aucun token, aucun appel externe.
+ * V2-99 : date et resultat du dernier test (Tester IA / Tester Blacklist) et coffre de cle Blacklist.
  */
 import { redactSecrets } from '@nomite/core';
 import { loadStoredAiConfig, type AiPrismaLike } from './ai-assistant';
 import { loadPrismaBlacklistGuardState, type BlacklistPrismaLike } from './blacklist-antiraid';
 import type { ExtensionRuntime, ExtensionScope } from './extension-registry';
 import { listExtensionLifecycle, type ExtensionAdminPrismaLike } from './extension-lifecycle';
+import { emptyApiTestLog, loadApiTestLog, loadBlacklistVaultRecord, type ApiTestLog, type ApiTestRecord } from './api-key-admin';
 
 export const BOT_API_TEXT_MAX = 1800;
 
@@ -14,6 +16,8 @@ export interface BotApiStatus {
   ai: { enabled: boolean; configured: boolean; provider: string; model: string; keyMasked: string } | null;
   blacklist: { enabled: boolean; entries: number; apiConfigured: boolean; keyMasked: string; hmacConfigured: boolean } | null;
   extensions: { installed: number; active: number; unavailable: number };
+  /** V2-99 : dernier test enregistre par cible, horodate et borne, sans secret. */
+  lastTests?: ApiTestLog;
 }
 
 function mask(value: unknown, max = 80): string {
@@ -21,10 +25,12 @@ function mask(value: unknown, max = 80): string {
 }
 
 export async function collectBotApiStatus(runtime: ExtensionRuntime, prisma: AiPrismaLike & BlacklistPrismaLike & ExtensionAdminPrismaLike, scope: ExtensionScope): Promise<BotApiStatus> {
-  const [entries, ai, blacklist] = await Promise.all([
+  const [entries, ai, blacklist, lastTests, blacklistVault] = await Promise.all([
     listExtensionLifecycle(runtime, prisma, scope).catch(() => []),
     loadStoredAiConfig(prisma, scope.botId, scope.guildId).catch(() => null),
     loadPrismaBlacklistGuardState(prisma, scope.botId, scope.guildId).catch(() => null),
+    loadApiTestLog(prisma as unknown as Parameters<typeof loadApiTestLog>[0], scope.botId, scope.guildId).catch(() => emptyApiTestLog()),
+    loadBlacklistVaultRecord(prisma as unknown as Parameters<typeof loadBlacklistVaultRecord>[0]).catch(() => null),
   ]);
   return {
     ai: ai ? {
@@ -37,8 +43,8 @@ export async function collectBotApiStatus(runtime: ExtensionRuntime, prisma: AiP
     blacklist: blacklist ? {
       enabled: blacklist.enabled === true,
       entries: Array.isArray(blacklist.entries) ? blacklist.entries.length : 0,
-      apiConfigured: false,
-      keyMasked: 'non exposee',
+      apiConfigured: Boolean(blacklistVault),
+      keyMasked: blacklistVault ? mask(blacklistVault.apiKeyMasked || '****') : 'non exposee',
       hmacConfigured: false,
     } : null,
     extensions: {
@@ -46,7 +52,14 @@ export async function collectBotApiStatus(runtime: ExtensionRuntime, prisma: AiP
       active: entries.filter((entry) => entry.active).length,
       unavailable: entries.filter((entry) => entry.unavailable).length,
     },
+    lastTests: lastTests ?? emptyApiTestLog(),
   };
+}
+
+function lastTestLabel(last: ApiTestRecord | null | undefined): string {
+  if (!last) return 'aucun test enregistre';
+  const summary = mask(last.summary, 100);
+  return (last.ok ? 'OK' : 'echec') + ' le ' + mask(last.at, 40) + (summary ? ' - ' + summary : '');
 }
 
 export function botApiStatusText(status: BotApiStatus): string {
@@ -55,9 +68,13 @@ export function botApiStatusText(status: BotApiStatus): string {
   else if (!status.ai.enabled) lines.push('IA BYOK : desactivee (opt-in)');
   else if (!status.ai.configured) lines.push('IA BYOK : activee mais cle absente');
   else lines.push('IA BYOK : active, ' + status.ai.provider + ' / ' + status.ai.model + ', cle ' + status.ai.keyMasked);
+  const vaultBlacklist = status.blacklist && status.blacklist.apiConfigured ? ', cle geree ' + status.blacklist.keyMasked : '';
   if (!status.blacklist) lines.push('Blacklist : indisponible (lecture impossible)');
-  else lines.push('Blacklist : ' + (status.blacklist.enabled ? 'active' : 'desactivee') + ', ' + status.blacklist.entries + ' entree(s)');
+  else lines.push('Blacklist : ' + (status.blacklist.enabled ? 'active' : 'desactivee') + ', ' + status.blacklist.entries + ' entree(s)' + vaultBlacklist);
   lines.push('Extensions : ' + status.extensions.active + ' active(s) / ' + status.extensions.installed + ' installee(s), ' + status.extensions.unavailable + ' indisponible(s)');
+  const tests = status.lastTests;
+  lines.push('Dernier test IA : ' + lastTestLabel(tests?.ai));
+  lines.push('Dernier test Blacklist : ' + lastTestLabel(tests?.blacklist));
   lines.push('', 'Aucun secret affiche. Les tests sont des controles de configuration locaux, sans appel externe.');
   return lines.join('\n').slice(0, BOT_API_TEXT_MAX);
 }
@@ -72,4 +89,11 @@ export function botApiCheckText(status: BotApiStatus, action: 'ai' | 'blacklist'
   }
   if (!status.blacklist) return 'Test Blacklist : etat indisponible.';
   return 'Test Blacklist : ' + (status.blacklist.enabled ? 'active' : 'desactivee') + ', lecture d etat OK, ' + status.blacklist.entries + ' entree(s).';
+}
+
+/** V2-99 : resultat structure du controle, destine a etre horodate dans l etat expose. */
+export function botApiCheckResult(status: BotApiStatus, action: 'ai' | 'blacklist'): { ok: boolean; text: string } {
+  const text = botApiCheckText(status, action);
+  if (action === 'ai') return { ok: Boolean(status.ai && status.ai.enabled && status.ai.configured), text };
+  return { ok: Boolean(status.blacklist && status.blacklist.enabled), text };
 }

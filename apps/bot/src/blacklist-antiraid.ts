@@ -670,6 +670,8 @@ export type BlacklistApiAuthResult =
 export class BlacklistApiGuard {
   private readonly apiKey: string;
   private readonly hmacSecret: string;
+  /** V2-99 : cle du coffre admin (stockee chiffree en base), prioritaire sur la cle d environnement. */
+  private apiKeyOverride: string | null = null;
   private readonly now: () => number;
   private readonly limiter: PanelPostRateLimiter;
   private readonly nonces = new Map<string, number>();
@@ -682,12 +684,22 @@ export class BlacklistApiGuard {
     this.limiter = new PanelPostRateLimiter(BLACKLIST_API_RATE_LIMIT, options.maxEntries ?? 1000);
   }
 
+  /** Applique ou retire la cle issue du coffre ; null revient a la cle d environnement. */
+  useApiKeyOverride(apiKey: string | null | undefined): void {
+    const value = typeof apiKey === 'string' ? apiKey.trim() : '';
+    this.apiKeyOverride = value || null;
+  }
+
+  private effectiveApiKey(): string {
+    return this.apiKeyOverride || this.apiKey;
+  }
+
   get configured(): boolean {
-    return Boolean(this.apiKey && this.hmacSecret);
+    return Boolean(this.effectiveApiKey() && this.hmacSecret);
   }
 
   status(): Record<string, unknown> {
-    return { ...blacklistApiStatus({ apiKey: this.apiKey, hmacSecret: this.hmacSecret }), activeNonces: this.nonces.size };
+    return { ...blacklistApiStatus({ apiKey: this.effectiveApiKey(), hmacSecret: this.hmacSecret }), activeNonces: this.nonces.size, vaultOverride: Boolean(this.apiKeyOverride) };
   }
 
   private pruneNonces(now: number): void {
@@ -702,7 +714,7 @@ export class BlacklistApiGuard {
     }
     if (!this.configured) return { ok: false, status: 503, error: 'API blacklist non configuree' };
     const key = headerValue(input.headers, BLACKLIST_API_HEADERS.key);
-    if (!key || !sameSecret(key, this.apiKey)) return { ok: false, status: 401, error: 'authentification blacklist invalide' };
+    if (!key || !sameSecret(key, this.effectiveApiKey())) return { ok: false, status: 401, error: 'authentification blacklist invalide' };
     const timestampRaw = headerValue(input.headers, BLACKLIST_API_HEADERS.timestamp);
     if (!/^\d{10,13}$/.test(timestampRaw)) return { ok: false, status: 401, error: 'timestamp blacklist invalide' };
     const timestampMs = timestampRaw.length === 10 ? Number(timestampRaw) * 1000 : Number(timestampRaw);
