@@ -69,7 +69,9 @@ describe('V2-130 cablage runtime automatisation et macros staff', () => {
       channel: { name: 'general' }, attachments: { size: 0 },
       member: { roles: { cache: new Map([['r1', { id: 'r1' }]]) } },
     } as never);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let i = 0; i < 100 && center.snapshot().status.executed === 0; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     const last = center.rules.lastPreview();
     expect(last?.result.dryRun).toBe(true);
     expect(last?.result.matched.map((rule) => rule.ruleId)).toEqual(['pub']);
