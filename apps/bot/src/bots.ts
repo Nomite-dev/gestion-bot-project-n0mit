@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, MessageFlags, GatewayIntentBits, ModalBuilder, PermissionFlagsBits, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember, type Message } from 'discord.js';
 import { BLACKLIST_EXTENSION_ID, allLogChannels, applyConfigPreview, buildPilotageAuditReport, evaluateLicence, isLogLoopMessage, licenceAllows, normalizeLogRoutes, PilotageAuditTrail, previewConfigChange, resolveLogChannel, type ConfigPreview, type LicenceSnapshot, type LogRouteCategory, type LogRoutes, type Logger, type ModuleManifest } from '@nomite/core';
 import { z } from 'zod';
 import { prisma } from '@nomite/database';
@@ -1495,7 +1495,7 @@ export class BotRunner {
       if (i.isButton() && (i.customId === EXTENSIONS_REFRESH_ID || i.customId.startsWith('ext:toggle:') || i.customId === EXTENSIONS_API_ID || i.customId.startsWith(EXTENSIONS_API_TEST_PREFIX)) && i.guild) {
         const extensionOwnerId = await botOwner(bot.id);
         if (!canManageExtensions(i.memberPermissions ?? null, i.user.id, i.guild.ownerId, extensionOwnerId)) {
-          await i.reply({ content: 'Réservé au propriétaire ou à un manager (Gérer le serveur).', ephemeral: true }).catch(() => {});
+          await i.reply({ content: 'Réservé au propriétaire ou à un manager (Gérer le serveur).', flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
         if (i.customId === EXTENSIONS_API_ID || i.customId.startsWith(EXTENSIONS_API_TEST_PREFIX)) {
@@ -1505,10 +1505,10 @@ export class BotRunner {
           if (check) {
             const outcome = botApiCheckResult(status, check);
             await recordApiTest(prisma as any, bot.id, i.guild.id, check, { ok: outcome.ok, summary: outcome.text }).catch(() => {});
-            await i.reply({ content: outcome.text, ephemeral: true }).catch(() => {});
+            await i.reply({ content: outcome.text, flags: MessageFlags.Ephemeral }).catch(() => {});
             return;
           }
-          await i.reply({ content: botApiStatusText(status), ephemeral: true }).catch(() => {});
+          await i.reply({ content: botApiStatusText(status), flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
         await i.deferUpdate().catch(() => {});
@@ -1527,7 +1527,7 @@ export class BotRunner {
         }
         const extensionPrefix = await prefixFor(bot.id, i.guild.id, '!');
         await i.editReply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix: extensionPrefix, scope: extensionScope })).catch(() => {});
-        await i.followUp({ content: extensionNotice, ephemeral: true }).catch(() => {});
+        await i.followUp({ content: extensionNotice, flags: MessageFlags.Ephemeral }).catch(() => {});
         return;
       }
       if (isPartnerChannelSelectInteraction(i) && i.guild) {
@@ -1569,7 +1569,7 @@ export class BotRunner {
         return;
       }
       if (i.isButton() && i.customId === 'cfg:btn:ticketpanel' && i.guild && i.channel && 'send' in i.channel) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const panel = {
           embeds: [new EmbedBuilder().setColor(embedCharterColor('tickets')).setTitle(embedCharterTitle('tickets', 'Assistance')).setDescription('Besoin d aide ? Ouvre un ticket prive.\nUn membre du staff te repondra dans le salon cree.')],
           components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('ticket:open').setLabel('Ouvrir un ticket').setEmoji('🎫').setStyle(ButtonStyle.Primary))],
@@ -1591,7 +1591,7 @@ export class BotRunner {
       if (i.isModalSubmit() && i.customId === 'ticket:modal' && i.guild && i.member) {
         const sujet = i.fields.getTextInputValue('sujet').trim().slice(0, 200) || 'Support';
         const member = i.member as GuildMember;
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         if (!(await moduleOn(bot.id, i.guild.id, 'tickets'))) {
           await i.editReply({ content: 'Les tickets sont fermes sur ce serveur.' }).catch(() => {});
           return;
@@ -1639,12 +1639,12 @@ export class BotRunner {
       if (i.isUserSelectMenu() && (i.customId === 'ticket:add' || i.customId === 'ticket:remove') && i.guild && i.member) {
         const staff = (i.member as GuildMember).permissions.has(PermissionFlagsBits.ManageChannels);
         if (!staff) {
-          await i.reply({ content: 'Seul le staff peut gerer les membres du ticket.', ephemeral: true }).catch(() => {});
+          await i.reply({ content: 'Seul le staff peut gerer les membres du ticket.', flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
         const target = i.values[0];
         const ch = i.channel;
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         if (target && ch && 'permissionOverwrites' in ch) {
           const allow = i.customId === 'ticket:add';
           await (ch as any).permissionOverwrites.edit(target, {
@@ -1659,13 +1659,13 @@ export class BotRunner {
         return;
       }
       if (i.isButton() && i.customId === 'ticket:claim' && i.guild && i.member) {
-        await i.reply({ content: 'Ticket pris en charge par <@' + (i.member as any).id + '>.', ephemeral: false }).catch(() => {});
+        await i.reply({ content: 'Ticket pris en charge par <@' + (i.member as any).id + '>.' }).catch(() => {});
         return;
       }
       if (i.isButton() && i.customId === 'ticket:close' && i.guild && i.member) {
         const member = i.member as GuildMember;
         const staff = member.permissions.has(PermissionFlagsBits.ManageChannels);
-        await i.deferReply(staff ? {} : { ephemeral: true }).catch(() => {});
+        await i.deferReply(staff ? {} : { flags: MessageFlags.Ephemeral }).catch(() => {});
         const rowAttempt = await attemptDiscordAction(() => (prisma as any).ticket.findFirst({ where: { botId: bot.id, channelId: i.channelId, status: 'open' } }));
         if (!rowAttempt.ok) {
           await i.editReply({ embeds: [toEmbed(storageFailureEmbed('Fermeture impossible', 'Le ticket n a pas pu etre verifie. Reessaie dans un instant.'))] }).catch(() => {});
@@ -1698,7 +1698,7 @@ export class BotRunner {
         return;
       }
       if (i.isStringSelectMenu() && i.customId === 'rr:pick' && i.guild && i.member) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const member = i.member as GuildMember;
         const added: string[] = [];
         const removed: string[] = [];
@@ -1726,17 +1726,17 @@ export class BotRunner {
       }
       if (i.isUserSelectMenu() && i.customId === 'mod:target' && i.guild && i.member) {
         if (!(i.member as GuildMember).permissions.has(PermissionFlagsBits.ModerateMembers)) {
-          await i.reply({ content: 'Permission insuffisante.', ephemeral: true }).catch(() => {});
+          await i.reply({ content: 'Permission insuffisante.', flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
         const target = String(i.values[0] ?? '').trim();
         if (!/^\d{5,25}$/.test(target)) {
-          await i.reply({ embeds: [toEmbed(failureEmbed('Cible invalide', { code: 10007 }, { action: 'Choisir un membre du panneau' }))], ephemeral: true }).catch(() => {});
+          await i.reply({ embeds: [toEmbed(failureEmbed('Cible invalide', { code: 10007 }, { action: 'Choisir un membre du panneau' }))], flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
         await i.reply({
           content: 'Sanction pour <@' + target + '> :',
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
           components: [modActionRow(target)],
         }).catch(() => {});
         return;
@@ -1745,10 +1745,10 @@ export class BotRunner {
         const [, , action, userId] = i.customId.split(':');
         const allowedActions = new Set(['ban', 'kick', 'timeout', 'warn']);
         if (!(i.member as GuildMember).permissions.has(PermissionFlagsBits.ModerateMembers)) {
-          await i.reply({ content: 'Permission insuffisante.', ephemeral: true }).catch(() => {});
+          await i.reply({ content: 'Permission insuffisante.', flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         if (!action || !userId || !/^\d{5,25}$/.test(userId) || !allowedActions.has(action)) {
           await i.editReply({ embeds: [toEmbed(failureEmbed('Action impossible', { code: 50035 }, { action: 'Panneau de moderation' }))] }).catch(() => {});
           return;
@@ -1822,7 +1822,7 @@ export class BotRunner {
         return;
       }
       if (i.isModalSubmit() && i.customId === 'cfg:ar:threshold_modal' && i.guild) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const st = await antiraidState(bot.id, i.guild.id);
         const n = Number(i.fields.getTextInputValue('value').replace(/[^0-9]/g, ''));
         await saveAntiraid(bot.id, i.guild.id, { ...st, joinsPerMinute: Number.isFinite(n) ? Math.max(3, Math.min(50, n)) : st.joinsPerMinute }).catch(() => {});
@@ -1852,7 +1852,7 @@ export class BotRunner {
         return;
       }
       if (i.isModalSubmit() && (i.customId === 'cfg:nv:min_modal' || i.customId === 'cfg:nv:max_modal') && i.guild) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const lv = await levelsConfig(bot.id, i.guild.id);
         const n = Number(i.fields.getTextInputValue('value').replace(/[^0-9]/g, ''));
         if (!Number.isFinite(n) || n < 1) {
@@ -1888,7 +1888,7 @@ export class BotRunner {
         return;
       }
       if (i.isModalSubmit() && i.customId === 'cfg:am:mentions_modal' && i.guild) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const rules = await automodRules(bot.id, i.guild.id);
         const n = Number(i.fields.getTextInputValue('value').replace(/[^0-9]/g, ''));
         await saveAutomodRules(bot.id, i.guild.id, { ...rules, mentions: Number.isFinite(n) ? Math.max(0, Math.min(25, n)) : rules.mentions }).catch(() => {});
@@ -1907,7 +1907,7 @@ export class BotRunner {
         return;
       }
       if (i.isModalSubmit() && i.customId === 'cfg:am:words_modal' && i.guild) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const rules = await automodRules(bot.id, i.guild.id);
         const words = i.fields.getTextInputValue('value').split(',').map((w) => w.trim()).filter(Boolean).slice(0, 100);
         await saveAutomodRules(bot.id, i.guild.id, { ...rules, words }).catch(() => {});
@@ -1984,7 +1984,7 @@ export class BotRunner {
         return;
       }
       if (i.isButton() && i.customId === 'cfg:btn:log-test' && i.guild) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } }).catch(() => null);
         const channel = cfg?.logChannelId ? i.guild.channels.cache.get(cfg.logChannelId) : null;
         if (!channel || !('send' in channel)) {
@@ -1996,7 +1996,7 @@ export class BotRunner {
         return;
       }
       if (i.isButton() && i.customId === 'cfg:btn:welcome-test' && i.guild) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const cfg = await prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } } }).catch(() => null);
         const channel = cfg?.welcomeChannelId ? i.guild.channels.cache.get(cfg.welcomeChannelId) : null;
         if (!channel || !('send' in channel)) {
@@ -2013,7 +2013,7 @@ export class BotRunner {
         return;
       }
       if (i.isModalSubmit() && i.customId === 'cfg:modal:prefix' && i.guild) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const value = i.fields.getTextInputValue('value').trim().slice(0, 3) || '!';
         const before = { prefix: await prefixFor(bot.id, i.guild.id, '!') };
         const preview = previewConfigChange({ schema: prefixPreviewSchema, before, patch: { prefix: value }, context: { memberCount: i.guild.memberCount, channelCount: i.guild.channels.cache.size } });
@@ -2051,7 +2051,7 @@ export class BotRunner {
         return;
       }
       if (i.isModalSubmit() && i.customId === 'cfg:modal:welcome' && i.guild) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const value = i.fields.getTextInputValue('value').trim().slice(0, 1500);
         await prisma.guildConfig.upsert({ where: { botId_guildId: { botId: bot.id, guildId: i.guild.id } }, update: { welcomeText: value || null }, create: { botId: bot.id, guildId: i.guild.id, prefix: '!', welcomeText: value || null } }).catch(() => {});
         await i.editReply({ content: value ? 'Texte d accueil enregistre.' : 'Texte d accueil remis par defaut.' }).catch(() => {});
@@ -2127,7 +2127,7 @@ export class BotRunner {
             await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
             return;
           }
-          await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+          await ackReplyThenEdit(i, { flags: MessageFlags.Ephemeral }, async () => {
             const result = await performPartnerActivation(self.partnersRuntime, {
               guildId: i.guild!.id,
               guildName: i.guild!.name,
@@ -2143,7 +2143,7 @@ export class BotRunner {
             await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
             return;
           }
-          await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+          await ackReplyThenEdit(i, { flags: MessageFlags.Ephemeral }, async () => {
             const result = await performPartnerResync(self.partnersRuntime, {
               guildId: i.guild!.id,
               guildName: i.guild!.name,
@@ -2159,7 +2159,7 @@ export class BotRunner {
             await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
             return;
           }
-          await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+          await ackReplyThenEdit(i, { flags: MessageFlags.Ephemeral }, async () => {
             const result = await recallPartnerCode(self.partnersRuntime, i.guild!.id).catch(() => ({
               ok: false,
               message: 'Rappel du code serveur indisponible. Réessaie.',
@@ -2178,7 +2178,7 @@ export class BotRunner {
             await replyPartnerNoticeOnce(i, 'Lien de partenariat introuvable.');
             return;
           }
-          await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+          await ackReplyThenEdit(i, { flags: MessageFlags.Ephemeral }, async () => {
             const result = await performPartnerLinkAction(self.partnersRuntime, i.guild!.id, action, linkId, member.user.tag).catch(() => ({
               ok: false,
               message: 'Action Partenariats indisponible. Réessaie.',
@@ -2201,7 +2201,7 @@ export class BotRunner {
           return;
         }
         if (action === 'apercu') {
-          await i.deferReply({ ephemeral: true }).catch(() => {});
+          await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
           const preview = await previewPartnerOwnPub(self.partnersRuntime, i.guild!.id).catch(() => ({
             ok: false,
             message: 'Aperçu de ma pub indisponible. Réessaie.',
@@ -2218,7 +2218,7 @@ export class BotRunner {
             await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
             return;
           }
-          await ackReplyThenEdit(i, { ephemeral: true }, async () => {
+          await ackReplyThenEdit(i, { flags: MessageFlags.Ephemeral }, async () => {
             const result = await performPartnerRequest(self.partnersRuntime, i.guild!.id, code, member.user.tag, i.guild!.memberCount).catch(() => ({
               ok: false,
               message: 'Demande de partenariat indisponible. Réessaie.',
@@ -2252,7 +2252,7 @@ export class BotRunner {
         return;
       }
       if (i.isModalSubmit() && i.customId === 'partenariat:code' && i.guild) {
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const code = i.fields.getTextInputValue('code');
         const payload = await self.partnersPayload(i.guild, (i.member as GuildMember | null) ?? null, code ? [code] : []).catch(() => null);
         if (payload) await i.editReply(payload).catch(() => {});
@@ -2265,7 +2265,7 @@ export class BotRunner {
           await replyPartnerNoticeOnce(i, 'Permission Gérer le serveur requise.');
           return;
         }
-        await i.deferReply({ ephemeral: true }).catch(() => {});
+        await i.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         const readField = (id: string): string => {
           try {
             return i.fields.getTextInputValue(id);
@@ -2310,11 +2310,11 @@ export class BotRunner {
         const ownerId = await botOwner(bot.id);
         const ownerOk = i.user.id === i.guild.ownerId || i.user.id === ownerId;
         if (cmd.owner && !ownerOk) {
-          await i.reply({ content: 'Réservé au propriétaire du bot ou du serveur.', ephemeral: true }).catch(() => {});
+          await i.reply({ content: 'Réservé au propriétaire du bot ou du serveur.', flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
         if (cmd.permission && !i.memberPermissions?.has(cmd.permission) && i.user.id !== ownerId) {
-          await i.reply({ content: 'Permission insuffisante pour actualiser ce panneau.', ephemeral: true }).catch(() => {});
+          await i.reply({ content: 'Permission insuffisante pour actualiser ce panneau.', flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
         await i.deferUpdate().catch(() => {});
@@ -2342,41 +2342,41 @@ export class BotRunner {
       if (!cmd) return;
       const optionData = flattenSlashOptions(i.options.data);
       if (!licenceAllows(bot.licenceState) && !LICENCE_EXEMPT.has(cmd.name)) {
-        await i.reply({ ...buildLicenceBlockPanel(bot.licenceState), ephemeral: true }).catch(() => {});
+        await i.reply({ ...buildLicenceBlockPanel(bot.licenceState), flags: MessageFlags.Ephemeral }).catch(() => {});
         return;
       }
       if (cmd.name === 'licence' && /^(prive|privé|mp|dm|reveal|complet|complete)$/i.test(String(optionData.find((o) => o.type === 3)?.value ?? '').trim())) {
         const licenceOwner = await botOwner(bot.id);
         const canReveal = licenceOwner ? i.user.id === licenceOwner : i.user.id === i.guild.ownerId;
         if (!canReveal) {
-          await i.reply({ ...buildLicenceNoticePanel('Licence', 'Seul le propriétaire du bot (ou du serveur à défaut) peut demander la clé complète en message privé.'), ephemeral: true }).catch(() => {});
+          await i.reply({ ...buildLicenceNoticePanel('Licence', 'Seul le propriétaire du bot (ou du serveur à défaut) peut demander la clé complète en message privé.'), flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
         try {
           await i.user.send(buildLicenceRevealPanel(bot.name, bot.licence, bot.plan, bot.licenceState.state));
-          await i.reply({ ...buildLicenceNoticePanel('Licence', 'Clé complète envoyée en message privé.'), ephemeral: true }).catch(() => {});
+          await i.reply({ ...buildLicenceNoticePanel('Licence', 'Clé complète envoyée en message privé.'), flags: MessageFlags.Ephemeral }).catch(() => {});
         } catch {
-          await i.reply({ ...buildLicenceNoticePanel('Licence', 'Impossible de t’envoyer un message privé : active les MP puis réessaie.'), ephemeral: true }).catch(() => {});
+          await i.reply({ ...buildLicenceNoticePanel('Licence', 'Impossible de t’envoyer un message privé : active les MP puis réessaie.'), flags: MessageFlags.Ephemeral }).catch(() => {});
         }
         return;
       }
       if (cmd.name === 'licence' && bot.licenceState.state !== 'ACTIVE') {
-        await i.reply({ ...buildLicenceBlockPanel(bot.licenceState), ephemeral: true }).catch(() => {});
+        await i.reply({ ...buildLicenceBlockPanel(bot.licenceState), flags: MessageFlags.Ephemeral }).catch(() => {});
         return;
       }
       if (!(await self.moduleOn(bot.id, cmd.category))) {
-        await i.reply({ content: 'Cette famille de commandes est desactivee sur ce bot.', ephemeral: true }).catch(() => {});
+        await i.reply({ content: 'Cette famille de commandes est desactivee sur ce bot.', flags: MessageFlags.Ephemeral }).catch(() => {});
         return;
       }
       const userOwner = await botOwner(bot.id);
       if (isPending(bot.id, i.guild.id) && !SETUP_EXEMPT.has(cmd.name)) {
         const isOwner = i.user.id === i.guild.ownerId || i.user.id === userOwner;
-        await i.reply({ embeds: [isOwner ? setupEmbed(bot.name, i.guild.name, publicUrl) : waitingEmbed('!')], ephemeral: true }).catch(() => {});
+        await i.reply({ embeds: [isOwner ? setupEmbed(bot.name, i.guild.name, publicUrl) : waitingEmbed('!')], flags: MessageFlags.Ephemeral }).catch(() => {});
         return;
       }
       if (cmd.permission && !i.memberPermissions?.has(cmd.permission) && i.user.id !== userOwner) {
         self.recordClientCommand(bot.id, i.user.id, i.guild?.id ?? null, cmd, 'denied', 'slash', 'permission manquante');
-        await i.reply({ content: 'Tu n as pas la permission pour ' + cmd.name + '.', ephemeral: true }).catch(() => {});
+        await i.reply({ content: 'Tu n as pas la permission pour ' + cmd.name + '.', flags: MessageFlags.Ephemeral }).catch(() => {});
         return;
       }
       const prefix = await prefixFor(bot.id, i.guild.id, '!');
@@ -2384,12 +2384,12 @@ export class BotRunner {
       const slashExtensionScope = { botId: bot.id, guildId: i.guild.id };
       const slashExtOwner = EXTENSION_RUNTIME.ownerOf(cmd.name);
       if (slashExtOwner && !EXTENSION_RUNTIME.isActive(slashExtOwner, slashExtensionScope)) {
-        await i.reply({ content: 'Cette extension est désactivée ou momentanément isolée par le manager.', ephemeral: true }).catch(() => {});
+        await i.reply({ content: 'Cette extension est désactivée ou momentanément isolée par le manager.', flags: MessageFlags.Ephemeral }).catch(() => {});
         return;
       }
       if (cmd.name === 'extensions') {
         if (!canManageExtensions(i.memberPermissions ?? null, i.user.id, i.guild.ownerId, userOwner)) {
-          await i.reply({ content: 'Réservé au propriétaire du bot, au propriétaire du serveur ou à un manager (Gérer le serveur).', ephemeral: true }).catch(() => {});
+          await i.reply({ content: 'Réservé au propriétaire du bot, au propriétaire du serveur ou à un manager (Gérer le serveur).', flags: MessageFlags.Ephemeral }).catch(() => {});
           return;
         }
         await i.reply(buildExtensionsPanel(EXTENSION_RUNTIME, { plan: bot.plan, prefix, scope: slashExtensionScope })).catch(() => {});
@@ -2398,7 +2398,7 @@ export class BotRunner {
       if (cmd.name === 'aide') {
         const guild = i.guild;
         const member = (i.member as GuildMember | null) ?? null;
-        await ackReplyThenEdit(i, { ephemeral: true }, () => self.helpPayload(bot, guild, member));
+        await ackReplyThenEdit(i, { flags: MessageFlags.Ephemeral }, () => self.helpPayload(bot, guild, member));
         return;
       }
       if (cmd.name === 'setup' && i.guild) {
@@ -2418,7 +2418,7 @@ export class BotRunner {
       if (cmd.name === 'rolemenu' && i.guild) {
         const menu = self.roleMenuPayload(i.guild);
         if (menu && i.channel && 'send' in i.channel) await (i.channel as any).send(menu).catch(() => {});
-        await i.reply({ content: 'Menu de roles publie.', ephemeral: true }).catch(() => {});
+        await i.reply({ content: 'Menu de roles publie.', flags: MessageFlags.Ephemeral }).catch(() => {});
         return;
       }
       if (cmd.name === 'aide' || cmd.name === 'help') {
@@ -2445,13 +2445,13 @@ export class BotRunner {
           if (checked.ok) {
             const p = checked.value;
             if (isPending(bot.id, i.guild.id) && i.guild.ownerId !== i.user.id && i.user.id !== userOwner) {
-              await i.reply({ content: 'Seul le propriétaire du bot ou du serveur peut terminer la configuration.', ephemeral: true }).catch(() => {});
+              await i.reply({ content: 'Seul le propriétaire du bot ou du serveur peut terminer la configuration.', flags: MessageFlags.Ephemeral }).catch(() => {});
               return;
             }
             const saved = await saveGuildPrefix(bot.id, i.guild.id, p);
             if (!saved.ok) {
               self.logger.warn('Prefixe non enregistre', { bot: bot.id, guild: i.guild.id });
-              await i.reply({ embeds: [toEmbed(storageFailureEmbed('Préfixe non enregistré', 'La configuration du serveur n a pas pu être enregistrée. Réessaie dans un instant.'))], ephemeral: true }).catch(() => {});
+              await i.reply({ embeds: [toEmbed(storageFailureEmbed('Préfixe non enregistré', 'La configuration du serveur n a pas pu être enregistrée. Réessaie dans un instant.'))], flags: MessageFlags.Ephemeral }).catch(() => {});
               return;
             }
             prefixCache.set(bot.id + ':' + i.guild.id, p);
@@ -2468,7 +2468,7 @@ export class BotRunner {
       } catch (err) {
         self.recordClientCommand(bot.id, i.user.id, i.guild?.id ?? null, cmd, 'failed', 'slash', cmd.category);
         self.logger.error('Commande slash en echec', { cmd: cmd.name, error: String(err) });
-        if (!i.replied) await i.reply({ content: 'Erreur pendant la commande.', ephemeral: true }).catch(() => {});
+        if (!i.replied) await i.reply({ content: 'Erreur pendant la commande.', flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     });
   }
