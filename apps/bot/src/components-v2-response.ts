@@ -1,4 +1,4 @@
-import type { MessageCreateOptions } from 'discord.js';
+import type { ActionRowBuilder, ButtonBuilder, MessageCreateOptions } from 'discord.js';
 import type { EmbedSpec } from './commands';
 import { embedCharterColor } from './embed-charter';
 import {
@@ -23,16 +23,23 @@ export interface ComponentsV2DispatchResult {
 export interface ComponentsV2DispatchOptions {
   category?: string;
   onFallback?: (info: ComponentsV2FallbackInfo) => void;
+  /** V2-108 : rangees d'actions conservees dans le payload V2 (boutons de panneau). */
+  v2Rows?: ReadonlyArray<ActionRowBuilder<ButtonBuilder>>;
 }
 
 /** Construit le payload V2 d'une reponse de commande ; null si la vue n'a pas de rendu V2. */
-export function buildSpecV2Payload(spec: EmbedSpec, category?: string): MessageCreateOptions | null {
+export function buildSpecV2Payload(
+  spec: EmbedSpec,
+  category?: string,
+  rows?: ReadonlyArray<ActionRowBuilder<ButtonBuilder>>,
+): MessageCreateOptions | null {
   if (typeof spec.v2Text !== 'string') return null;
   const text = truncateComponentsV2Text(spec.v2Text);
   if (!text) return null;
   try {
     return buildComponentsV2TextPayload(text, {
       accentColor: embedCharterColor(category ?? spec.domain ?? spec.title),
+      rows,
     });
   } catch {
     return null;
@@ -50,7 +57,7 @@ export async function sendSpecWithV2Fallback(
   legacyPayload: MessageCreateOptions,
   options: ComponentsV2DispatchOptions = {},
 ): Promise<ComponentsV2DispatchResult> {
-  const v2Payload = buildSpecV2Payload(spec, options.category);
+  const v2Payload = buildSpecV2Payload(spec, options.category, options.v2Rows);
   if (!v2Payload) {
     await sender(legacyPayload);
     return { mode: 'legacy', reason: 'absent' };
