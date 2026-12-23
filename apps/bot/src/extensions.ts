@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Command } from './commands';
+import { buildExtensionReplyV2Text } from './tickets-v2';
 
 export interface ExtensionManifest {
   name: string;
@@ -166,10 +167,12 @@ export function loadExtensions(logger?: WarningLogger): ExtensionLoadResult {
             permission,
             run: async (ctx) => {
               try {
-                return { title: replyTitle, description: responseFor(replyText)(ctx) };
+                const description = responseFor(replyText)(ctx);
+                return { title: replyTitle, description, v2Text: buildExtensionReplyV2Text(replyTitle, description) };
               } catch (err) {
                 warn('Erreur d’exécution d’une commande d’extension', { extension: name, command: c.name, error: errorText(err) });
-                return { title: 'Extension en erreur', description: 'Cette commande d’extension a rencontré une erreur interne.' };
+                const extensionErrorText = 'Cette commande d’extension a rencontré une erreur interne.';
+                return { title: 'Extension en erreur', description: extensionErrorText, v2Text: buildExtensionReplyV2Text('Extension en erreur', extensionErrorText) };
               }
             },
           });

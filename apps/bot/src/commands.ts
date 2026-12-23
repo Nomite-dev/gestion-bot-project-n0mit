@@ -24,7 +24,7 @@ import { inferTone, uxColor, type UxTone } from '@nomite/core';
 import { maskLicenceKey } from './licence-admin';
 import { botInviteUrl } from './invite-permissions';
 import { formatServerHealthForCommand, type ServerHealthSummary } from './server-summary';
-import { buildTicketOpenedPanel } from './tickets-automod-panels';
+import { buildTicketsPanelV2Text, sendTicketOpenedPanelWithV2Fallback } from './tickets-v2';
 import { LEGAL_PAGE_PATHS } from './legal-pages';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, buildSanctionHistoryEmbed, checkPrefixInput, storageFailureEmbed } from './command-quality';
@@ -865,8 +865,8 @@ export const COMMANDS: Command[] = [
         ],
       });
       await prisma.ticket.create({ data: { botId: ctx.botId, guildId: ctx.guild.id, channelId: channel.id, userId: ctx.member.id, subject: sujet } }).catch(() => {});
-      if ('send' in channel) await (channel as { send: (o: unknown) => Promise<unknown> }).send(buildTicketOpenedPanel({ subject: sujet, memberTag: ctx.member.user.tag })).catch(() => {});
-      return {
+      if ('send' in channel) await sendTicketOpenedPanelWithV2Fallback(channel as unknown as { send: (o: any) => Promise<unknown> }, { subject: sujet, memberTag: ctx.member.user.tag }).catch(() => {});
+      const ticketSpec = {
         title: 'Ticket ouvert',
         description: 'Ton salon privé est prêt.',
         fields: [
@@ -875,6 +875,7 @@ export const COMMANDS: Command[] = [
         ],
         footer: 'Ferme avec /close',
       };
+      return { ...ticketSpec, v2Text: buildTicketsPanelV2Text('ticket', ticketSpec) };
     },
   },
   {

@@ -6,6 +6,7 @@ import { formatConnectors } from './connector-display';
 import { maskLicenceKey } from './licence-admin';
 import { buildDiagnosticV2Text, buildStatisticsV2Text } from './diagnostics-v2';
 import { buildAntiraidStateV2Text, buildAutomodStateV2Text } from './moderation-v2';
+import { buildModmailV2Text, buildOpenTicketsV2Text, buildTicketsPanelV2Text } from './tickets-v2';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, storageFailureEmbed } from './command-quality';
 import { buildForbiddenWordsEmbed, buildOpenTicketsEmbed, buildRecentSanctionsEmbed, OPEN_TICKETS_LIMIT, RECENT_SANCTIONS_LIMIT } from './command-quality-lot2';
@@ -635,7 +636,8 @@ add('tickets-ouverts', TI, 'Liste les tickets ouverts.', async (ctx) => {
     return { rows, total };
   });
   if (!loaded.ok) return storageFailureEmbed('Tickets ouverts indisponibles', 'La liste des tickets n a pas pu être lue. Réessaie dans un instant.');
-  return buildOpenTicketsEmbed(loaded.value.rows, loaded.value.total, ctx.prefix);
+  const openSpec = buildOpenTicketsEmbed(loaded.value.rows, loaded.value.total, ctx.prefix);
+  return { ...openSpec, v2Text: buildOpenTicketsV2Text(loaded.value.rows, loaded.value.total, ctx.prefix) };
 });
 add('ticket-fermer2', TI, 'Ferme le ticket courant ou un ticket par identifiant, puis l archive.', async (ctx) => {
   const g = guild(ctx);
@@ -1042,7 +1044,7 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
     case 'guide-tickets': case 'aide-tickets': {
       const s = await msGet(gid, b + ':tickets');
       if (name === 'guide-tickets') return { title: 'Tickets', description: 'Réglages : ' + (s ? modLines(s) : 'aucun réglage spécifique') + '. Ouvre un ticket avec ' + p + 'ticket.' };
-      return {
+      const aideTickets = {
         title: 'Aide aux tickets',
         description: 'Ouvre, suis et ferme les demandes d’assistance du serveur.',
         fields: [
@@ -1053,6 +1055,7 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
         ],
         footer: 'Panneau de tickets : bouton d’ouverture, catégorie staff, archive.',
       };
+      return { ...aideTickets, v2Text: buildTicketsPanelV2Text('aide-tickets', aideTickets) };
     }
     case 'verifier-journal': {
       if (!isStaff(ctx, PermissionFlagsBits.ManageGuild)) return { title: 'Journal', description: 'Permission Gérer le serveur requise.' };
@@ -1227,7 +1230,8 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
     case 'aide-annonces':
       return { title: 'Annonces', description: 'Envoie une annonce avec ' + p + 'annonce <texte>. Le bot vérifie la permission Gérer les messages dans le salon.' };
     case 'aide-modmail':
-      return { title: 'Modmail', description: 'Aucun module modmail actif sur ce bot. Les messages privés arrivent en ticket : ' + p + 'ticket.' };
+      const modmailText = 'Aucun module modmail actif sur ce bot. Les messages privés arrivent en ticket : ' + p + 'ticket.';
+      return { title: 'Modmail', description: modmailText, v2Text: buildModmailV2Text(modmailText) };
     case 'aide-formulaires':
       return { title: 'Formulaires', description: 'Aucun module de formulaire actif sur ce bot. Ouvre un ticket avec ' + p + 'ticket pour un dossier complet.' };
     default:
