@@ -79,6 +79,19 @@ export function componentsV2Compatibility(): ComponentsV2Compatibility {
   };
 }
 
+/** Tronque un texte pour respecter la limite Discord de 4000 caracteres par Text Display. */
+export function truncateComponentsV2Text(
+  input: string,
+  maxLength: number = COMPONENTS_V2_MAX_TEXT_LENGTH,
+): string {
+  const raw = String(input ?? '').trim();
+  const requested = Number.isFinite(maxLength) ? Math.trunc(maxLength) : COMPONENTS_V2_MAX_TEXT_LENGTH;
+  const limit = Math.max(1, Math.min(COMPONENTS_V2_MAX_TEXT_LENGTH, requested));
+  if (raw.length <= limit) return raw;
+  if (limit === 1) return '…';
+  return raw.slice(0, limit - 1).trimEnd() + '…';
+}
+
 /** Construit un Container V2 (type 17) contenant un seul Text Display borne a 4000 caracteres. */
 export function buildComponentsV2TextContainer(
   text: string,
