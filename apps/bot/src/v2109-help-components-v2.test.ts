@@ -63,8 +63,9 @@ describe('V2-109 centre d aide en Components V2 avec repli embed', () => {
     for (const icon of manifest.icons) {
       expect(text, icon.key).toContain('<:' + icon.name + ':');
     }
-    expect(text).toContain("Centre d'aide");
+    expect(text).toContain('Outils');
     expect(text).toContain('commandes');
+    expect(buildHelpV2Text(ctx)).toContain("Centre d'aide");
     expect(text).toContain('!');
     expect(text).toContain('Domaines de la charte');
 
@@ -131,7 +132,7 @@ describe('V2-109 centre d aide en Components V2 avec repli embed', () => {
     expect(fallback.embeds?.length).toBe(1);
     const rendered = JSON.stringify(fallback);
     expect(rendered).toContain('aide:cat');
-    expect(rendered).toContain('Centre');
+    expect(rendered).toContain('Outils');
   });
 
   it('ne laisse aucun marqueur de version ni secret dans le rendu', () => {
@@ -163,7 +164,7 @@ describe('V2-109 centre d aide en Components V2 avec repli embed', () => {
 
   it('branche les points d envoi de l aide sur le dispatcher V2 avec repli', () => {
     const bots = readFileSync(join(ROOT, 'apps/bot/src/bots.ts'), 'utf8');
-    expect((bots.match(/sendHelpWithV2Fallback\(/g) ?? []).length).toBe(2);
+    expect((bots.match(/sendHelpWithV2Fallback\(/g) ?? []).length).toBe(3);
     expect(bots).toContain('buildHelpV2Payload(');
     expect(bots).toContain('fallbackFor:');
     expect(bots).toContain('Repli Components V2 vers embed');
