@@ -7,6 +7,7 @@ import { maskLicenceKey } from './licence-admin';
 import { buildDiagnosticV2Text, buildStatisticsV2Text } from './diagnostics-v2';
 import { buildAntiraidStateV2Text, buildAutomodStateV2Text } from './moderation-v2';
 import { buildModmailV2Text, buildOpenTicketsV2Text, buildTicketsPanelV2Text } from './tickets-v2';
+import { buildChannelListV2Text, buildJournalTestV2Text, buildRoleListV2Text, buildWelcomeTestV2Text, buildWelcomeV2Text } from './structure-v2';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, storageFailureEmbed } from './command-quality';
 import { buildForbiddenWordsEmbed, buildOpenTicketsEmbed, buildRecentSanctionsEmbed, OPEN_TICKETS_LIMIT, RECENT_SANCTIONS_LIMIT } from './command-quality-lot2';
@@ -193,18 +194,20 @@ add('boosts', S, 'Etat des boosts du serveur.', async (ctx) => { const g = guild
 add('proprietaire', S, 'Donne le propriétaire du serveur.', async (ctx) => { const g = guild(ctx); return g ? { title: 'Proprietaire', description: '<@' + g.ownerId + '>' } : { title: 'Serveur uniquement', description: '-' }; });
 add('salons', S, 'Liste les salons textuels.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
-  const c = [...g.channels.cache.values()].filter((x: any) => x.type === 0).slice(0, 40).map((x: any) => '<#' + x.id + '>');
-  return { title: 'Salons', description: cut(c.join(' ')) || 'Aucun salon textuel.' };
+  const textuels = [...g.channels.cache.values()].filter((x: any) => x.type === 0);
+  const c = textuels.slice(0, 40).map((x: any) => '<#' + x.id + '>');
+  return { title: 'Salons', description: cut(c.join(' ')) || 'Aucun salon textuel.', v2Text: buildChannelListV2Text({ kind: 'textuels', entries: c, total: textuels.length }) };
 });
 add('salonsvocaux', S, 'Liste les salons vocaux.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
   const c = [...g.channels.cache.values()].filter((x: any) => x.type === 2).map((x: any) => x.name);
-  return { title: 'Salons vocaux', description: cut(c.join(', ')) || 'Aucun salon vocal.' };
+  return { title: 'Salons vocaux', description: cut(c.join(', ')) || 'Aucun salon vocal.', v2Text: buildChannelListV2Text({ kind: 'vocaux', entries: c, total: c.length }) };
 });
 add('liste-roles', S, 'Liste les rôles du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
-  const r = [...g.roles.cache.values()].filter((x: any) => x.name !== '@everyone').sort((a: any, b: any) => b.position - a.position).slice(0, 40).map((x: any) => x.name);
-  return { title: 'Roles', description: cut(r.join(', ')) || 'Aucun role.' };
+  const all = [...g.roles.cache.values()].filter((x: any) => x.name !== '@everyone').sort((a: any, b: any) => b.position - a.position);
+  const r = all.slice(0, 40).map((x: any) => x.name);
+  return { title: 'Roles', description: cut(r.join(', ')) || 'Aucun role.', v2Text: buildRoleListV2Text(all.slice(0, 40).map((x: any) => ({ name: x.name, members: x.members?.size ?? 0 })), all.length) };
 });
 add('emojis', S, 'Liste les emojis du serveur.', async (ctx) => {
   const g = guild(ctx); if (!g) return { title: 'Serveur uniquement', description: '-' };
@@ -707,7 +710,8 @@ add('bienvenue-test', 'Accueil', 'Teste le message de bienvenue sur toi.', async
   const content = renderWelcomeMessage(cfg?.welcomeText, memberLabel, String(g.name ?? 'ce serveur'), Number(g.memberCount));
   const sent = await attemptDiscordAction(() => (ch as any).send({ content }));
   if (!sent.ok) return failureEmbed('Message de test impossible', sent.error, { action: 'Envoyer le message d accueil', target: '#' + String((ch as any).name ?? 'salon') });
-  return buildWelcomeTestEmbed(channelId, content);
+  const welcomeTest = buildWelcomeTestEmbed(channelId, content);
+  return { ...welcomeTest, v2Text: buildWelcomeTestV2Text(channelId, content) };
 }, { permission: perm.ManageGuild });
 add('maintenance', 'Owner', 'Bascule le bot en maintenance (owner).', async () => ({ title: 'Maintenance', description: 'Mode maintenance a piloter depuis le panneau, pas depuis Discord.' }), { owner: true });
 add('licence-info', 'Owner', 'Affiche la licence et le plan du bot.', async (ctx) => buildLicenceInfoEmbed(ctx.licence, ctx.plan));
@@ -1039,7 +1043,11 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
     case 'guide-bienvenue': case 'verifier-accueil': {
       const cfg = await cfgOf(ctx);
       const welcome = String(cfg?.welcomeText ?? '').replace('{membre}', ctx.member ? '<@' + (ctx.member as any).id + '>' : '{membre}').replace('{serveur}', g.name);
-      return { title: 'Accueil', description: 'Salon d accueil : ' + (cfg?.welcomeChannelId ? '<#' + cfg.welcomeChannelId + '>' : '**non configuré**') + '. Message : ' + (welcome || 'aucun texte, utilise ' + p + 'bienvenue <texte>.') };
+      return {
+        title: 'Accueil',
+        description: 'Salon d accueil : ' + (cfg?.welcomeChannelId ? '<#' + cfg.welcomeChannelId + '>' : '**non configuré**') + '. Message : ' + (welcome || 'aucun texte, utilise ' + p + 'bienvenue <texte>.'),
+        v2Text: buildWelcomeV2Text({ channelId: cfg?.welcomeChannelId ?? null, message: welcome, prefix: p }),
+      };
     }
     case 'guide-tickets': case 'aide-tickets': {
       const s = await msGet(gid, b + ':tickets');
@@ -1063,7 +1071,11 @@ async function reel(name: string, ctx: Ctx): Promise<EmbedSpec> {
       const ch = cfg?.logChannelId ? g.channels.cache.get(cfg.logChannelId) : null;
       if (!ch || !('send' in ch)) return { title: 'Journal', description: 'Aucun salon de journal valide. Configure-le avec ' + p + 'config.' };
       await ch.send({ embeds: [{ color: 0x2f62f0, title: 'Test du journal', description: 'Message de test envoyé par ' + (ctx.member ? '<@' + (ctx.member as any).id + '>' : 'le staff') + '.' }] }).catch(() => {});
-      return { title: 'Journal', description: 'Message de test envoyé dans <#' + cfg.logChannelId + '>.' };
+      return {
+        title: 'Journal',
+        description: 'Message de test envoyé dans <#' + cfg.logChannelId + '>.',
+        v2Text: buildJournalTestV2Text(cfg.logChannelId, ctx.member ? (ctx.member.user?.tag ?? null) : null),
+      };
     }
     case 'info-sanction': {
       let out = '';

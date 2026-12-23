@@ -20,6 +20,7 @@ import { embedCharterColor, embedCharterTitle, resolveEmbedDomain } from './embe
 import { EXTRA_PACKS } from './packs3';
 import { addTempRole } from './temproles';
 import { activeFlagsFromSettings, formatLogGuide } from './log-guide';
+import { buildLogGuideV2Text, buildRoleListV2Text } from './structure-v2';
 import { inferTone, uxColor, type UxTone } from '@nomite/core';
 import { maskLicenceKey } from './licence-admin';
 import { botInviteUrl } from './invite-permissions';
@@ -582,7 +583,11 @@ export const COMMANDS: Command[] = [
     run: async (ctx) => {
       if (!ctx.guild) return { title: 'Serveur uniquement' };
       const list = [...ctx.guild.roles.cache.values()].filter((r) => r.name !== '@everyone').sort((a, b) => b.position - a.position);
-      return { title: list.length + ' rôles', description: list.slice(0, 40).map((r) => r.name + ' (' + r.members.size + ')').join(', ') };
+      return {
+        title: list.length + ' rôles',
+        description: list.slice(0, 40).map((r) => r.name + ' (' + r.members.size + ')').join(', '),
+        v2Text: buildRoleListV2Text(list.slice(0, 40).map((r) => ({ name: r.name, members: r.members.size })), list.length),
+      };
     },
   },
   {
@@ -1405,10 +1410,11 @@ for (const extra of EXTRA_PACKS) {
           prisma.guildConfig.findUnique({ where: { botId_guildId: { botId: ctx.botId, guildId } } }).catch(() => null),
           prisma.moduleSettings.findUnique({ where: { guildId_moduleId: { guildId, moduleId: ctx.botId + ':journalfl' } } }).catch(() => null),
         ]);
-        return formatLogGuide({
-          logChannelId: cfg?.logChannelId ?? null,
-          flags: activeFlagsFromSettings(flagsRow?.settings),
-        });
+        const logFlags = activeFlagsFromSettings(flagsRow?.settings);
+        return {
+          ...formatLogGuide({ logChannelId: cfg?.logChannelId ?? null, flags: logFlags }),
+          v2Text: buildLogGuideV2Text({ logChannelId: cfg?.logChannelId ?? null, flags: logFlags }),
+        };
       },
     });
     continue;
