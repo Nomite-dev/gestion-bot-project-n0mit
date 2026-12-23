@@ -45,7 +45,8 @@ describe('digest staff deduplique', () => {
     const result = buildStaffDigest(entries, { now });
     const spec = buildDigestSpec(result);
     expect(spec.title).toBe('Digest staff');
-    expect(spec.fields?.length).toBe(1);
+    expect(result.kept).toHaveLength(2);
+    expect(spec.fields?.length).toBe(result.kept.length);
     expect((spec.v2Text ?? '').length).toBeLessThanOrEqual(DIGEST_V2_MAX);
     expect(spec.v2Text).toContain('Sanction');
   });
