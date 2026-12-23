@@ -1488,8 +1488,15 @@ export class BotRunner {
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
         self.recordClientCommand(bot.id, msg.author.id, msg.guild?.id ?? null, cmd, 'succeeded', 'prefix', cmd.category);
-        if (isStructuredPanelCommand(cmd.name)) {
+        if (isStructuredPanelCommand(cmd.name) && !spec.v2Text) {
           await msg.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
+        } else if (isStructuredPanelCommand(cmd.name)) {
+          const panel = buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id });
+          await sendSpecWithV2Fallback((payload) => msg.reply(payload), spec, panel, {
+            category: cmd.category,
+            v2Rows: panel.components as unknown as ReadonlyArray<ActionRowBuilder<ButtonBuilder>>,
+            onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
+          });
         } else {
           const legacy = { embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] };
           await sendSpecWithV2Fallback((payload) => msg.reply(payload), spec, legacy, {
@@ -2529,8 +2536,15 @@ export class BotRunner {
         }
         void prisma.botEvent.create({ data: { kind: 'cmd', message: cmd.name } }).catch(() => {});
         self.recordClientCommand(bot.id, i.user.id, i.guild?.id ?? null, cmd, 'succeeded', 'slash', cmd.category);
-        if (isStructuredPanelCommand(cmd.name)) {
+        if (isStructuredPanelCommand(cmd.name) && !spec.v2Text) {
           await i.reply(buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id }));
+        } else if (isStructuredPanelCommand(cmd.name)) {
+          const panel = buildStructuredPanel(cmd.name, spec, { prefix, panelUrl: publicUrl + '/bot/' + bot.id });
+          await sendSpecWithV2Fallback((payload) => i.reply(payload as unknown as InteractionReplyOptions), spec, panel, {
+            category: cmd.category,
+            v2Rows: panel.components as unknown as ReadonlyArray<ActionRowBuilder<ButtonBuilder>>,
+            onFallback: (info) => self.logger.warn('Repli Components V2 vers embed', { cmd: cmd.name, reason: info.reason }),
+          });
         } else {
           const legacy = { embeds: [commandCardPayload(spec, cmd.category).embeds[0]!] };
           await sendSpecWithV2Fallback((payload) => i.reply(payload as unknown as InteractionReplyOptions), spec, legacy, {
