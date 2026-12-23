@@ -28,6 +28,7 @@ import { buildTicketOpenedPanel } from './tickets-automod-panels';
 import { LEGAL_PAGE_PATHS } from './legal-pages';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, buildSanctionHistoryEmbed, checkPrefixInput, storageFailureEmbed } from './command-quality';
+import { buildSanctionHistoryV2Text } from './moderation-v2';
 import { matchOpenTicket } from './command-quality-lot2';
 import { buildConfigNoticeEmbed, buildGiveawayEmbed, buildLicenceCommandEmbed, buildResponsibleEmbed, normalizeGiveawayWinners, parseGiveawayDuration } from './command-quality-lot3';
 
@@ -415,7 +416,8 @@ export const COMMANDS: Command[] = [
         return { rows, total };
       });
       if (!loaded.ok) return storageFailureEmbed('Historique indisponible', 'La lecture des sanctions a echoue. Reessaie dans un instant.');
-      return buildSanctionHistoryEmbed(tag, loaded.value.rows, loaded.value.total);
+      const spec = buildSanctionHistoryEmbed(tag, loaded.value.rows, loaded.value.total);
+      return { ...spec, v2Text: buildSanctionHistoryV2Text({ target: tag, rows: loaded.value.rows, total: loaded.value.total }) };
     },
   },
   {

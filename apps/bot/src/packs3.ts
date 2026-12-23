@@ -5,6 +5,7 @@ import { buildSetupGuide, normalizeLocale, translate, uxTitle } from '@nomite/co
 import { formatConnectors } from './connector-display';
 import { maskLicenceKey } from './licence-admin';
 import { buildDiagnosticV2Text, buildStatisticsV2Text } from './diagnostics-v2';
+import { buildAntiraidStateV2Text, buildAutomodStateV2Text } from './moderation-v2';
 import { attemptDiscordAction, clipActionText, failureEmbed, successEmbed } from './action-feedback';
 import { boundedNotice, storageFailureEmbed } from './command-quality';
 import { buildForbiddenWordsEmbed, buildOpenTicketsEmbed, buildRecentSanctionsEmbed, OPEN_TICKETS_LIMIT, RECENT_SANCTIONS_LIMIT } from './command-quality-lot2';
@@ -517,6 +518,7 @@ add('automod-etat', AUTO, 'Affiche les règles automod du serveur.', async (ctx)
       { name: 'Rôles exemptés', value: String(exemptes), inline: true },
     ]),
     footer: clipActionText('Active ou coupe avec ' + ctx.prefix + 'automod oui/non.', 120),
+    v2Text: buildAutomodStateV2Text({ active: actif, invitesAllowed: r.invites !== false, linksBlocked: Boolean(r.links), mentions, words: mots, exemptRoles: exemptes }),
   };
 });
 add('automod-liens', AUTO, 'Autorise ou bloque les liens.', async (ctx) => {
@@ -574,6 +576,7 @@ add('antiraid-etat', AUTO, 'Affiche la protection antiraid.', async (ctx) => {
       { name: 'Réglage', value: 'Active avec ' + ctx.prefix + 'antiraid-activer.', inline: false },
     ]),
     footer: clipActionText('n0mit GestionBot -Ext · antiraid', 120),
+    v2Text: buildAntiraidStateV2Text({ active, joinsPerMinute: seuil }),
   };
 });
 add('antiraid-activer', AUTO, 'Active ou coupe l antiraid.', async (ctx) => {
