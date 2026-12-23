@@ -233,6 +233,10 @@ export function maskSchoolbotText(value: unknown, maxLength = 200): string {
     return '\u0000M' + String(mentions.length - 1) + '\u0000';
   });
   let text = redactSecrets(placeheld);
+  text = text.replace(
+    /((?:mot\s*de\s*passe|mot-de-passe|password|passwd|mdp|secret|token|jeton|cl[ée]|code|otp|hmac|api[_-]?key)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|\S+)/gi,
+    '$1••••',
+  );
   text = text.replace(/NT-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}/gi, 'NT-••••-••••-••••-••••');
   text = text.replace(/\b[A-Za-z0-9_-]{32,}\b/g, '••••');
   text = text.replace(/\bV2-\d+\b/gi, '');

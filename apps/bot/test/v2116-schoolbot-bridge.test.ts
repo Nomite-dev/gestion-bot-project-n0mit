@@ -189,10 +189,12 @@ describe('pont SchoolBot n0mit : masquage et revue staff', () => {
 
     const long = buildSchoolbotIncidentPreview(
       buildSchoolbotStaffReview({ incidents: Array.from({ length: 10 }, (_, index) => ({ severity: 'info', title: 'Incident ' + String(index), detail: 'x'.repeat(240) })) }, { now: () => NOW }),
-      { v2Available: true },
+      { v2Available: true, maxLength: 600 },
     );
     expect(long.truncated).toBe(true);
-    expect(long.text.length).toBeLessThanOrEqual(SCHOOLBOT_BRIDGE_MAX_TEXT_LENGTH);
+    expect(long.text.length).toBeLessThanOrEqual(600);
+    expect(long.text.endsWith('…')).toBe(true);
+    expect(long.embed.description.length).toBeLessThanOrEqual(4096);
   });
 
   it('masque les identifiants et les textes sans casser les mentions', () => {
