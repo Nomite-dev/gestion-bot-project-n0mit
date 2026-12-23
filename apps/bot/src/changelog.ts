@@ -1,5 +1,5 @@
 /** Version publique du bot et notes associees. Toute mise a jour ajoute une entree en tete. */
-export const VERSION = '0.3.30';
+export const VERSION = '0.4.0';
 
 export interface ReleaseNote {
   version: string;
@@ -9,6 +9,22 @@ export interface ReleaseNote {
 }
 
 export const CHANGELOG: ReleaseNote[] = [
+  {
+    version: '0.4.0',
+    date: '2026-12-23',
+    titre: 'Release 0.4.0 : cycle V2-91 a V2-102',
+    points: [
+      'Assistant IA opt-in BYOK (V2-91) : cle chiffree par serveur, fournisseurs configurables, reponses bornees aux mentions et garde-fous sans exposition de secret.',
+      'Execution approuvee (V2-92) : actions sures soumises a validation staff, permissions recontrolees et journal detaille EXECUTED / DENIED / FAILED.',
+      'Triage de tickets (V2-93) : triage prive opt-in a l ouverture, contexte borne et filtrage anti-injection avec repli silencieux.',
+      'Quotas et persistance (V2-94 / V2-96) : plafonds journaliers de requetes et de tokens par serveur, compteurs persistes dans module_settings, seuils 80 % et 100 %.',
+      'Nettoyage ?help (V2-95) : aide bornee et coherente avec les commandes reellement disponibles.',
+      'Coffre API et hygiene (V2-98 / V2-99 / V2-100) : cycle de vie des extensions, cles masquees, anciennete et pre-validation sans ecriture ni secret.',
+      'Slash-report (V2-101) : diagnostic borne des 23 commandes ignorees, repli prefixe+aide et alias conserves.',
+      'Export et audit (V2-102) : export JSON/Markdown de passation sans secret protege session+CSRF et filtre d audit par action, statut et recherche.',
+      'Release de cloture du cycle V2-91 a V2-102 : 25 migrations inchangees, slash 435 / 223 / 23, aucune nouvelle commande ni secret.',
+    ],
+  },
   {
     version: '0.3.30',
     date: '2026-12-22',

@@ -288,7 +288,7 @@ describe('V2-93 triage prive a l ouverture et audit detaille des executions', ()
   });
 
   it('conserve slash 435/223/23, 25 migrations et publie 0.3.29', () => {
-    expect(VERSION).toBe('0.3.30');
+    expect(VERSION).toBe('0.4.0');
     expect(VERSION).toBe(CHANGELOG[0]?.version);
     expect(CHANGELOG[0]?.points.join(' ')).toContain('Triage');
     expect(CHANGELOG[0]?.points.join(' ')).toContain('EXECUTED');
