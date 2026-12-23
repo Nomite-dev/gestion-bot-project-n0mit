@@ -24,6 +24,7 @@ import { CONTEXT_MENU_JSON } from './context-menus';
 import { handleContextMenuInteraction } from './context-menu-runtime';
 import { handleAutocompleteInteraction } from './autocomplete';
 import { BlacklistService, blacklistApiStatus, createPrismaBlacklistStore, type BlacklistPrismaLike } from './blacklist-antiraid';
+import { createSchoolbotBridge } from './schoolbot-bridge';
 
 const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore({ name: 'settings.index' });
@@ -81,7 +82,16 @@ async function main() {
     logger.info('Presets automatisations', { created: seed.created, existing: seed.existing, failed: seed.failed, unavailable: seed.unavailable });
     if (seed.created > 0) await automationCenter.runtime.refreshDefinitions();
   }
-  startServer({
+  /** Pont opt-in n0mit SchoolBot : inactif sans opt-in ni secret HMAC, aucun secret journalise. */
+const schoolbotBridge = createSchoolbotBridge({
+  v2Available: true,
+  onStaffReview: (review) => {
+    const message = 'SchoolBot : ' + String(review.count) + ' incident(s), gravite ' + review.highestSeverity + ', instance ' + review.instance;
+    void prisma.botEvent.create({ data: { kind: 'info', message } }).catch(() => {});
+  },
+});
+
+startServer({
     port: env.HEALTH_PORT,
     adminToken: env.ADMIN_TOKEN,
     encryptionKey: env.BOT_ENCRYPTION_KEY,
@@ -94,6 +104,7 @@ async function main() {
     blacklistApiKey: env.BLACKLIST_API_KEY,
     ai: () => runner.aiHealthSnapshot(),
     blacklistHmacSecret: env.BLACKLIST_API_HMAC_SECRET,
+    schoolbot: schoolbotBridge,
     health: async () => {
       const managed = runner.list();
       const readyManaged = managed.filter((b) => b.ready);
