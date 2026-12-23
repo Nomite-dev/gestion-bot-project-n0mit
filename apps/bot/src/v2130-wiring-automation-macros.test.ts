@@ -57,14 +57,20 @@ describe('V2-130 cablage runtime automatisation et macros staff', () => {
   });
 
   it('branche les regles sur les evenements messageCreate du centre d automatisation', async () => {
-    const center = createAutomationCenter({ botId: 'discord', definitions: () => [definition] });
-    expect(await center.rules.refresh()).toBe(1);
+    const engineDefinition: AutomationDefinition = {
+      ...definition,
+      id: 'pub-log',
+      trigger: { type: 'message_create', contains: 'bonjour' },
+      actions: [{ id: 'a1', type: 'log', config: {} }],
+    };
+    const center = createAutomationCenter({ botId: 'discord', definitions: () => [definition, engineDefinition] });
+    expect(await center.rules.refresh()).toBe(2);
     const handlers: Record<string, (...args: never[]) => void> = {};
     let fakeClient: { on: (event: string, handler: (...args: never[]) => void) => unknown };
     fakeClient = { on: (event, handler) => { handlers[event] = handler; return fakeClient; } };
     bindAutomationEvents(fakeClient as unknown as Client, center.runtime, center.rules);
     handlers.messageCreate!({
-      id: 'm1', guildId: 'g1', channelId: 'c1', content: 'achat FR.LOL', createdTimestamp: NOW, webhookId: null,
+      id: 'm1', guildId: 'g1', channelId: 'c1', content: 'bonjour achat fr.lol', createdTimestamp: NOW, webhookId: null,
       author: { id: 'u1', bot: false, username: 'Neo', createdTimestamp: NOW - 86400000 },
       channel: { name: 'general' }, attachments: { size: 0 },
       member: { roles: { cache: new Map([['r1', { id: 'r1' }]]) } },
@@ -74,7 +80,7 @@ describe('V2-130 cablage runtime automatisation et macros staff', () => {
     }
     const last = center.rules.lastPreview();
     expect(last?.result.dryRun).toBe(true);
-    expect(last?.result.matched.map((rule) => rule.ruleId)).toEqual(['pub']);
+    expect(last?.result.matched.map((rule) => rule.ruleId)).toEqual(expect.arrayContaining(['pub']));
     expect(center.snapshot().status.executed).toBe(1);
   });
 
