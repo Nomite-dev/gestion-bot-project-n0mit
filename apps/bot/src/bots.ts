@@ -22,6 +22,7 @@ import { buildSetupWizard, isSetupStep, setupStepRubric } from './setup-wizard';
 import { sweepExpiredTempRoles } from './moderation-expiry';
 import { onJoin, sweep, isPending, clearPending, loadPending, setupEmbed, waitingEmbed, SETUP_EXEMPT } from './onboarding';
 import { VERSION } from './changelog';
+import { syncApplicationEmojis } from './app-emojis';
 import { planSlashSync } from './slash-sync';
 import { flattenSlashOptions, resolveGroupedSlashCommand } from './slash-groups';
 import { documentedSlashDiagnostic, summarizeSlashPlan, type SlashDiagnostic } from './slash-report';
@@ -1094,6 +1095,7 @@ export class BotRunner {
       } catch (err) {
         self.logger.warn('Enregistrement des commandes slash impossible', { error: String(err) });
       }
+      void syncApplicationEmojis({ application: c.application, logger: self.logger, scope: bot.id }).catch(() => {});
     };
     if (client.isReady() && client.user) void onReady(client as Client<true>);
     else client.once(Events.ClientReady, onReady);

@@ -13,6 +13,7 @@ import { mergeModuleHealthReports } from './module-health';
 import { cacheHealthReport } from './cache-policy';
 import { summarizePrivilegedIntents } from './intent-notices';
 import { VERSION } from './changelog';
+import { syncApplicationEmojis } from './app-emojis';
 import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@nomite/automations';
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
 import { createDiscordAutomationGateway } from './automation-discord';
@@ -198,6 +199,7 @@ async function main() {
     const commandPayloads = [...manager.commandsJson(), ...CONTEXT_MENU_JSON];
     if (guildId) await c.application.commands.set(commandPayloads as never, guildId);
     else await c.application.commands.set(commandPayloads as never);
+    void syncApplicationEmojis({ application: c.application, logger, scope: 'discord' }).catch(() => {});
     logger.info('Bot pret', { tag: c.user.tag, guilds: c.guilds.cache.size });
   });
 
