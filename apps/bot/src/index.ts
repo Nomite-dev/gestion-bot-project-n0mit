@@ -17,6 +17,8 @@ import { syncApplicationEmojis } from './app-emojis';
 import { createPrismaAutomationIdempotencyStore, seedAutomationPresets } from '@nomite/automations';
 import { createAutomationCenter, bindAutomationEvents } from './automation-center';
 import { createStaffMacroRegistry } from './staff-macros-wiring';
+import { createReputationRegistry } from './reputation-wiring';
+import { buildRuntimeSelfCheck, selfCheckSnapshot } from './module-selfcheck-wiring';
 import { createDiscordAutomationGateway } from './automation-discord';
 import { createVictorHugoPartnersRuntime } from './partners-vh-runtime';
 import { createConnectorRuntime, resolveConnectorRuntimeConfig } from './connector-runtime';
@@ -31,7 +33,7 @@ const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore({ name: 'settings.index' });
 const runner = new BotRunner(logger);
 let legacy: { client: Client; manager: ModuleManager } | null = null;
-/** Centre admin des automatisations : moteur, exécuteur isolé, handlers Discord/audit et reçus persistants. */
+/** Centre admin des automatisations : moteur, exÃ©cuteur isolÃ©, handlers Discord/audit et reÃ§us persistants. */
 const automationCenter = createAutomationCenter({
   botId: 'discord',
   gateway: createDiscordAutomationGateway(() => legacy?.client ?? null),
@@ -39,6 +41,8 @@ const automationCenter = createAutomationCenter({
 });
 /** Registre des macros staff V2-125 (cablage V2-130) : amorce par serveur avec les macros d'exemple. */
 const staffMacroRegistry = createStaffMacroRegistry();
+/** Registre de reputation opt-in V2-127 (cablage V2-131) : opt-in desactive par defaut. */
+const reputationRegistry = createReputationRegistry();
 /** Integration Partenariats : opt-in par VH_PARTNER_KEY, inactive sinon. */
 const partnersRuntime = createVictorHugoPartnersRuntime({
   apiKey: env.VH_PARTNER_KEY,
@@ -48,7 +52,7 @@ const partnersRuntime = createVictorHugoPartnersRuntime({
 runner.setPartnersRuntime(partnersRuntime);
 /** Socle blacklist anti-raideurs : persistance JSON dans module_settings, opt-in bot desactive par defaut. */
 const blacklistService = new BlacklistService(createPrismaBlacklistStore(prisma as unknown as BlacklistPrismaLike));
-/** Connecteurs externes SDK (V2-53) : flag désactivé par défaut en production. */
+/** Connecteurs externes SDK (V2-53) : flag dÃ©sactivÃ© par dÃ©faut en production. */
 const connectorRuntime = createConnectorRuntime(resolveConnectorRuntimeConfig(env));
 /** 'starting' jusqu'a la fin de la reprise initiale des bots : /health ne dit jamais ok:true avant. */
 let startupPhase: 'starting' | 'ready' = 'starting';
@@ -100,7 +104,7 @@ startServer({
     encryptionKey: env.BOT_ENCRYPTION_KEY,
     deployHookUrl: env.DEPLOY_HOOK_URL,
     bots: runner,
-    automations: () => Object.assign(automationCenter.snapshot(25), { staffMacros: staffMacroRegistry.list('global').length }),
+    automations: () => Object.assign(automationCenter.snapshot(25), { staffMacros: staffMacroRegistry.list('global').length, reputationMembers: reputationRegistry.count() }),
     partners: () => partnersRuntime.status(),
     connectors: () => connectorRuntime.snapshot(),
     blacklist: blacklistService,
@@ -133,7 +137,8 @@ startServer({
         revision,
         generatedAt: new Date().toISOString(),
       });
-      return {
+      const selfCheck = selfCheckSnapshot(buildRuntimeSelfCheck(modulesList, moduleHealthSnapshot));
+      return Object.assign({
         ...state,
         guilds: readyManaged.reduce((n, b) => n + b.guilds, 0) + (legacy ? legacy.client.guilds.cache.size : 0),
         pingMs: legacy
@@ -172,7 +177,7 @@ startServer({
             eventsProcessed: p.eventsProcessed,
           };
         })(),
-      };
+      }, { selfCheck });
     },
   });
   logger.info('Service HTTP pret', { port: env.HEALTH_PORT });
