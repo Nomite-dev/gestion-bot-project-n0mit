@@ -33,7 +33,7 @@ const logger = createLogger(env.LOG_LEVEL);
 const store = new SettingsStore({ name: 'settings.index' });
 const runner = new BotRunner(logger);
 let legacy: { client: Client; manager: ModuleManager } | null = null;
-/** Centre admin des automatisations : moteur, exÃ©cuteur isolÃ©, handlers Discord/audit et reÃ§us persistants. */
+/** Centre admin des automatisations : moteur, exécuteur isolé, handlers Discord/audit et reçus persistants. */
 const automationCenter = createAutomationCenter({
   botId: 'discord',
   gateway: createDiscordAutomationGateway(() => legacy?.client ?? null),
@@ -41,7 +41,7 @@ const automationCenter = createAutomationCenter({
 });
 /** Registre des macros staff V2-125 (cablage V2-130) : amorce par serveur avec les macros d'exemple. */
 const staffMacroRegistry = createStaffMacroRegistry();
-/** Registre de reputation opt-in V2-127 (cablage V2-131) : opt-in desactive par defaut. */
+/** Registre de réputation opt-in V2-127 (câblage V2-131) : opt-in désactivé par défaut. */
 const reputationRegistry = createReputationRegistry();
 /** Integration Partenariats : opt-in par VH_PARTNER_KEY, inactive sinon. */
 const partnersRuntime = createVictorHugoPartnersRuntime({
@@ -52,7 +52,7 @@ const partnersRuntime = createVictorHugoPartnersRuntime({
 runner.setPartnersRuntime(partnersRuntime);
 /** Socle blacklist anti-raideurs : persistance JSON dans module_settings, opt-in bot desactive par defaut. */
 const blacklistService = new BlacklistService(createPrismaBlacklistStore(prisma as unknown as BlacklistPrismaLike));
-/** Connecteurs externes SDK (V2-53) : flag dÃ©sactivÃ© par dÃ©faut en production. */
+/** Connecteurs externes SDK (V2-53) : flag désactivé par défaut en production. */
 const connectorRuntime = createConnectorRuntime(resolveConnectorRuntimeConfig(env));
 /** 'starting' jusqu'a la fin de la reprise initiale des bots : /health ne dit jamais ok:true avant. */
 let startupPhase: 'starting' | 'ready' = 'starting';
